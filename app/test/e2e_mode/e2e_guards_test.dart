@@ -9,7 +9,8 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
 /// Meaningful only under `flutter test --dart-define=E2E=true` (issue #430);
-/// skipped in a normal run.
+/// skipped in a normal run. CI runs this file in its "Test (E2E mode)" step
+/// (`.github/workflows/ci.yml`).
 const String? _skip = E2EConfig.enabled ? null : 'Run with --dart-define=E2E=true';
 
 void main() {

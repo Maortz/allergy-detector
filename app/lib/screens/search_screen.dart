@@ -398,9 +398,9 @@ class _SearchScreenContentState extends State<SearchScreenContent> {
                       return E2ETarget(
                         id: AppKeys.searchResultRow(product.id),
                         child: ProductCard(
-                        product: product,
-                        userProfile: widget.userProfile,
-onTap: () async {
+                          product: product,
+                          userProfile: widget.userProfile,
+                          onTap: () async {
                             // Resolving a search result to its details is a
                             // "scan" event for history purposes (#77).
                             ScanHistoryService.record(
@@ -422,21 +422,21 @@ onTap: () async {
                               _loadInitialProducts();
                             }
                           },
-                        onReport: () {
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (context) => FeedbackScreen(
-                                productId: product.id,
-                                productName: product.nameHe,
-                                productBarcode: product.barcode,
-                                productImageUrl: product.imageUrl,
-                                onSubmit: (type, message, image) async {
-                                },
+                          onReport: () {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (context) => FeedbackScreen(
+                                  productId: product.id,
+                                  productName: product.nameHe,
+                                  productBarcode: product.barcode,
+                                  productImageUrl: product.imageUrl,
+                                  onSubmit: (type, message, image) async {
+                                  },
+                                ),
                               ),
-                            ),
-                          );
-                        },
+                            );
+                          },
                         ),
                       );
                     },

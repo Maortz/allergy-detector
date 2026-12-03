@@ -1,5 +1,6 @@
 import 'package:app/core/app_keys.dart';
 import 'package:app/core/app_services_scope.dart';
+import 'package:app/core/e2e_config.dart';
 import 'package:app/e2e/e2e_app_services.dart';
 import 'package:app/models/allergen.dart';
 import 'package:app/models/pending_review.dart';
@@ -29,6 +30,14 @@ import '../helpers/test_fixtures.dart';
 
 /// Issue #430: stable Keys + Semantics identifiers for E2E suites.
 Finder k(String id) => find.byKey(ValueKey<String>(id));
+
+/// The semantics tree of the first view as text, with the per-pump
+/// `SemanticsNode#<id>` numbers stripped so two pumps can be compared.
+String _semanticsSnapshot(WidgetTester tester) {
+  final root = tester.binding.renderViews.first.owner!.semanticsOwner!
+      .rootSemanticsNode!;
+  return root.toStringDeep().replaceAll(RegExp(r'#\d+'), '');
+}
 
 class _FakeProductService extends ProductService {
   _FakeProductService()
@@ -69,12 +78,40 @@ void main() {
       ),
     );
 
-    testWidgets('exposes a ValueKey and a semantics identifier',
+    testWidgets('exposes a ValueKey; semantics identifier only in E2E mode',
         (tester) async {
       await tester.pumpWidget(target());
       expect(find.byKey(const ValueKey<String>('x.y')), findsOneWidget);
-      expect(find.bySemanticsIdentifier('x.y'), findsOneWidget);
+      expect(
+        find.bySemanticsIdentifier('x.y'),
+        E2EConfig.enabled ? findsOneWidget : findsNothing,
+      );
     });
+
+    testWidgets(
+      'leaves the production semantics tree unchanged',
+      (tester) async {
+        final handle = tester.ensureSemantics();
+
+        Widget app(Widget button) => MaterialApp(
+          home: Center(child: button),
+        );
+        final button = ElevatedButton(
+          onPressed: () {},
+          child: const Text('כפתור'),
+        );
+
+        await tester.pumpWidget(app(button));
+        final bare = _semanticsSnapshot(tester);
+
+        await tester.pumpWidget(app(E2ETarget(id: 'x.y', child: button)));
+        final wrapped = _semanticsSnapshot(tester);
+        handle.dispose();
+
+        expect(wrapped, bare);
+      },
+      skip: E2EConfig.enabled,
+    );
 
     testWidgets('does not change layout', (tester) async {
       await tester.pumpWidget(target());
@@ -106,7 +143,10 @@ void main() {
       expect(k(AppKeys.navScan), findsOneWidget);
       expect(k(AppKeys.navCommunity), findsOneWidget);
       expect(k(AppKeys.navFavorites), findsOneWidget);
-      expect(find.bySemanticsIdentifier(AppKeys.navScan), findsOneWidget);
+      expect(
+        find.bySemanticsIdentifier(AppKeys.navScan),
+        E2EConfig.enabled ? findsOneWidget : findsNothing,
+      );
     });
 
     testWidgets('onboarding', (tester) async {
