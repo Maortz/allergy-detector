@@ -1,3 +1,7 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:google_fonts/google_fonts.dart';
+
 /// Bundled font configuration (issue #429).
 ///
 /// Public Sans and Inter (the Clinical Clarity RTL type faces used by
@@ -18,4 +22,28 @@ abstract final class AppFonts {
     'assets/fonts/noto_sans_hebrew/NotoSansHebrew-SemiBold.ttf',
     'assets/fonts/noto_sans_hebrew/NotoSansHebrew-Bold.ttf',
   ];
+
+  /// SIL OFL 1.1 license text of each bundled family, keyed by family name.
+  static const Map<String, String> licenseAssets = <String, String>{
+    'Public Sans': 'assets/fonts/google_fonts/PublicSans-OFL.txt',
+    'Inter': 'assets/fonts/google_fonts/Inter-OFL.txt',
+    'Noto Sans Hebrew': 'assets/fonts/noto_sans_hebrew/OFL.txt',
+  };
+
+  /// Call once at startup, before the first frame: turns off google_fonts
+  /// network fetching (every variant is bundled) and registers the font
+  /// licenses with [LicenseRegistry].
+  static void configure() {
+    GoogleFonts.config.allowRuntimeFetching = false;
+    LicenseRegistry.addLicense(_fontLicenses);
+  }
+
+  static Stream<LicenseEntry> _fontLicenses() async* {
+    for (final MapEntry(key: package, value: asset) in licenseAssets.entries) {
+      yield LicenseEntryWithLineBreaks(
+        <String>[package],
+        await rootBundle.loadString(asset),
+      );
+    }
+  }
 }

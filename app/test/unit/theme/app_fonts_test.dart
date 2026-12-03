@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -90,6 +91,30 @@ void main() {
         'assets/fonts/google_fonts/Inter-OFL.txt',
         'assets/fonts/noto_sans_hebrew/OFL.txt',
       ]));
+    });
+  });
+
+  group('AppFonts.configure (issue #429)', () {
+    testWidgets('disables google_fonts runtime fetching', (tester) async {
+      GoogleFonts.config.allowRuntimeFetching = true;
+      addTearDown(() => GoogleFonts.config.allowRuntimeFetching = false);
+      AppFonts.configure();
+      expect(GoogleFonts.config.allowRuntimeFetching, isFalse);
+    });
+
+    testWidgets('registers the OFL license of every bundled family',
+        (tester) async {
+      AppFonts.configure();
+      final entries = (await tester.runAsync(
+        () => LicenseRegistry.licenses.toList(),
+      ))!;
+      final packages = {for (final e in entries) ...e.packages};
+      expect(packages,
+          containsAll(<String>['Public Sans', 'Inter', 'Noto Sans Hebrew']));
+      final noto = entries.firstWhere(
+          (e) => e.packages.contains('Noto Sans Hebrew'));
+      expect(noto.paragraphs.map((p) => p.text).join('\n'),
+          contains('SIL Open Font License'));
     });
   });
 }

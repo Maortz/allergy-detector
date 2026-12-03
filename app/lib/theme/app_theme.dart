@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 import 'app_colors.dart';
+import 'app_fonts.dart';
 import 'app_typography.dart';
 import 'app_spacing.dart';
 
 ThemeData buildAppTheme() {
   return ThemeData(
     useMaterial3: true,
+    fontFamilyFallback: AppFonts.fallback,
     colorScheme: ColorScheme(
       brightness: Brightness.light,
       primary: AppColors.primary,
@@ -132,6 +134,7 @@ ThemeData buildAppTheme() {
 ThemeData buildDarkAppTheme() {
   return ThemeData(
     useMaterial3: true,
+    fontFamilyFallback: AppFonts.fallback,
     colorScheme: ColorScheme(
       brightness: Brightness.dark,
       primary: AppDarkColors.primary,
