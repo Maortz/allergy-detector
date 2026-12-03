@@ -28,22 +28,32 @@ class SearchCache {
   /// is reflected immediately regardless of this TTL. Reviewed for #81; kept.
   static const staleThreshold = Duration(minutes: 30);
 
-  static Future<void> save(String query, List<Product> products) async {
+  /// [now] is injectable for deterministic tests / E2E; defaults to
+  /// `DateTime.now()`.
+  static Future<void> save(
+    String query,
+    List<Product> products, {
+    DateTime? now,
+  }) async {
+    final reference = now ?? DateTime.now();
     final prefs = await SharedPreferences.getInstance();
     final cache = await _getFullCache();
     cache[query.toLowerCase()] =
         products.map((p) => _productToJson(p)).toList();
     await prefs.setString(_cacheKey, jsonEncode(cache));
     await prefs.setString(
-        _cacheTimestampKey, DateTime.now().toUtc().toIso8601String());
+        _cacheTimestampKey, reference.toUtc().toIso8601String());
   }
 
-  static Future<List<Product>?> load(String query) async {
+  /// [now] is injectable for deterministic tests / E2E; defaults to
+  /// `DateTime.now()`.
+  static Future<List<Product>?> load(String query, {DateTime? now}) async {
+    final reference = now ?? DateTime.now();
     final prefs = await SharedPreferences.getInstance();
     final timestampStr = prefs.getString(_cacheTimestampKey);
     if (timestampStr != null) {
       final timestamp = DateTime.parse(timestampStr);
-      if (DateTime.now().difference(timestamp) > staleThreshold) {
+      if (reference.difference(timestamp) > staleThreshold) {
         return null;
       }
     }
@@ -57,34 +67,49 @@ class SearchCache {
         .toList();
   }
 
-  static Future<bool> isStale() async {
+  /// [now] is injectable for deterministic tests / E2E; defaults to
+  /// `DateTime.now()`.
+  static Future<bool> isStale({DateTime? now}) async {
+    final reference = now ?? DateTime.now();
     final prefs = await SharedPreferences.getInstance();
     final timestampStr = prefs.getString(_cacheTimestampKey);
     if (timestampStr == null) return true;
     final timestamp = DateTime.parse(timestampStr);
-    return DateTime.now().difference(timestamp) > staleThreshold;
+    return reference.difference(timestamp) > staleThreshold;
   }
 
   /// Caches the [product] resolved for an exact [barcode] scan. Storing `null`
   /// is intentionally not supported — a "not found" result is cheap to re-query
   /// and we don't want to pin a miss past a later catalog insert.
-  static Future<void> saveBarcode(String barcode, Product product) async {
+  ///
+  /// [now] is injectable for deterministic tests / E2E; defaults to
+  /// `DateTime.now()`.
+  static Future<void> saveBarcode(
+    String barcode,
+    Product product, {
+    DateTime? now,
+  }) async {
+    final reference = now ?? DateTime.now();
     final prefs = await SharedPreferences.getInstance();
     final cache = await _getBarcodeCache();
     cache[barcode] = _productToJson(product);
     await prefs.setString(_barcodeCacheKey, jsonEncode(cache));
     await prefs.setString(
-        _barcodeTimestampKey, DateTime.now().toUtc().toIso8601String());
+        _barcodeTimestampKey, reference.toUtc().toIso8601String());
   }
 
   /// Returns the cached product for [barcode], or `null` on a miss or once the
   /// barcode cache has aged past [staleThreshold].
-  static Future<Product?> loadBarcode(String barcode) async {
+  ///
+  /// [now] is injectable for deterministic tests / E2E; defaults to
+  /// `DateTime.now()`.
+  static Future<Product?> loadBarcode(String barcode, {DateTime? now}) async {
+    final reference = now ?? DateTime.now();
     final prefs = await SharedPreferences.getInstance();
     final timestampStr = prefs.getString(_barcodeTimestampKey);
     if (timestampStr != null) {
       final timestamp = DateTime.parse(timestampStr);
-      if (DateTime.now().difference(timestamp) > staleThreshold) {
+      if (reference.difference(timestamp) > staleThreshold) {
         return null;
       }
     }
