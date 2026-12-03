@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../core/app_services.dart';
+import '../core/app_services_scope.dart';
 import '../services/device_context_service.dart';
 import '../services/github_issue_service.dart';
 import '../services/issue_ai_service.dart';
@@ -58,6 +60,9 @@ class _AiFeedbackScreenState extends State<AiFeedbackScreen> {
     ),
   ];
 
+  /// Resolves Gemini/GitHub (real in production, fakes in E2E — issue #430).
+  late final AppServices _services;
+
   IssueAiService? _ai;
   late final GitHubIssueService _github;
 
@@ -67,13 +72,14 @@ class _AiFeedbackScreenState extends State<AiFeedbackScreen> {
   String? _initError;
 
   bool get _configured =>
-      (widget.aiService != null || IssueAiService.isConfigured) &&
-      (widget.githubService != null || GitHubIssueService.isConfigured);
+      (widget.aiService != null || _services.isIssueAiConfigured) &&
+      (widget.githubService != null || _services.isGitHubIssueConfigured);
 
   @override
   void initState() {
     super.initState();
-    _github = widget.githubService ?? GitHubIssueService();
+    _services = AppServicesScope.of(context);
+    _github = widget.githubService ?? _services.createGitHubIssueService();
     _initAi();
   }
 
@@ -85,12 +91,12 @@ class _AiFeedbackScreenState extends State<AiFeedbackScreen> {
       _aiReady = true;
       return;
     }
-    if (!IssueAiService.isConfigured) return;
+    if (!_services.isIssueAiConfigured) return;
     try {
       final context = await (widget.deviceContextService ??
               DeviceContextService())
           .gather();
-      _ai = IssueAiService.gemini(deviceContext: context);
+      _ai = _services.createIssueAiService(context);
       if (mounted) setState(() => _aiReady = true);
     } catch (e) {
       if (mounted) setState(() => _initError = e.toString());
