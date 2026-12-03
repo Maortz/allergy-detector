@@ -103,4 +103,33 @@ void main() {
         reason: 'Scan tab must restart its camera once Add Product is gone');
     expect(scanController.startCalls, 2);
   });
+
+  testWidgets('retrying camera permission in Add Product does not hand the '
+      'camera back to the Scan tab', (tester) async {
+    await pumpScanTab(tester);
+    await pushAddProduct(tester, FakeScannerController.new);
+    expect(scanController.startCalls, 1);
+
+    final state = tester.state<AddProductWizardState>(
+      find.byType(AddProductWizard),
+    );
+    state.onScannerError(
+      const MobileScannerException(
+        errorCode: MobileScannerErrorCode.permissionDenied,
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('נסה שוב'), findsOneWidget);
+
+    await tester.ensureVisible(find.text('נסה שוב'));
+    await tester.tap(find.text('נסה שוב'));
+    await tester.pump();
+
+    expect(find.text('גישה למצלמה נדחתה'), findsNothing);
+    expect(scanController.startCalls, 1,
+        reason: 'retry must swap the controller without releasing the camera');
+    expect(scanController.value.isRunning, isFalse);
+  });
 }
