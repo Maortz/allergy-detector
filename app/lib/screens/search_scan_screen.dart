@@ -1,3 +1,7 @@
+import 'dart:async';
+
+import '../core/app_services.dart';
+import '../core/app_services_scope.dart';
 import '../services/scanner_service.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -121,12 +125,20 @@ class SearchScanScreenState extends State<SearchScanScreen>
     'שמור על רשימת האלרגנים שלך מעודכנת',
   ];
 
+  /// App-wide services (issue #430): camera gate, frozen animations, injected
+  /// barcodes and the clock. Production fallback when no scope is mounted.
+  late final AppServices _services;
+
+  /// Detaches this screen from [AppServices.injectedBarcodes] (E2E only).
+  VoidCallback? _detachInjectedBarcodes;
+
   @override
   void initState() {
     super.initState();
+    _services = AppServicesScope.of(context);
     _productService = widget.productService;
 
-    if (!kIsWeb) {
+    if (!kIsWeb && _services.cameraEnabled) {
       // Use injected service (tests) or create a fresh one (production).
       _scannerService = widget.scannerService ?? ScannerService();
       _scannerService!.initialize();
@@ -134,15 +146,25 @@ class SearchScanScreenState extends State<SearchScanScreen>
     _laserController = AnimationController(
       duration: const Duration(seconds: 2),
       vsync: this,
-    )..repeat(reverse: true);
+    );
+    if (!_services.freezeAnimations) _laserController.repeat(reverse: true);
 
     _laserAnimation = Tween<double>(begin: 0.0, end: 1.0).animate(
       CurvedAnimation(parent: _laserController, curve: Curves.easeInOut),
     );
+
+    _detachInjectedBarcodes =
+        _services.injectedBarcodes?.attach(_onInjectedBarcode);
   }
+
+  /// E2E barcode injection: same path as `MobileScanner.onDetect`.
+  void _onInjectedBarcode(String barcode) => unawaited(
+    _handleBarcodeScan(BarcodeCapture(barcodes: [Barcode(rawValue: barcode)])),
+  );
 
   @override
   void dispose() {
+    _detachInjectedBarcodes?.call();
     _laserController.dispose();
     _scannerService?.dispose();
     super.dispose();
@@ -174,16 +196,17 @@ class SearchScanScreenState extends State<SearchScanScreen>
   Future<void> _handleBarcodeScan(BarcodeCapture capture) async {
     final barcode = capture.barcodes.firstOrNull?.rawValue;
     if (barcode == null || _scanBusy) return;
+    final now = _services.clock.now();
     setState(() => _scanBusy = true);
     try {
       // Serve from the barcode cache first; on a miss, hit Supabase and cache
       // the result so a repeat scan of the same product skips the round-trip
       // (issue #81). A "not found" is left uncached on purpose.
-      var product = await SearchCache.loadBarcode(barcode);
+      var product = await SearchCache.loadBarcode(barcode, now: now);
       if (product == null) {
         product = await _resolvedProductService.searchProduct(barcode);
         if (product != null) {
-          await SearchCache.saveBarcode(barcode, product);
+          await SearchCache.saveBarcode(barcode, product, now: now);
         }
       }
       if (!mounted) return;
@@ -192,7 +215,11 @@ class SearchScanScreenState extends State<SearchScanScreen>
         // Resolving a scanned barcode to its details is a "scan" event for
         // history purposes (#134) — mirrors the search → details path in
         // SearchScreenContent.
-        await ScanHistoryService.record(resolved, widget.userProfile);
+        await ScanHistoryService.record(
+          resolved,
+          widget.userProfile,
+          now: now,
+        );
         if (!mounted) return;
         widget.onScanRecorded?.call();
         await Navigator.push(
@@ -621,7 +648,7 @@ class SearchScanScreenState extends State<SearchScanScreen>
   }
 
   Widget _buildSafetyTipSection() {
-    final tip = _safetyTips[DateTime.now().day % _safetyTips.length];
+    final tip = _safetyTips[_services.clock.now().day % _safetyTips.length];
 
     final colorScheme = Theme.of(context).colorScheme;
     return Container(
