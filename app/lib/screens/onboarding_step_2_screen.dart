@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:permission_handler/permission_handler.dart';
+import '../core/app_keys.dart';
 import '../models/user_profile.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_typography.dart';
+import '../widgets/e2e_target.dart';
 
 class OnboardingStep2Screen extends StatefulWidget {
   final UserProfile userProfile;
@@ -295,18 +297,21 @@ class _OnboardingStep2ScreenState extends State<OnboardingStep2Screen> {
                 child: SizedBox(
                   width: double.infinity,
                   height: 52,
-                  child: ElevatedButton(
-                    onPressed: _canSubmit ? _complete : null,
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: cs.primary,
-                      foregroundColor: cs.onPrimary,
-                      disabledBackgroundColor: cs.surfaceContainerHigh,
-                      disabledForegroundColor: cs.onSurfaceVariant,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(16),
+                  child: E2ETarget(
+                    id: AppKeys.onboardingFinish,
+                    child: ElevatedButton(
+                      onPressed: _canSubmit ? _complete : null,
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: cs.primary,
+                        foregroundColor: cs.onPrimary,
+                        disabledBackgroundColor: cs.surfaceContainerHigh,
+                        disabledForegroundColor: cs.onSurfaceVariant,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(16),
+                        ),
                       ),
+                      child: Text('סיים', style: AppTypography.labelBold),
                     ),
-                    child: Text('סיים', style: AppTypography.labelBold),
                   ),
                 ),
               ),

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../core/app_keys.dart';
 import '../core/app_services.dart';
 import '../core/app_services_scope.dart';
 import '../services/device_context_service.dart';
@@ -9,6 +10,7 @@ import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_typography.dart';
 import '../utils/app_toast.dart';
+import '../widgets/e2e_target.dart';
 
 /// Role of a chat bubble in the AI feedback conversation.
 enum _Author { user, assistant }
@@ -364,21 +366,24 @@ class _MessageBubble extends StatelessWidget {
               const SizedBox(height: AppSpacing.sm),
               SizedBox(
                 width: double.infinity,
-                child: FilledButton.icon(
-                  onPressed: onCreateIssue == null
-                      ? null
-                      : () => onCreateIssue!(markdown),
-                  icon: isCreating
-                      ? SizedBox(
-                          width: 16,
-                          height: 16,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: colorScheme.onPrimary,
-                          ),
-                        )
-                      : const Icon(Icons.send, size: 16),
-                  label: const Text('צור דיווח'),
+                child: E2ETarget(
+                  id: AppKeys.aiFeedbackCreateIssue,
+                  child: FilledButton.icon(
+                    onPressed: onCreateIssue == null
+                        ? null
+                        : () => onCreateIssue!(markdown),
+                    icon: isCreating
+                        ? SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: colorScheme.onPrimary,
+                            ),
+                          )
+                        : const Icon(Icons.send, size: 16),
+                    label: const Text('צור דיווח'),
+                  ),
                 ),
               ),
             ],
@@ -447,36 +452,42 @@ class _InputBar extends StatelessWidget {
       child: Row(
         children: [
           Expanded(
-            child: TextField(
-              controller: controller,
-              enabled: enabled,
-              textDirection: TextDirection.rtl,
-              minLines: 1,
-              maxLines: 4,
-              onSubmitted: (_) => enabled ? onSend() : null,
-              decoration: InputDecoration(
-                hintText: 'כתוב/כתבי הודעה…',
-                filled: true,
-                fillColor: colorScheme.surface,
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: AppSpacing.md,
-                  vertical: AppSpacing.sm,
-                ),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(24),
-                  borderSide: BorderSide(color: context.colors.borderSubtle),
-                ),
-                enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(24),
-                  borderSide: BorderSide(color: context.colors.borderSubtle),
+            child: E2ETarget(
+              id: AppKeys.aiFeedbackInput,
+              child: TextField(
+                controller: controller,
+                enabled: enabled,
+                textDirection: TextDirection.rtl,
+                minLines: 1,
+                maxLines: 4,
+                onSubmitted: (_) => enabled ? onSend() : null,
+                decoration: InputDecoration(
+                  hintText: 'כתוב/כתבי הודעה…',
+                  filled: true,
+                  fillColor: colorScheme.surface,
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.md,
+                    vertical: AppSpacing.sm,
+                  ),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(24),
+                    borderSide: BorderSide(color: context.colors.borderSubtle),
+                  ),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(24),
+                    borderSide: BorderSide(color: context.colors.borderSubtle),
+                  ),
                 ),
               ),
             ),
           ),
           const SizedBox(width: AppSpacing.sm),
-          IconButton.filled(
-            onPressed: enabled ? onSend : null,
-            icon: const Icon(Icons.send),
+          E2ETarget(
+            id: AppKeys.aiFeedbackSend,
+            child: IconButton.filled(
+              onPressed: enabled ? onSend : null,
+              icon: const Icon(Icons.send),
+            ),
           ),
         ],
       ),

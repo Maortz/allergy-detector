@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'product_details.dart';
 import 'feedback_screen.dart';
+import '../core/app_keys.dart';
 import '../core/app_services_scope.dart';
 import '../core/clock.dart';
 import '../models/allergen.dart';
@@ -9,6 +10,7 @@ import '../models/user_profile.dart';
 import '../services/product_service.dart';
 import '../services/scan_history_service.dart';
 import '../services/search_cache.dart';
+import '../widgets/e2e_target.dart';
 import '../widgets/product_card.dart';
 import '../widgets/skeleton_box.dart';
 import '../widgets/state_view.dart';
@@ -270,12 +272,15 @@ class _SearchScreenContentState extends State<SearchScreenContent> {
           padding: const EdgeInsets.all(16.0),
           child: Column(
             children: [
-              TextField(
-                controller: _searchController,
-                decoration: const InputDecoration(
-                  hintText: 'חפש מוצר',
-                  prefixIcon: Icon(Icons.search),
-                  border: OutlineInputBorder(),
+              E2ETarget(
+                id: AppKeys.searchField,
+                child: TextField(
+                  controller: _searchController,
+                  decoration: const InputDecoration(
+                    hintText: 'חפש מוצר',
+                    prefixIcon: Icon(Icons.search),
+                    border: OutlineInputBorder(),
+                  ),
                 ),
               ),
               const SizedBox(height: 8),
@@ -390,7 +395,9 @@ class _SearchScreenContentState extends State<SearchScreenContent> {
                         );
                       }
                       final product = filteredResults[index];
-                      return ProductCard(
+                      return E2ETarget(
+                        id: AppKeys.searchResultRow(product.id),
+                        child: ProductCard(
                         product: product,
                         userProfile: widget.userProfile,
 onTap: () async {
@@ -430,6 +437,7 @@ onTap: () async {
                             ),
                           );
                         },
+                        ),
                       );
                     },
                   ),

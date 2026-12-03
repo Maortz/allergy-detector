@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../core/app_keys.dart';
 import '../core/app_services_scope.dart';
 import '../models/allergen.dart';
 import '../models/recent_scan.dart';
@@ -26,6 +27,7 @@ import 'help_center_screen.dart';
 import 'about_screen.dart';
 import '../utils/app_dialogs.dart';
 import '../widgets/bottom_nav_bar.dart';
+import '../widgets/e2e_target.dart';
 import 'add_product_screen.dart';
 
 class MainContainer extends StatefulWidget {
@@ -489,13 +491,16 @@ class MainContainerState extends State<MainContainer> {
       child: Scaffold(
         appBar: AppBar(
           leading: Builder(
-            builder: (context) => IconButton(
-              icon: const Icon(Icons.menu),
-              // Screen-reader label for this icon-only control (a11y, #80).
-              tooltip: 'תפריט',
-              onPressed: () => widget.userProfile.isAdmin
-                  ? Scaffold.of(context).openEndDrawer()
-                  : Scaffold.of(context).openDrawer(),
+            builder: (context) => E2ETarget(
+              id: AppKeys.navMenu,
+              child: IconButton(
+                icon: const Icon(Icons.menu),
+                // Screen-reader label for this icon-only control (a11y, #80).
+                tooltip: 'תפריט',
+                onPressed: () => widget.userProfile.isAdmin
+                    ? Scaffold.of(context).openEndDrawer()
+                    : Scaffold.of(context).openDrawer(),
+              ),
             ),
           ),
           backgroundColor: colorScheme.surfaceContainer,

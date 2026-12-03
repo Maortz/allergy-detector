@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../core/app_keys.dart';
 import '../core/app_services.dart';
 import '../core/app_services_scope.dart';
 import '../models/allergen.dart';
@@ -12,6 +13,7 @@ import '../services/product_service.dart';
 import '../services/scanner_service.dart';
 import '../widgets/allergen_card.dart';
 import '../widgets/allergen_categories.dart';
+import '../widgets/e2e_target.dart';
 import '../widgets/photo_upload_card.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
@@ -540,7 +542,10 @@ class AddProductWizardState extends State<AddProductWizard> {
               Expanded(
                 child: SingleChildScrollView(
                   padding: const EdgeInsets.all(AppSpacing.lg),
-                  child: _buildStep(),
+                  child: E2ETarget(
+                    id: AppKeys.wizardStep(_currentStep),
+                    child: _buildStep(),
+                  ),
                 ),
               ),
             ],
@@ -652,91 +657,107 @@ class AddProductWizardState extends State<AddProductWizard> {
         const SizedBox(height: AppSpacing.sm),
         _buildScannerCard(),
         const SizedBox(height: AppSpacing.lg),
-        TextFormField(
-          controller: _barcodeController,
-          // Barcodes are numeric; on web `keyboardType` is only a hint, so the
-          // formatter is what actually blocks letters/symbols (issue #329).
-          keyboardType: TextInputType.number,
-          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-          // Rebuild so PopScope.canPop re-evaluates `_hasUnsavedData`; without
-          // this, a stale `canPop: true` lets the system/predictive back gesture
-          // skip the confirm dialog when only the barcode field is filled.
-          onChanged: (_) => setState(() {}),
-          decoration: const InputDecoration(
-            labelText: 'מספר ברקוד (ידני)',
-            border: OutlineInputBorder(),
-          ),
-        ),
-        const SizedBox(height: AppSpacing.md),
-        TextFormField(
-          controller: _nameController,
-          // Rebuild on every keystroke so the inline error clears and the
-          // Continue button re-enables as soon as the field becomes valid.
-          onChanged: (_) => setState(() => _step1Submitted = true),
-          decoration: InputDecoration(
-            labelText: 'שם המוצר',
-            border: const OutlineInputBorder(),
-            // Spec §7.6 — error copy below the empty required field, 12 pt
-            // Inter Regular #DC2626 (context.colors.avoid).
-            errorText:
-                _step1Submitted && !_nameValid ? 'נא למלא שם מוצר' : null,
-            errorStyle: AppTypography.labelSmRegular.copyWith(
-              color: appColors.avoid,
+        E2ETarget(
+          id: AppKeys.wizardBarcode,
+          child: TextFormField(
+            controller: _barcodeController,
+            // Barcodes are numeric; on web `keyboardType` is only a hint, so
+            // the formatter is what actually blocks letters/symbols (#329).
+            keyboardType: TextInputType.number,
+            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+            // Rebuild so PopScope.canPop re-evaluates `_hasUnsavedData`;
+            // without this, a stale `canPop: true` lets the system/predictive
+            // back gesture skip the confirm dialog when only the barcode field
+            // is filled.
+            onChanged: (_) => setState(() {}),
+            decoration: const InputDecoration(
+              labelText: 'מספר ברקוד (ידני)',
+              border: OutlineInputBorder(),
             ),
           ),
         ),
         const SizedBox(height: AppSpacing.md),
-        DropdownButtonFormField<String>(
-          initialValue: _selectedBrand,
-          decoration: InputDecoration(
-            labelText: 'מותג / יצרן',
-            border: const OutlineInputBorder(),
-            errorText:
-                _step1Submitted && !_brandValid ? 'נא לבחור מותג' : null,
-            errorStyle: AppTypography.labelSmRegular.copyWith(
-              color: appColors.avoid,
+        E2ETarget(
+          id: AppKeys.wizardName,
+          child: TextFormField(
+            controller: _nameController,
+            // Rebuild on every keystroke so the inline error clears and the
+            // Continue button re-enables as soon as the field becomes valid.
+            onChanged: (_) => setState(() => _step1Submitted = true),
+            decoration: InputDecoration(
+              labelText: 'שם המוצר',
+              border: const OutlineInputBorder(),
+              // Spec §7.6 — error copy below the empty required field, 12 pt
+              // Inter Regular #DC2626 (context.colors.avoid).
+              errorText:
+                  _step1Submitted && !_nameValid ? 'נא למלא שם מוצר' : null,
+              errorStyle: AppTypography.labelSmRegular.copyWith(
+                color: appColors.avoid,
+              ),
             ),
           ),
-          items: [
-            const DropdownMenuItem(value: null, child: Text('בחר מותג מהרשימה')),
-            ..._brands.map((brand) => DropdownMenuItem(
-              value: brand,
-              child: Text(brand),
-            )),
-            const DropdownMenuItem(
-              value: _addVendorSentinel,
-              child: Text('➕ הוסף מותג חדש'),
+        ),
+        const SizedBox(height: AppSpacing.md),
+        E2ETarget(
+          id: AppKeys.wizardBrand,
+          child: DropdownButtonFormField<String>(
+            initialValue: _selectedBrand,
+            decoration: InputDecoration(
+              labelText: 'מותג / יצרן',
+              border: const OutlineInputBorder(),
+              errorText:
+                  _step1Submitted && !_brandValid ? 'נא לבחור מותג' : null,
+              errorStyle: AppTypography.labelSmRegular.copyWith(
+                color: appColors.avoid,
+              ),
             ),
-          ],
-          onChanged: (val) {
-            if (val == _addVendorSentinel) {
-              _openAddVendorDialog();
-              return;
-            }
-            setState(() {
-              _selectedBrand = val;
-              _step1Submitted = true;
-            });
-          },
+            items: [
+              const DropdownMenuItem(
+                value: null,
+                child: Text('בחר מותג מהרשימה'),
+              ),
+              ..._brands.map((brand) => DropdownMenuItem(
+                value: brand,
+                child: Text(brand),
+              )),
+              const DropdownMenuItem(
+                value: _addVendorSentinel,
+                child: Text('➕ הוסף מותג חדש'),
+              ),
+            ],
+            onChanged: (val) {
+              if (val == _addVendorSentinel) {
+                _openAddVendorDialog();
+                return;
+              }
+              setState(() {
+                _selectedBrand = val;
+                _step1Submitted = true;
+              });
+            },
+          ),
         ),
         const SizedBox(height: AppSpacing.xl),
-        ElevatedButton.icon(
-          // Spec §7.6 / issue AC #2 — the Continue button stays disabled
-          // (onPressed: null → greyed out, no tap feedback) until both required
-          // fields are valid. The name field and brand dropdown each setState on
-          // change, so the button re-enables reactively the moment the form
-          // becomes valid.
-          onPressed: _step1Valid ? _continueFromStep1 : null,
-          style: ElevatedButton.styleFrom(
-            minimumSize: const Size.fromHeight(52),
-            backgroundColor: colorScheme.primary,
-            foregroundColor: colorScheme.onPrimary,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
+        E2ETarget(
+          id: AppKeys.wizardContinue,
+          child: ElevatedButton.icon(
+            // Spec §7.6 / issue AC #2 — the Continue button stays disabled
+            // (onPressed: null → greyed out, no tap feedback) until both
+            // required fields are valid. The name field and brand dropdown
+            // each setState on change, so the button re-enables reactively the
+            // moment the form becomes valid.
+            onPressed: _step1Valid ? _continueFromStep1 : null,
+            style: ElevatedButton.styleFrom(
+              minimumSize: const Size.fromHeight(52),
+              backgroundColor: colorScheme.primary,
+              foregroundColor: colorScheme.onPrimary,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
             ),
+            icon: const Icon(Icons.chevron_left, size: 20),
+            label: const Text('המשך'),
           ),
-          icon: const Icon(Icons.chevron_left, size: 20),
-          label: const Text('המשך'),
         ),
       ],
     );
@@ -793,33 +814,39 @@ class AddProductWizardState extends State<AddProductWizard> {
         Row(
           children: [
             Expanded(
-              child: OutlinedButton(
-                onPressed: _prevStep,
-                style: OutlinedButton.styleFrom(
-                  minimumSize: const Size.fromHeight(48),
-                  side: BorderSide(color: colorScheme.primary, width: 1.5),
-                  foregroundColor: colorScheme.primary,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
+              child: E2ETarget(
+                id: AppKeys.wizardBack,
+                child: OutlinedButton(
+                  onPressed: _prevStep,
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size.fromHeight(48),
+                    side: BorderSide(color: colorScheme.primary, width: 1.5),
+                    foregroundColor: colorScheme.primary,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
                   ),
+                  child: const Text('חזרה'),
                 ),
-                child: const Text('חזרה'),
               ),
             ),
             const SizedBox(width: AppSpacing.md),
             Expanded(
-              child: ElevatedButton.icon(
-                onPressed: _nextStep,
-                style: ElevatedButton.styleFrom(
-                  minimumSize: const Size.fromHeight(48),
-                  backgroundColor: colorScheme.primary,
-                  foregroundColor: colorScheme.onPrimary,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
+              child: E2ETarget(
+                id: AppKeys.wizardContinue,
+                child: ElevatedButton.icon(
+                  onPressed: _nextStep,
+                  style: ElevatedButton.styleFrom(
+                    minimumSize: const Size.fromHeight(48),
+                    backgroundColor: colorScheme.primary,
+                    foregroundColor: colorScheme.onPrimary,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
                   ),
+                  icon: const Icon(Icons.chevron_left, size: 18),
+                  label: const Text('המשך'),
                 ),
-                icon: const Icon(Icons.chevron_left, size: 18),
-                label: const Text('המשך'),
               ),
             ),
           ],
@@ -909,33 +936,39 @@ class AddProductWizardState extends State<AddProductWizard> {
         Row(
           children: [
             Expanded(
-              child: OutlinedButton(
-                onPressed: _prevStep,
-                style: OutlinedButton.styleFrom(
-                  minimumSize: const Size.fromHeight(48),
-                  side: BorderSide(color: colorScheme.primary, width: 1.5),
-                  foregroundColor: colorScheme.primary,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
+              child: E2ETarget(
+                id: AppKeys.wizardBack,
+                child: OutlinedButton(
+                  onPressed: _prevStep,
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size.fromHeight(48),
+                    side: BorderSide(color: colorScheme.primary, width: 1.5),
+                    foregroundColor: colorScheme.primary,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
                   ),
+                  child: const Text('חזרה'),
                 ),
-                child: const Text('חזרה'),
               ),
             ),
             const SizedBox(width: AppSpacing.md),
             Expanded(
-              child: ElevatedButton.icon(
-                onPressed: _nextStep,
-                style: ElevatedButton.styleFrom(
-                  minimumSize: const Size.fromHeight(48),
-                  backgroundColor: colorScheme.primary,
-                  foregroundColor: colorScheme.onPrimary,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
+              child: E2ETarget(
+                id: AppKeys.wizardContinue,
+                child: ElevatedButton.icon(
+                  onPressed: _nextStep,
+                  style: ElevatedButton.styleFrom(
+                    minimumSize: const Size.fromHeight(48),
+                    backgroundColor: colorScheme.primary,
+                    foregroundColor: colorScheme.onPrimary,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
                   ),
+                  icon: const Icon(Icons.chevron_left, size: 18),
+                  label: const Text('המשך'),
                 ),
-                icon: const Icon(Icons.chevron_left, size: 18),
-                label: const Text('המשך'),
               ),
             ),
           ],
@@ -956,19 +989,22 @@ class AddProductWizardState extends State<AddProductWizard> {
       childAspectRatio: 1.6,
       children: allergens.map((allergen) {
         final isSelected = _selectedContains.contains(allergen.id);
-        return AllergenCard(
-          allergen: allergen,
-          isSelected: isSelected,
-          onTap: () {
-            setState(() {
-              if (isSelected) {
-                _selectedContains.remove(allergen.id);
-              } else {
-                _selectedContains.add(allergen.id);
-              }
-              _submitError = null;
-            });
-          },
+        return E2ETarget(
+          id: AppKeys.wizardContainsAllergen(allergen.id),
+          child: AllergenCard(
+            allergen: allergen,
+            isSelected: isSelected,
+            onTap: () {
+              setState(() {
+                if (isSelected) {
+                  _selectedContains.remove(allergen.id);
+                } else {
+                  _selectedContains.add(allergen.id);
+                }
+                _submitError = null;
+              });
+            },
+          ),
         );
       }).toList(),
     );
@@ -1030,45 +1066,51 @@ class AddProductWizardState extends State<AddProductWizard> {
         Row(
           children: [
             Expanded(
-              child: OutlinedButton(
-                onPressed: _isSubmitting ? null : _prevStep,
-                style: OutlinedButton.styleFrom(
-                  minimumSize: const Size.fromHeight(48),
-                  side: BorderSide(color: colorScheme.primary, width: 1.5),
-                  foregroundColor: colorScheme.primary,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
+              child: E2ETarget(
+                id: AppKeys.wizardBack,
+                child: OutlinedButton(
+                  onPressed: _isSubmitting ? null : _prevStep,
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size.fromHeight(48),
+                    side: BorderSide(color: colorScheme.primary, width: 1.5),
+                    foregroundColor: colorScheme.primary,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
                   ),
+                  child: const Text('חזרה'),
                 ),
-                child: const Text('חזרה'),
               ),
             ),
             const SizedBox(width: AppSpacing.md),
             Expanded(
-              child: ElevatedButton.icon(
-                // S4-10/S4-11 — submit wiring (#13): persists the product and
-                // navigates to the success screen; shows a spinner while in
-                // flight.
-                onPressed: _isSubmitting ? null : _submit,
-                style: ElevatedButton.styleFrom(
-                  minimumSize: const Size.fromHeight(48),
-                  backgroundColor: colorScheme.primary,
-                  foregroundColor: colorScheme.onPrimary,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
+              child: E2ETarget(
+                id: AppKeys.wizardSubmit,
+                child: ElevatedButton.icon(
+                  // S4-10/S4-11 — submit wiring (#13): persists the product and
+                  // navigates to the success screen; shows a spinner while in
+                  // flight.
+                  onPressed: _isSubmitting ? null : _submit,
+                  style: ElevatedButton.styleFrom(
+                    minimumSize: const Size.fromHeight(48),
+                    backgroundColor: colorScheme.primary,
+                    foregroundColor: colorScheme.onPrimary,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
                   ),
+                  icon: _isSubmitting
+                      ? SizedBox(
+                          height: 18,
+                          width: 18,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: colorScheme.onPrimary,
+                          ),
+                        )
+                      : const Icon(Icons.send, size: 18),
+                  label: const Text('סיום ושליחה'),
                 ),
-                icon: _isSubmitting
-                    ? SizedBox(
-                        height: 18,
-                        width: 18,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: colorScheme.onPrimary,
-                        ),
-                      )
-                    : const Icon(Icons.send, size: 18),
-                label: const Text('סיום ושליחה'),
               ),
             ),
           ],
@@ -1152,21 +1194,24 @@ class AddProductWizardState extends State<AddProductWizard> {
       children: allergens.map((allergen) {
         final isLocked = _selectedContains.contains(allergen.id);
         final isSelected = _selectedMayContain.contains(allergen.id);
-        return AllergenCard(
-          allergen: allergen,
-          isSelected: isSelected,
-          locked: isLocked,
-          onTap: isLocked
-              ? null
-              : () {
-                  setState(() {
-                    if (isSelected) {
-                      _selectedMayContain.remove(allergen.id);
-                    } else {
-                      _selectedMayContain.add(allergen.id);
-                    }
-                  });
-                },
+        return E2ETarget(
+          id: AppKeys.wizardMayContainAllergen(allergen.id),
+          child: AllergenCard(
+            allergen: allergen,
+            isSelected: isSelected,
+            locked: isLocked,
+            onTap: isLocked
+                ? null
+                : () {
+                    setState(() {
+                      if (isSelected) {
+                        _selectedMayContain.remove(allergen.id);
+                      } else {
+                        _selectedMayContain.add(allergen.id);
+                      }
+                    });
+                  },
+          ),
         );
       }).toList(),
     );

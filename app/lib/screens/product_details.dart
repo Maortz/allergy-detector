@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
 import 'feedback_screen.dart';
+import '../core/app_keys.dart';
 import '../core/app_services_scope.dart';
 import '../models/allergen.dart';
 import '../models/product.dart';
@@ -12,6 +13,7 @@ import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_typography.dart';
 import '../utils/app_toast.dart';
+import '../widgets/e2e_target.dart';
 
 class ProductDetailsScreen extends StatefulWidget {
   final Product product;
@@ -118,11 +120,16 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
         appBar: AppBar(
           title: const Text('פרטי מוצר'),
           actions: [
-            IconButton(
-              icon: Icon(isFavorite ? Icons.favorite : Icons.favorite_border),
-              color: isFavorite ? appColors.avoid : null,
-              tooltip: isFavorite ? 'הסר ממועדפים' : 'הוסף למועדפים',
-              onPressed: _isFavorite == null ? null : _toggleFavorite,
+            E2ETarget(
+              id: AppKeys.productFavorite,
+              child: IconButton(
+                icon: Icon(
+                  isFavorite ? Icons.favorite : Icons.favorite_border,
+                ),
+                color: isFavorite ? appColors.avoid : null,
+                tooltip: isFavorite ? 'הסר ממועדפים' : 'הוסף למועדפים',
+                onPressed: _isFavorite == null ? null : _toggleFavorite,
+              ),
             ),
           ],
         ),
@@ -130,7 +137,10 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              _buildStatusIndicator(status),
+              E2ETarget(
+                id: AppKeys.productStatus(status.name),
+                child: _buildStatusIndicator(status),
+              ),
               // No-image fallback: when `imageUrl` is null or fails to load,
               // render the same neutral placeholder so the layout stays
               // stable. Spec ref: `product-details-safe.md §7` (image load
@@ -553,24 +563,27 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
   Widget _buildReportRow(BuildContext context) {
     return Align(
       alignment: AlignmentDirectional.centerStart,
-      child: TextButton.icon(
-        onPressed: () {
-          Navigator.push(
-            context,
-            MaterialPageRoute(
-              builder: (context) => FeedbackScreen(
-                productId: product.id,
-                productName: product.nameHe,
-                productBarcode: product.barcode,
-                productImageUrl: product.imageUrl,
-                onSubmit: (type, message, image) async {},
+      child: E2ETarget(
+        id: AppKeys.productReport,
+        child: TextButton.icon(
+          onPressed: () {
+            Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (context) => FeedbackScreen(
+                  productId: product.id,
+                  productName: product.nameHe,
+                  productBarcode: product.barcode,
+                  productImageUrl: product.imageUrl,
+                  onSubmit: (type, message, image) async {},
+                ),
               ),
-            ),
-          );
-        },
-        icon: const Icon(Icons.report_problem),
-        label: const Text('דווח על טעות'),
-        style: TextButton.styleFrom(foregroundColor: context.colors.avoid),
+            );
+          },
+          icon: const Icon(Icons.report_problem),
+          label: const Text('דווח על טעות'),
+          style: TextButton.styleFrom(foregroundColor: context.colors.avoid),
+        ),
       ),
     );
   }

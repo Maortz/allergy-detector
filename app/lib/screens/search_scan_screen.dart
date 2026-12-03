@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import '../core/app_keys.dart';
 import '../core/app_services.dart';
 import '../core/app_services_scope.dart';
 import '../services/scanner_service.dart';
@@ -17,6 +18,7 @@ import '../services/scan_history_service.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_typography.dart';
+import '../widgets/e2e_target.dart';
 import '../widgets/search_input.dart';
 import '../widgets/state_view.dart';
 import '../widgets/status_badge.dart';
@@ -275,10 +277,13 @@ class SearchScanScreenState extends State<SearchScanScreen>
   }
 
   Widget _buildSearchSection() {
-    return SearchInput(
-      hintText: 'חפש מוצר או מרכיב...',
-      readOnly: true,
-      onTap: _openSearch,
+    return E2ETarget(
+      id: AppKeys.scanSearchEntry,
+      child: SearchInput(
+        hintText: 'חפש מוצר או מרכיב...',
+        readOnly: true,
+        onTap: _openSearch,
+      ),
     );
   }
 
@@ -746,18 +751,23 @@ class ManualBarcodeEntry extends StatelessWidget {
                 const SizedBox(height: AppSpacing.md),
                 ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: maxFieldWidth),
-                  child: TextField(
-                    decoration: const InputDecoration(
-                      labelText: 'הכנס ברקוד',
-                      hintText: '72900...',
-                      border: OutlineInputBorder(),
+                  child: E2ETarget(
+                    id: AppKeys.scanManualBarcode,
+                    child: TextField(
+                      decoration: const InputDecoration(
+                        labelText: 'הכנס ברקוד',
+                        hintText: '72900...',
+                        border: OutlineInputBorder(),
+                      ),
+                      keyboardType: TextInputType.number,
+                      // On web `keyboardType` is only a hint; the formatter
+                      // is what actually blocks letters/symbols (issue #323).
+                      inputFormatters: [
+                        FilteringTextInputFormatter.digitsOnly,
+                      ],
+                      textInputAction: TextInputAction.search,
+                      onSubmitted: (value) => onSubmitted(value.trim()),
                     ),
-                    keyboardType: TextInputType.number,
-                    // On web `keyboardType` is only a hint; the formatter is
-                    // what actually blocks letters/symbols (issue #323).
-                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                    textInputAction: TextInputAction.search,
-                    onSubmitted: (value) => onSubmitted(value.trim()),
                   ),
                 ),
               ],
