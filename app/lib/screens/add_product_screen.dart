@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../core/app_services.dart';
+import '../core/app_services_scope.dart';
 import '../models/allergen.dart';
 import '../services/image_service.dart';
 import '../services/photo_upload_service.dart';
@@ -131,6 +133,12 @@ class AddProductWizardState extends State<AddProductWizard> {
   /// and the camera is not denied.
   ScannerService? _scannerService;
 
+  /// App-wide services (issue #430): camera gate and injected barcodes.
+  late final AppServices _services;
+
+  /// Detaches this wizard from [AppServices.injectedBarcodes] (E2E only).
+  VoidCallback? _detachInjectedBarcodes;
+
   /// Set when the OS reports camera permission was denied. Routed here via
   /// [MobileScanner.errorBuilder] so the degraded card is shown.
   bool _cameraDenied = false;
@@ -187,13 +195,22 @@ class AddProductWizardState extends State<AddProductWizard> {
   @override
   void initState() {
     super.initState();
+    _services = AppServicesScope.of(context);
     _brands = List<String>.from(widget.brands);
     // Initialise the scanner on every platform. On web mounting the
     // [MobileScanner] viewport triggers the browser's camera-permission prompt
     // (issue #332); a denial routes through [onScannerError] to the recovery
-    // card while the manual barcode field stays usable.
-    _scannerService = widget.scannerService ?? ScannerService();
-    _scannerService!.initialize();
+    // card while the manual barcode field stays usable. E2E runs (issue #430)
+    // disable the camera and inject barcodes instead.
+    if (_services.cameraEnabled) {
+      _scannerService = widget.scannerService ?? ScannerService();
+      _scannerService!.initialize();
+    }
+    _detachInjectedBarcodes = _services.injectedBarcodes?.attach(
+      (code) => _handleBarcodeScan(
+        BarcodeCapture(barcodes: [Barcode(rawValue: code)]),
+      ),
+    );
   }
 
   @override
@@ -210,6 +227,7 @@ class AddProductWizardState extends State<AddProductWizard> {
     _barcodeController.dispose();
     _imageUrlController.dispose();
     _ingredientsUrlController.dispose();
+    _detachInjectedBarcodes?.call();
     _scannerService?.dispose();
     super.dispose();
   }
