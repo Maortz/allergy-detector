@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../core/app_services_scope.dart';
 import '../models/allergen.dart';
 import '../models/recent_scan.dart';
 import '../models/scan_history_entry.dart';
@@ -194,13 +195,14 @@ class MainContainerState extends State<MainContainer> {
   List<RecentActivity>? get _recentActivity {
     final history = _scanHistory;
     if (history == null) return null;
+    final now = AppServicesScope.of(context).clock.now();
     return history
         .take(_homeFeedLimit)
         .map((e) => RecentActivity(
               name: e.nameHe,
               brand: e.brandNameHe ?? '',
               imageUrl: e.imageUrl,
-              time: e.relativeTime(),
+              time: e.relativeTime(now),
               status: e.status,
             ))
         .toList();
@@ -217,12 +219,13 @@ class MainContainerState extends State<MainContainer> {
   List<RecentScan>? get _recentScans {
     final history = _scanHistory;
     if (history == null) return null;
+    final now = AppServicesScope.of(context).clock.now();
     return history
         .take(1)
         .map((e) => RecentScan(
               name: e.nameHe,
               brand: e.brandNameHe ?? '',
-              time: e.relativeTime(),
+              time: e.relativeTime(now),
               status: e.status,
             ))
         .toList();

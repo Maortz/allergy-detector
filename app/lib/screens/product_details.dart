@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
 import 'feedback_screen.dart';
+import '../core/app_services_scope.dart';
 import '../models/allergen.dart';
 import '../models/product.dart';
 import '../models/user_profile.dart';
@@ -84,11 +85,12 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
     final current = _isFavorite;
     if (current == null) return; // still loading — ignore the tap
     final next = !current;
+    final now = AppServicesScope.of(context).clock.now();
     // Optimistic UI: flip immediately so the tap feels instant, then persist.
     setState(() => _isFavorite = next);
 
     if (next) {
-      await FavoritesService.add(product);
+      await FavoritesService.add(product, now: now);
     } else {
       await FavoritesService.remove(product.id);
     }

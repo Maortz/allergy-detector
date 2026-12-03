@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'product_details.dart';
 import 'feedback_screen.dart';
+import '../core/app_services_scope.dart';
+import '../core/clock.dart';
 import '../models/allergen.dart';
 import '../models/product.dart';
 import '../models/user_profile.dart';
@@ -25,12 +27,16 @@ class SearchScreenContent extends StatefulWidget {
   /// (FAB hidden) when no host wires it.
   final VoidCallback? onAddProductTap;
 
+  /// Injected for tests; defaults to a Supabase-backed [ProductService].
+  final ProductService? productService;
+
   const SearchScreenContent({
     super.key,
     required this.userProfile,
     required this.allergens,
     required this.onProfileUpdated,
     this.onAddProductTap,
+    this.productService,
   });
 
   /// Resolves the filter level the result list is shown at.
@@ -54,8 +60,11 @@ class SearchScreenContent extends StatefulWidget {
 
 class _SearchScreenContentState extends State<SearchScreenContent> {
   final _searchController = TextEditingController();
-  final ProductService _productService =
-      ProductService(Supabase.instance.client);
+  late final ProductService _productService =
+      widget.productService ?? ProductService(Supabase.instance.client);
+
+  /// Source of "now" for cache TTLs and scan-history timestamps (issue #430).
+  late final AppClock _clock;
   final _scrollController = ScrollController();
   List<Product> _results = [];
   bool _isLoading = false;
@@ -69,6 +78,7 @@ class _SearchScreenContentState extends State<SearchScreenContent> {
   @override
   void initState() {
     super.initState();
+    _clock = AppServicesScope.of(context).clock;
     _searchController.addListener(_onSearchChanged);
     _scrollController.addListener(_onScroll);
     WidgetsBinding.instance.addPostFrameCallback((_) => _loadInitialProducts());
@@ -135,7 +145,11 @@ class _SearchScreenContentState extends State<SearchScreenContent> {
           }
           _isLoadingMore = false;
         });
-        await SearchCache.save(_searchController.text.trim(), _results);
+        await SearchCache.save(
+          _searchController.text.trim(),
+          _results,
+          now: _clock.now(),
+        );
       }
     } catch (e) {
       if (mounted) {
@@ -168,7 +182,7 @@ class _SearchScreenContentState extends State<SearchScreenContent> {
 
     try {
       final results = await _productService.searchProducts(query);
-      await SearchCache.save(query, results);
+      await SearchCache.save(query, results, now: _clock.now());
       if (mounted) {
         setState(() {
           _results = results;
@@ -177,7 +191,7 @@ class _SearchScreenContentState extends State<SearchScreenContent> {
         });
       }
     } catch (e) {
-      final cached = await SearchCache.load(query);
+      final cached = await SearchCache.load(query, now: _clock.now());
       if (mounted) {
         setState(() {
           if (cached != null && cached.isNotEmpty) {
@@ -385,6 +399,7 @@ onTap: () async {
                             ScanHistoryService.record(
                               product,
                               widget.userProfile,
+                              now: _clock.now(),
                             );
                             final result = await Navigator.push<bool>(
                               context,
