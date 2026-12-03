@@ -1,7 +1,9 @@
 import 'package:app/core/app_services.dart';
 import 'package:app/core/app_services_scope.dart';
+import 'package:app/core/app_services_selector.dart';
 import 'package:app/core/clock.dart';
 import 'package:app/core/e2e_config.dart';
+import 'package:app/e2e/e2e_app_services.dart';
 import 'package:app/services/device_context_service.dart';
 import 'package:app/services/github_issue_service.dart';
 import 'package:app/services/issue_ai_service.dart';
@@ -69,6 +71,13 @@ void main() {
       final gh = services.createGitHubIssueService();
       expect(gh, isA<GitHubIssueService>());
       gh.close();
+    });
+  });
+
+  group('selectAppServices (flag off)', () {
+    test('selects the production graph, never the E2E fakes', () {
+      expect(selectAppServices(), isA<ProductionAppServices>());
+      expect(selectAppServices(), isNot(isA<E2EAppServices>()));
     });
   });
 

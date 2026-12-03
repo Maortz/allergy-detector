@@ -5,6 +5,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'screens/onboarding_screen.dart';
 import 'screens/main_container.dart';
+import 'core/app_services_scope.dart';
+import 'core/app_services.dart';
+import 'core/app_services_selector.dart';
 import 'models/allergen.dart';
 import 'models/user_profile.dart';
 import 'services/allergen_service.dart';
@@ -35,7 +38,11 @@ void main() async {
 }
 
 class MyApp extends StatefulWidget {
-  const MyApp({super.key});
+  const MyApp({super.key, this.services});
+
+  /// null → `selectAppServices()`; E2E tests pass their own `E2EAppServices`
+  /// to inspect it (issue #430).
+  final AppServices? services;
 
   @override
   State<MyApp> createState() => _MyAppState();
@@ -47,9 +54,13 @@ class _MyAppState extends State<MyApp> {
   /// appearance picker on the settings screen via [_onThemeModeChanged].
   ThemeMode _themeMode = ThemeMode.system;
 
+  /// The app-wide service graph (issue #430), fixed for the app's lifetime.
+  late final AppServices _services;
+
   @override
   void initState() {
     super.initState();
+    _services = widget.services ?? selectAppServices();
     _loadThemeMode();
   }
 
@@ -66,24 +77,27 @@ class _MyAppState extends State<MyApp> {
 
   @override
   Widget build(BuildContext context) {
-    return Directionality(
-      textDirection: TextDirection.rtl,
-      child: MaterialApp(
-        title: 'גלאי אלרגנים',
-        debugShowCheckedModeBanner: false,
-        locale: const Locale('he'),
-        supportedLocales: const [Locale('he')],
-        localizationsDelegates: const [
-          GlobalMaterialLocalizations.delegate,
-          GlobalWidgetsLocalizations.delegate,
-          GlobalCupertinoLocalizations.delegate,
-        ],
-        theme: buildAppTheme(),
-        darkTheme: buildDarkAppTheme(),
-        themeMode: _themeMode,
-        home: AppShell(
+    return AppServicesScope(
+      services: _services,
+      child: Directionality(
+        textDirection: TextDirection.rtl,
+        child: MaterialApp(
+          title: 'גלאי אלרגנים',
+          debugShowCheckedModeBanner: false,
+          locale: const Locale('he'),
+          supportedLocales: const [Locale('he')],
+          localizationsDelegates: const [
+            GlobalMaterialLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+          ],
+          theme: buildAppTheme(),
+          darkTheme: buildDarkAppTheme(),
           themeMode: _themeMode,
-          onThemeModeChanged: _onThemeModeChanged,
+          home: AppShell(
+            themeMode: _themeMode,
+            onThemeModeChanged: _onThemeModeChanged,
+          ),
         ),
       ),
     );
