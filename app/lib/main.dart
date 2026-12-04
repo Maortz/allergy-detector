@@ -12,10 +12,13 @@ import 'services/auth_service.dart';
 import 'services/profile_service.dart';
 import 'services/theme_service.dart';
 import 'theme/app_colors.dart';
+import 'theme/app_fonts.dart';
 import 'theme/app_theme.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // Fonts ship in the bundle (issue #429): never fetch them over the network.
+  AppFonts.configure();
   final supabaseUrl = const String.fromEnvironment('SUPABASE_URL');
   final supabaseKey = const String.fromEnvironment('SUPABASE_KEY');
   await Supabase.initialize(url: supabaseUrl, publishableKey: supabaseKey);
