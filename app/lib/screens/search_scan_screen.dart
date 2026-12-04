@@ -306,15 +306,14 @@ class SearchScanScreenState extends State<SearchScanScreen>
     await _scannerService?.openSettings();
   }
 
-  /// Clears the denied state and re-creates the scanner controller so the next
-  /// frame re-mounts a fresh [MobileScanner]. Wired to the "נסה שוב" button on
-  /// the permission-denied UI — lets a user who has since granted permission in
-  /// OS settings recover without dismounting the screen.
+  /// Clears the denied state and swaps in a fresh scanner controller (keeping
+  /// this screen's camera claim, #420) so the next frame re-mounts a fresh
+  /// [MobileScanner]. Wired to the "נסה שוב" button on the permission-denied
+  /// UI — lets a user who has since granted permission in OS settings recover
+  /// without dismounting the screen.
   void _retryCameraPermission() {
     if (kIsWeb) return;
-    _scannerService?.dispose();
-    _scannerService = widget.scannerService ?? ScannerService();
-    _scannerService!.initialize();
+    _scannerService?.restart();
     setState(() {
       _cameraDenied = false;
       _cameraPermanentlyDenied = false;
