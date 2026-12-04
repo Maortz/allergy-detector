@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
+import '../core/e2e_config.dart';
+
 /// A successfully created GitHub issue.
 @immutable
 class CreatedIssue {
@@ -40,8 +42,20 @@ class GitHubIssueService {
     this.owner = 'Maortz',
     this.repo = 'allergy-detector',
     String? token,
-  }) : _client = client ?? http.Client(),
+  }) : _client = client ?? _createDefaultClient(),
        _token = token ?? _envToken;
+
+  /// The real network client. Forbidden in E2E mode
+  /// (`--dart-define=E2E=true`, issue #430), where only an injected client —
+  /// the recording fake — may be used.
+  static http.Client _createDefaultClient() {
+    if (E2EConfig.enabled) {
+      throw StateError(
+        'GitHubIssueService without an injected client is forbidden in E2E mode (#430)',
+      );
+    }
+    return http.Client();
+  }
 
   /// Whether an issue-creation token was supplied at build time.
   static bool get isConfigured => _envToken.isNotEmpty;

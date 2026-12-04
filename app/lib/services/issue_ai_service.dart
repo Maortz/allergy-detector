@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:google_generative_ai/google_generative_ai.dart';
 
+import '../core/e2e_config.dart';
 import 'device_context_service.dart';
 
 /// A single turn of the AI conversation, already classified as either an
@@ -101,10 +102,18 @@ Instructions:
 
   /// Builds a production instance wired to Gemini. [apiKey] overrides the
   /// compile-time define (used only in tests / tooling).
+  ///
+  /// Throws a [StateError] in E2E mode (`--dart-define=E2E=true`, issue #430)
+  /// so a hermetic run can never reach Gemini.
   factory IssueAiService.gemini({
     required DeviceContext deviceContext,
     String? apiKey,
   }) {
+    if (E2EConfig.enabled) {
+      throw StateError(
+        'IssueAiService.gemini() is forbidden in E2E mode (#430): use AppServices.createIssueAiService',
+      );
+    }
     final key = apiKey ?? _apiKey;
     final model = GenerativeModel(
       model: modelName,

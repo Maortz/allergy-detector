@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import '../core/app_keys.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_typography.dart';
+import '../widgets/e2e_target.dart';
 
 enum DrawerDestination {
   profile,
@@ -171,7 +173,9 @@ class DrawerUserScreen extends StatelessWidget {
   Widget _buildRow(BuildContext context, _DrawerRow row) {
     final colorScheme = Theme.of(context).colorScheme;
     final isActive = row.destination == activeDestination; // DU6
-    return ListTile(
+    return E2ETarget(
+      id: AppKeys.userDrawerRow(row.destination.name),
+      child: ListTile(
       leading: Icon(
         row.icon,
         color:
@@ -198,6 +202,7 @@ class DrawerUserScreen extends StatelessWidget {
         vertical: AppSpacing.xs,
       ),
       onTap: () => onDestinationSelected?.call(row.destination),
+      ),
     );
   }
 

@@ -4,11 +4,13 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
+import '../core/app_keys.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_typography.dart';
 import '../utils/app_toast.dart';
 import '../utils/photo_source_picker.dart';
+import '../widgets/e2e_target.dart';
 import 'feedback_success_screen.dart';
 
 // ── Issue-type data ──────────────────────────────────────────────────────────
@@ -570,25 +572,29 @@ class _SubmitButton extends StatelessWidget {
     final colorScheme = Theme.of(context).colorScheme;
     return SizedBox(
       height: 48,
-      child: FilledButton.icon(
-        onPressed: isSubmitting ? null : onPressed,
-        icon: isSubmitting
-            ? SizedBox(
-                width: 18,
-                height: 18,
-                child: CircularProgressIndicator(
-                  strokeWidth: 2,
-                  color: colorScheme.onPrimary,
-                ),
-              )
-            : Icon(Icons.send, size: 18, color: colorScheme.onPrimary),
-        label: const Text('שלח דיווח לבדיקה'),
-        style: FilledButton.styleFrom(
-          backgroundColor: colorScheme.primary,
-          foregroundColor: colorScheme.onPrimary,
-          textStyle: AppTypography.bodySm.copyWith(fontWeight: FontWeight.w600),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
+      child: E2ETarget(
+        id: AppKeys.feedbackSubmit,
+        child: FilledButton.icon(
+          onPressed: isSubmitting ? null : onPressed,
+          icon: isSubmitting
+              ? SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: colorScheme.onPrimary,
+                  ),
+                )
+              : Icon(Icons.send, size: 18, color: colorScheme.onPrimary),
+          label: const Text('שלח דיווח לבדיקה'),
+          style: FilledButton.styleFrom(
+            backgroundColor: colorScheme.primary,
+            foregroundColor: colorScheme.onPrimary,
+            textStyle:
+                AppTypography.bodySm.copyWith(fontWeight: FontWeight.w600),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
           ),
         ),
       ),

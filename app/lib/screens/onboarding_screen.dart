@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
+import '../core/app_keys.dart';
 import '../models/allergen.dart';
 import '../models/user_profile.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_typography.dart';
 import '../utils/grid_layout.dart';
 import '../widgets/allergen_card.dart';
+import '../widgets/e2e_target.dart';
 import 'onboarding_step_2_screen.dart';
 
 class OnboardingScreen extends StatefulWidget {
@@ -200,10 +202,13 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                         final allergen = widget.allergens[index];
                         final isSelected =
                             _profile.isAllergenSelected(allergen.id);
-                        return AllergenCard(
-                          allergen: allergen,
-                          isSelected: isSelected,
-                          onTap: () => _toggleAllergen(allergen),
+                        return E2ETarget(
+                          id: AppKeys.onboardingAllergen(allergen.id),
+                          child: AllergenCard(
+                            allergen: allergen,
+                            isSelected: isSelected,
+                            onTap: () => _toggleAllergen(allergen),
+                          ),
                         );
                       },
                     );
@@ -230,24 +235,27 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                 child: SizedBox(
                   width: double.infinity,
                   height: 48,
-                  child: ElevatedButton(
-                    onPressed:
-                        _selectedCount > 0 ? _complete : null,
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: cs.primary,
-                      foregroundColor: cs.onPrimary,
-                      disabledBackgroundColor: cs.surfaceContainerHigh,
-                      disabledForegroundColor: cs.onSurfaceVariant,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
+                  child: E2ETarget(
+                    id: AppKeys.onboardingContinue,
+                    child: ElevatedButton(
+                      onPressed:
+                          _selectedCount > 0 ? _complete : null,
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: cs.primary,
+                        foregroundColor: cs.onPrimary,
+                        disabledBackgroundColor: cs.surfaceContainerHigh,
+                        disabledForegroundColor: cs.onSurfaceVariant,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
                       ),
-                    ),
-                    child: Text(
-                      'המשך',
-                      style: AppTypography.labelBold.copyWith(
-                        color: _selectedCount > 0
-                            ? cs.onPrimary
-                            : cs.onSurfaceVariant,
+                      child: Text(
+                        'המשך',
+                        style: AppTypography.labelBold.copyWith(
+                          color: _selectedCount > 0
+                              ? cs.onPrimary
+                              : cs.onSurfaceVariant,
+                        ),
                       ),
                     ),
                   ),
