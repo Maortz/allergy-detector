@@ -106,9 +106,15 @@ jobs:
   ios:
     name: Build iOS (no codesign)
     runs-on: macos-latest
-    # Non-blocking: closes the manual iOS verification gap without
-    # gating PRs on a slow, occasionally flaky macOS runner.
-    continue-on-error: true
+    # Blocking: every PR must keep the iOS build compiling. (It used to carry
+    # `continue-on-error: true`, which let a real iOS compile error pass CI.)
+    #
+    # Hosted macOS runners are capacity-constrained. If GitHub cannot acquire
+    # one, the job is CANCELLED ("The job was not acquired by Runner of type
+    # hosted even after multiple attempts"). That is an infra flake, not a code
+    # failure: re-run CI (merge-verdict does this with an empty commit). It is
+    # never a pass.
+    timeout-minutes: 45
     defaults:
       run:
         working-directory: app
