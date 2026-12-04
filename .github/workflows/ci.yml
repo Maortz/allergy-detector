@@ -103,28 +103,6 @@ jobs:
       - name: Build debug APK
         run: flutter build apk --debug
 
-  ios:
-    name: Build iOS (no codesign)
-    runs-on: macos-latest
-    # Non-blocking: closes the manual iOS verification gap without
-    # gating PRs on a slow, occasionally flaky macOS runner.
-    continue-on-error: true
-    defaults:
-      run:
-        working-directory: app
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Set up Flutter 3.47.7
-        uses: subosito/flutter-action@v2
-        with:
-          flutter-version: 3.47.7
-          channel: stable
-          cache: true
-
-      - name: Install dependencies
-        run: flutter pub get
-
-      - name: Build iOS (no codesign)
-        run: flutter build ios --no-codesign
+# The iOS build lives in its own workflow (ios-ci.yml). When GitHub cannot
+# acquire a macOS runner, the job is cancelled, and `continue-on-error` does not
+# cover that, so it turned this whole workflow red even with web + APK green.

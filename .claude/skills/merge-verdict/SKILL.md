@@ -55,8 +55,9 @@ gates) is a candidate for re-trigger.
 
 ## The CI workflow
 
-- Single workflow: **CI** (`.github/workflows/ci.yml`), always enabled (repo is public, GitHub-hosted runners).
+- Gating workflow: **CI** (`.github/workflows/ci.yml`), always enabled (repo is public, GitHub-hosted runners). Its jobs, `Analyze, Test & Build (web)` and `Build debug APK`, are the **required checks**.
 - Triggers on `pull_request`/`push` to `master` — no `workflow_dispatch`. The only way to fire it for a PR is a new commit on the PR branch (`synchronize` event), which is why Phase C pushes an empty commit.
+- **Advisory, not required:** `Build iOS (no codesign)` from `.github/workflows/ios-ci.yml`. macOS runners are capacity-constrained and the job is often cancelled with "not acquired by Runner". A failed or cancelled iOS check never makes a PR NOT READY and never makes it a re-trigger candidate; mention it in the verdict comment only.
 
 ## Steps
 
