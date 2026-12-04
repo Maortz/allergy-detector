@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:app/theme/app_theme.dart';
 import 'package:app/theme/app_colors.dart';
 import 'package:app/theme/app_spacing.dart';
+import 'package:app/theme/app_fonts.dart';
 
 void main() {
   // The theme builders pull in AppTypography (google_fonts). Running the
@@ -83,6 +84,22 @@ void main() {
             vertical: AppSpacing.md,
           ),
         );
+      });
+    }
+  });
+
+  group('theme-wide Hebrew fallback (issue #429)', () {
+    for (final entry in {
+      'light': buildAppTheme,
+      'dark': buildDarkAppTheme,
+    }.entries) {
+      testWidgets('${entry.key} default text styles fall back to Hebrew',
+          (tester) async {
+        final textTheme = entry.value().textTheme;
+        // bodySmall is never set by the app, so it proves the default text
+        // theme (unstyled Text, AppBar titles…) carries the fallback too.
+        expect(textTheme.bodySmall!.fontFamilyFallback, AppFonts.fallback);
+        expect(textTheme.bodyMedium!.fontFamilyFallback, AppFonts.fallback);
       });
     }
   });
