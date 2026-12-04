@@ -103,6 +103,34 @@ jobs:
       - name: Build debug APK
         run: flutter build apk --debug
 
-# The iOS build lives in its own workflow (ios-ci.yml). When GitHub cannot
-# acquire a macOS runner, the job is cancelled, and `continue-on-error` does not
-# cover that, so it turned this whole workflow red even with web + APK green.
+  ios:
+    name: Build iOS (no codesign)
+    runs-on: macos-latest
+    # Blocking: every PR must keep the iOS build compiling. (It used to carry
+    # `continue-on-error: true`, which let a real iOS compile error pass CI.)
+    #
+    # Hosted macOS runners are capacity-constrained. If GitHub cannot acquire
+    # one, the job is CANCELLED ("The job was not acquired by Runner of type
+    # hosted even after multiple attempts"). That is an infra flake, not a code
+    # failure: re-run CI (merge-verdict does this with an empty commit). It is
+    # never a pass.
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter 3.47.7
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.47.7
+          channel: stable
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Build iOS (no codesign)
+        run: flutter build ios --no-codesign
