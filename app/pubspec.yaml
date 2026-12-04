@@ -54,6 +54,8 @@ dev_dependencies:
     sdk: flutter
   integration_test:
     sdk: flutter
+  flutter_driver:
+    sdk: flutter
   mockito: ^5.4.5
   build_runner: ^2.4.15
 
