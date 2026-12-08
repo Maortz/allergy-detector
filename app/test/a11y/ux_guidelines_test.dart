@@ -165,25 +165,25 @@ final List<UxScreen> _screens = <UxScreen>[
   UxScreen(
     'add-product-step-1-barcode',
     _wizard,
-    skips: const [uxContrast, uxTextScale200, uxChevrons],
+    skips: const [uxContrast, uxChevrons],
   ),
   UxScreen(
     'add-product-step-2-photos',
     _wizard,
     arrange: _wizardStep(2),
-    skips: const [uxTextScale200, uxChevrons],
+    skips: const [uxChevrons],
   ),
   UxScreen(
     'add-product-step-3-contains',
     _wizard,
     arrange: _wizardStep(3),
-    skips: const [uxTextScale200, uxNarrow320, uxChevrons],
+    skips: const [uxNarrow320, uxChevrons],
   ),
   UxScreen(
     'add-product-step-4-may-contain',
     _wizard,
     arrange: _wizardStep(4),
-    skips: const [uxTextScale200, uxNarrow320],
+    skips: const [uxNarrow320],
   ),
   UxScreen(
     'add-product-success',
@@ -314,7 +314,7 @@ final List<UxScreen> _screens = <UxScreen>[
       userProfile: UxFixtures.profile,
       onProfileUpdated: (_) {},
     ),
-    skips: const [uxTextScale200, uxNarrow320],
+    skips: const [uxNarrow320],
   ),
   UxScreen(
     'profile-edit',

@@ -18,6 +18,8 @@ import '../widgets/photo_upload_card.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_typography.dart';
+import '../utils/grid_layout.dart';
+import '../utils/text_scale.dart';
 import 'add_product_success_screen.dart';
 
 /// Upper bound on the step-1 scanner card height. Without it the 16:9 viewport
@@ -701,6 +703,10 @@ class AddProductWizardState extends State<AddProductWizard> {
           id: AppKeys.wizardBrand,
           child: DropdownButtonFormField<String>(
             initialValue: _selectedBrand,
+            // Lay the hint / selected brand out at the field's width instead of
+            // its intrinsic one, so large text scales wrap inside the field
+            // rather than overflow it (#454).
+            isExpanded: true,
             decoration: InputDecoration(
               labelText: 'מותג / יצרן',
               border: const OutlineInputBorder(),
@@ -985,7 +991,7 @@ class AddProductWizardState extends State<AddProductWizard> {
       crossAxisCount: 2,
       mainAxisSpacing: AppSpacing.sm,
       crossAxisSpacing: AppSpacing.sm,
-      childAspectRatio: 1.6,
+      childAspectRatio: allergenTileAspectRatio(1.6, textScaleOf(context)),
       children: allergens.map((allergen) {
         final isSelected = _selectedContains.contains(allergen.id);
         return E2ETarget(
@@ -1189,7 +1195,7 @@ class AddProductWizardState extends State<AddProductWizard> {
       crossAxisCount: 2,
       mainAxisSpacing: AppSpacing.sm,
       crossAxisSpacing: AppSpacing.sm,
-      childAspectRatio: 1.6,
+      childAspectRatio: allergenTileAspectRatio(1.6, textScaleOf(context)),
       children: allergens.map((allergen) {
         final isLocked = _selectedContains.contains(allergen.id);
         final isSelected = _selectedMayContain.contains(allergen.id);
