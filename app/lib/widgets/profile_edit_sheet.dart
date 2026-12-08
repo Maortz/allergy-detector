@@ -167,7 +167,7 @@ class _ProfileEditSheetContentState extends State<_ProfileEditSheetContent> {
                                             .toUpperCase()
                                         : '?',
                                     style: AppTypography.h2.copyWith(
-                                        color: cs.primary),
+                                        color: cs.onPrimaryFixed),
                                   ),
                                 ),
                         ),

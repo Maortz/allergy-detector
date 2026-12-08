@@ -118,6 +118,7 @@ class AddProductSuccessScreen extends StatelessWidget {
 
   Widget _buildStatusBadgePair(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
+    final appColors = context.colors;
     return Row(
       mainAxisAlignment: MainAxisAlignment.center,
       mainAxisSize: MainAxisSize.min,
@@ -133,8 +134,8 @@ class AddProductSuccessScreen extends StatelessWidget {
         _buildBadge(
           icon: Icons.verified_user,
           label: 'סטטוס בדיקה',
-          background: colorScheme.primaryContainer,
-          border: colorScheme.primaryContainer,
+          background: appColors.primaryTint,
+          border: appColors.primaryTintBorder,
           foreground: colorScheme.primary,
         ),
       ],

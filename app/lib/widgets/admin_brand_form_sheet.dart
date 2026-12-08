@@ -156,7 +156,7 @@ class _BrandFormSheetContentState extends State<_BrandFormSheetContent> {
       alignment: Alignment.center,
       child: Text(
         letter,
-        style: AppTypography.h3.copyWith(color: cs.primary),
+        style: AppTypography.h3.copyWith(color: cs.onPrimaryFixed),
       ),
     );
   }
