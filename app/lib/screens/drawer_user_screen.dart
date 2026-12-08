@@ -238,7 +238,9 @@ class DrawerUserScreen extends StatelessWidget {
       child: Text(
         version,
         textAlign: TextAlign.center,
-        style: AppTypography.labelSm.copyWith(color: context.colors.iconMuted),
+        style: AppTypography.labelSm.copyWith(
+          color: Theme.of(context).colorScheme.outline,
+        ),
       ),
     );
   }

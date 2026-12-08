@@ -11,10 +11,6 @@ abstract final class UxKnownIssues {
   static const String forwardChevrons =
       'https://github.com/Maortz/allergy-detector/issues/452';
 
-  /// Text below WCAG AA contrast (4.5:1 normal, 3:1 large).
-  static const String textContrast =
-      'https://github.com/Maortz/allergy-detector/issues/453';
-
   /// Text-contrast failures triaged in #453 as measurement artefacts, not
   /// WCAG failures. `textContrastGuideline` samples the screenshot inside the
   /// text's paint box inflated by 4 px and compares the most frequent light
@@ -38,20 +34,6 @@ abstract final class UxKnownIssues {
 const UxSkip uxChevrons = UxSkip(
   UxCheck.rtlChevrons,
   UxKnownIssues.forwardChevrons,
-);
-
-const UxSkip uxContrast = UxSkip(UxCheck.contrast, UxKnownIssues.textContrast);
-
-const UxSkip uxContrastLight = UxSkip(
-  UxCheck.contrast,
-  UxKnownIssues.textContrast,
-  theme: UxTheme.light,
-);
-
-const UxSkip uxContrastDark = UxSkip(
-  UxCheck.contrast,
-  UxKnownIssues.textContrast,
-  theme: UxTheme.dark,
 );
 
 const UxSkip uxContrastArtefact = UxSkip(

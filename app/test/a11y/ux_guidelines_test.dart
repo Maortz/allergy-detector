@@ -188,7 +188,7 @@ final List<UxScreen> _screens = <UxScreen>[
   UxScreen(
     'add-product-success',
     () => AddProductSuccessScreen(onReturnToCommunity: () {}),
-    skips: const [uxContrastLight, uxTextScale200],
+    skips: const [uxTextScale200],
   ),
   UxScreen(
     'community-hub',
@@ -275,13 +275,13 @@ final List<UxScreen> _screens = <UxScreen>[
   UxScreen(
     'report-success',
     () => FeedbackSuccessScreen(onHome: () {}),
-    skips: const [uxContrast, uxTextScale200],
+    skips: const [uxTextScale200],
   ),
   UxScreen(
     'nav-drawer-user',
     () =>
         DrawerUserScreen(userName: 'דנה', onLogout: () {}, appVersion: '1.0.0'),
-    skips: const [uxContrast, uxChevrons],
+    skips: const [uxChevrons],
   ),
   UxScreen(
     'nav-drawer-admin',
@@ -325,7 +325,6 @@ final List<UxScreen> _screens = <UxScreen>[
     'profile-edit',
     _overlayHost,
     arrange: _open((c) => showProfileEditSheet(c, UxFixtures.profile)),
-    skips: const [uxContrastDark],
   ),
   UxScreen(
     'admin-brand-form',
@@ -333,7 +332,7 @@ final List<UxScreen> _screens = <UxScreen>[
     arrange: _open(
       (c) => showBrandFormSheet(c, brandService: UxFakeBrandService()),
     ),
-    skips: const [uxContrast, uxTextScale200],
+    skips: const [uxTextScale200],
   ),
   UxScreen(
     'dialog-d1-wizard-exit',
@@ -436,7 +435,6 @@ final List<UxScreen> _screens = <UxScreen>[
   UxScreen(
     'active-discussion',
     () => const ActiveDiscussionScreen(),
-    skips: const [uxContrastDark],
   ),
   UxScreen('weekly-tip', () => const WeeklyTipScreen()),
 ];
