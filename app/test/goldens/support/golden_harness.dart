@@ -48,7 +48,8 @@ class GoldenVariant {
     GoldenVariant(theme: GoldenTheme.dark, size: GoldenSize.wide),
   ];
 
-  /// `<theme>__<size>`, plus an `__ltr` suffix for the LTR smoke variant.
+  /// `<theme>__<size>`, plus an `__ltr` suffix for LTR variants. No pilot
+  /// golden uses LTR yet: every screen forces RTL itself (#458).
   String get suffix {
     final base = '${theme.name}__${size.name}';
     return direction == TextDirection.ltr ? '${base}__ltr' : base;

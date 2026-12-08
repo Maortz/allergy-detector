@@ -32,18 +32,10 @@ void main() {
         onProfileUpdated: (_) {},
       );
 
-  const variants = <GoldenVariant>[
-    ...GoldenVariant.matrix,
-    // LTR smoke: catches hardcoded left/right. MainContainer currently forces
-    // RTL itself, so this renders identically to light__phone today.
-    GoldenVariant(
-      theme: GoldenTheme.light,
-      size: GoldenSize.phone,
-      direction: TextDirection.ltr,
-    ),
-  ];
-
-  for (final variant in variants) {
+  // No LTR smoke variant yet: MainContainer and HomeScreen force RTL via their
+  // own Directionality, so an LTR render is byte-identical to RTL and would be
+  // false coverage. Tracked in #458.
+  for (final variant in GoldenVariant.matrix) {
     goldenTest('home dashboard ${variant.suffix}', (tester) async {
       await pumpGolden(tester, home(), variant: variant);
       await expectGolden('home', 'populated', variant);
