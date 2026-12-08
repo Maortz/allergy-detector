@@ -184,7 +184,7 @@ class AdminNavigationDrawer extends StatelessWidget {
         ),
       ),
       trailing: Icon(
-        Icons.chevron_left,
+        Icons.chevron_right,
         color: cs.onSurfaceVariant,
         size: 20,
       ),

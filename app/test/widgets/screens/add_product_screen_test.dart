@@ -378,7 +378,7 @@ void main() {
       expect(find.text('מותג / יצרן'), findsOneWidget);
     });
 
-    testWidgets('S1-8 continue button has chevron_left icon', (tester) async {
+    testWidgets('S1-8 continue button has the RTL-forward chevron_right icon', (tester) async {
       await tester.pumpWidget(wrapWizard(allergens: const []));
       // Fill required fields so the button is enabled and rendered as .icon variant
       await tester.enterText(
@@ -390,7 +390,7 @@ void main() {
 
       final continueBtn = find.widgetWithText(ElevatedButton, 'המשך').first;
       expect(
-        find.descendant(of: continueBtn, matching: find.byIcon(Icons.chevron_left)),
+        find.descendant(of: continueBtn, matching: find.byIcon(Icons.chevron_right)),
         findsOneWidget,
       );
     });
@@ -496,13 +496,13 @@ void main() {
       expect(find.byIcon(Icons.warning_amber), findsNothing);
     });
 
-    testWidgets('S3-9 footer has "חזרה" OutlinedButton and "המשך" with chevron_left',
+    testWidgets('S3-9 footer has "חזרה" OutlinedButton and "המשך" with chevron_right',
         (tester) async {
       await goToStep3(tester);
       expect(find.widgetWithText(OutlinedButton, 'חזרה'), findsOneWidget);
       final cont = find.widgetWithText(ElevatedButton, 'המשך').first;
       expect(
-        find.descendant(of: cont, matching: find.byIcon(Icons.chevron_left)),
+        find.descendant(of: cont, matching: find.byIcon(Icons.chevron_right)),
         findsOneWidget,
       );
     });

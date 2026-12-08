@@ -290,7 +290,8 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
 
   /// Full-width solid-red avoid banner (screen-specific, not a glossary pill).
   /// AV1: solid `#DC2626` background + white text + `cancel` icon (RTL leading)
-  /// + decorative `chevron_left` (RTL trailing). Per product-details-avoid §4.
+  /// + decorative forward chevron (RTL trailing; `Icons.chevron_right`, which
+  /// mirrors to point left in RTL — DD-18). Per product-details-avoid §4.
   Widget _buildAvoidBanner() {
     final appColors = context.colors;
     return Container(
@@ -309,7 +310,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
             'הימנע – מכיל אלרגנים',
             style: AppTypography.labelBold.copyWith(color: appColors.onAvoid),
           ),
-          Icon(Icons.chevron_left, color: appColors.onAvoid, size: 20),
+          Icon(Icons.chevron_right, color: appColors.onAvoid, size: 20),
         ],
       ),
     );

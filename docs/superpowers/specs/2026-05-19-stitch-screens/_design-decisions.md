@@ -74,7 +74,7 @@ screens · CHOSEN canonical form · rationale · date.
   - Progress: **linear progress bar** (filled track + step %), all 4 steps.
   - App-bar title: **"הוספת מוצר חדש"** + a step subtitle ("שלב N מתוך 4" / the
     step's name), all steps.
-  - Continue button: `chevron_left` trailing icon (RTL forward).
+  - Continue button: RTL-forward chevron trailing icon — renders pointing left; Flutter `Icons.chevron_right` (DD-18).
   - Back ("חזרה", outlined): present on steps **2, 3, 4** (not step 1).
   - Documented as `#wizard-chrome` in `_components-glossary.md`. Each step spec
     references it and notes its own Stitch delta in §7.
@@ -234,12 +234,30 @@ screens · CHOSEN canonical form · rationale · date.
 - **Rationale:** 12/4 leaves more breathing room around the fixed three-character labels (בטוח / זהירות / להימנע) and accommodates the 16 pt status icon comfortably; 8/4 felt cramped at the icon+label gap.
 - **Date:** 2026-05-20.
 
+## DD-18 · RTL directional glyphs (Flutter icon mirroring)
+
+- **Element:** every directional chevron/arrow glyph named in these specs
+  (forward chevrons on continue/CTA buttons, menu and drawer rows, the avoid banner).
+- **Conflict:** specs say "`chevron_left` (RTL forward)" — the glyph as drawn in
+  the Stitch art (web Material Symbols, never mirrored). Flutter's
+  `Icons.chevron_left`/`chevron_right`/`arrow_*` are `matchTextDirection: true`
+  and **mirror under RTL**, so a literal `Icons.chevron_left` renders pointing
+  right (= back in Hebrew). Found by the UX guideline suite (#438), issue #452.
+- **CHOSEN:** spec glyph names describe what the user **sees**. In Flutter:
+  - Forward (points left in RTL) → **`Icons.chevron_right`**.
+  - Back (points right in RTL) → `Icons.arrow_back` / `arrow_back_ios`.
+  - Never pin `textDirection: TextDirection.ltr` on an `Icon` to fake it.
+  Applies to every spec mention of `chevron_left` as "RTL forward", including
+  historical §7 delta tables, without re-editing each one. Enforced by the
+  `rtlChevrons` check in `app/test/a11y/ux_guidelines_test.dart`.
+- **Date:** 2026-12-08.
+
 ---
 
 ### Cross-screen recurring artifacts (informational, no per-item decision)
 
 Many screens' extracted HTML carry stale chrome: non-canonical bottom-nav tab
 sets (→ DD-4), brand text (→ DD-8), `arrow_back`/`arrow_forward` instead of the
-canonical `chevron_left` continue icon, and "בטיחות מזון"-style taglines. These
+canonical RTL-forward chevron continue icon (DD-18), and "בטיחות מזון"-style taglines. These
 are Stitch generation artifacts. Specs reference the glossary/DD canon and note
 the divergence as a §7 delta — they do NOT re-spec the artifact.
