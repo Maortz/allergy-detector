@@ -294,7 +294,7 @@ final List<UxScreen> _screens = <UxScreen>[
   UxScreen(
     'admin-trusted-brands',
     () => AdminBrandsScreen.testable(brandService: UxFakeBrandService()),
-    skips: const [uxContrast, uxTextScale130, uxTextScale200, uxNarrow320],
+    skips: const [uxContrast, uxNarrow320],
   ),
 
   // ---- §2 Derived screens -----------------------------------------------
