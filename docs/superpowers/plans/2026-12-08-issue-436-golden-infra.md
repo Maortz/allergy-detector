@@ -2,9 +2,11 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Add deterministic golden-image (visual regression) tests that run on the host with `flutter test` (no emulator, no backend), plus a pilot set of 29 goldens for 4 screens across light/dark × phone/wide (and one LTR smoke variant).
+> **RTL only.** Goldens render RTL only: there is no text-direction axis, no `direction` field on `GoldenVariant`, no `__ltr` file suffix and no `Directionality` builder in the harness. RTL comes from the production Hebrew locale (`AppLocale`), which makes `MaterialApp` install an RTL `Directionality`. An LTR smoke variant was tried during review and dropped on purpose because the app implements RTL only. Do not add LTR goldens.
 
-**Architecture:** Golden tests live in `app/test/goldens/`, are tagged `golden` (declared in `app/dart_test.yaml`), and have their own `flutter_test_config.dart`. It loads the bundled text fonts from #429 plus every FontManifest family (MaterialIcons), so icons render as glyphs. A small harness (`support/golden_harness.dart`) pumps each screen inside the production themes and Hebrew localizations, under the #430 `E2EAppServices`: no camera, a **frozen Scan-tab laser**, and a fixed `ManualClock`. Because the laser is frozen, `pumpAndSettle` is safe. The harness sets the viewport, precaches asset images, renders real shadows, and compares against `test/goldens/images/<screen>__<state>__<theme>__<size>.png` with the stock `matchesGoldenFile` (exact match). CI's blocking `Test` step excludes the tag; #440 adds a non-blocking goldens job.
+**Goal:** Add deterministic golden-image (visual regression) tests that run on the host with `flutter test` (no emulator, no backend), plus a pilot set of 28 goldens for 4 screens across light/dark × phone/wide, all RTL.
+
+**Architecture:** Golden tests live in `app/test/goldens/`, are tagged `golden` (declared in `app/dart_test.yaml`), and have their own `flutter_test_config.dart`. It loads the bundled text fonts from #429 plus every FontManifest family (MaterialIcons), so icons render as glyphs. A small harness (`support/golden_harness.dart`) pumps each screen inside the production themes and the production Hebrew locale config (`AppLocale`, which yields RTL), under the #430 `E2EAppServices`: no camera, a **frozen Scan-tab laser**, and a fixed `ManualClock`. Because the laser is frozen, `pumpAndSettle` is safe. The harness sets the viewport, precaches asset images, renders real shadows, and compares against `test/goldens/images/<screen>__<state>__<theme>__<size>.png` with the stock `matchesGoldenFile` (exact match). CI's blocking `Test` step excludes the tag; #440 adds a non-blocking goldens job.
 
 **Tech Stack:** Flutter 3.47.7 (pinned in CI and installed on the dev box), `flutter_test` `matchesGoldenFile` / `LocalFileComparator`. No new dependencies.
 
@@ -19,7 +21,7 @@
 - Never merge PRs. Never force-push. Never commit `.claude/jobs/` (it is untracked and expected).
 - Never use `pumpAndSettle` in `app/test/widgets/screens/search_scan_screen_test.dart`. In golden tests, `pumpAndSettle` is allowed **only** because the harness always installs `E2EAppServices` (`freezeAnimations == true`). Never pump a golden without the harness.
 - Use `AppColors` / `AppTypography` / `AppSpacing` tokens in app code. This plan changes **no** `lib/` code.
-- Hebrew/RTL-first. All goldens are RTL except the single LTR smoke variant on Home.
+- Hebrew, RTL only. Every golden renders RTL. Never add LTR variants.
 - Goldens are generated **on Linux only** (dev box or the `docker/` container), with Flutter **3.47.7** exactly. Check with `flutter --version` before running `--update-goldens`.
 - Commit footer (last line of every commit message): `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`
 - PR body ends with: `🤖 Generated with [Claude Code](https://claude.com/claude-code)`
@@ -30,12 +32,13 @@
 
 | Topic | Decision | Why |
 |---|---|---|
-| Tooling | Plain `matchesGoldenFile` (platform goldens, exact pixel match). No `alchemist`. | Baselines and comparisons both run on Linux x64 with the same pinned Flutter 3.47.7. The bundled fonts (#429) render real Hebrew/Latin glyphs, so platform goldens are reproducible. Alchemist "CI goldens" replace text with blocks, which is useless for UX review, and it would add a dependency. Verified while planning: 32/32 pass across repeated and shuffled runs. |
+| Tooling | Plain `matchesGoldenFile` (platform goldens, exact pixel match). No `alchemist`. | Baselines and comparisons both run on Linux x64 with the same pinned Flutter 3.47.7. The bundled fonts (#429) render real Hebrew/Latin glyphs, so platform goldens are reproducible. Alchemist "CI goldens" replace text with blocks, which is useless for UX review, and it would add a dependency. Verified: 31/31 tagged tests pass across repeated and shuffled runs. |
 | Location | `app/test/goldens/*_golden_test.dart`; PNGs in `app/test/goldens/images/` | One folder. The nearest `flutter_test_config.dart` applies only to goldens. |
-| Naming | `<screen>__<state>__<theme>__<size>[__ltr].png`, e.g. `product_details__avoid__dark__wide.png` | Issue naming `<screen>__<variant>__<theme>__<size>`. LTR is a suffix. |
+| Naming | `<screen>__<state>__<theme>__<size>.png`, e.g. `product_details__avoid__dark__wide.png` | Issue naming `<screen>__<variant>__<theme>__<size>`. |
 | Tag | `golden`, declared in `app/dart_test.yaml`. Every golden file starts with `@Tags(<String>['golden'])` + `library;` | `flutter test --tags golden` runs only goldens. |
 | Default `flutter test` | Locally, plain `flutter test` **includes** goldens (they pass on the dev box). CI's blocking `Test` step runs `flutter test --exclude-tags golden`. #440 adds goldens to CI as a non-blocking job. | Epic #425: "CI: Local first. CI wiring is a separate, initially non-blocking follow-up". |
-| Pixel ratio | `devicePixelRatio = 1.0`; phone 390×844, wide 1024×768 logical px | Small PNGs (about 1.2 MB for all 29). Wide crosses `AppBreakpoints.twoColumn` (600). |
+| Direction | RTL only. No LTR variants. | The app implements RTL only. `pumpGolden` uses the production Hebrew locale (`AppLocale`), which makes `MaterialApp` install an RTL `Directionality`. |
+| Pixel ratio | `devicePixelRatio = 1.0`; phone 390×844, wide 1024×768 logical px | Small PNGs (about 1.2 MB for all 28). Wide crosses `AppBreakpoints.twoColumn` (600). |
 | Shadows | Real shadows (`debugDisableShadows = false` inside the `goldenTest` wrapper, restored in `finally`) | The flutter_test default draws elevation as solid black outlines. That looks like a bug in review. Linux-only baselines keep real shadows deterministic. |
 | Animations / clock | `E2EAppServices(clock: ManualClock(DateTime.utc(2026, 1, 15, 9)))` | Uses the #430 seams: frozen laser (the AC for `SearchScanScreen`), no camera, and a deterministic greeting and relative times. |
 | Data | `GoldenFixtures` (test-side), with no network images | Fixture manifest #428 is not landed yet. `GoldenFixtures` is the host-side stand-in, with a long Hebrew name, bidi names and many allergens. |
@@ -60,11 +63,11 @@
 | `app/test/goldens/flutter_test_config.dart` | Create | Golden bootstrap: bundled fonts (#429) + FontManifest fonts (MaterialIcons) |
 | `app/test/goldens/support/golden_harness.dart` | Create | `GoldenTheme`, `GoldenSize`, `GoldenVariant`, `goldenNow`, `goldenTest`, `pumpGolden`, `expectGolden`, `goldenPath` |
 | `app/test/goldens/support/golden_fixtures.dart` | Create | `GoldenFixtures`: allergen catalog, profiles, safe/caution/avoid products, scan-history seeding, review queue |
-| `app/test/goldens/home_dashboard_golden_test.dart` | Create | Home inside `MainContainer` (5 goldens, incl. LTR smoke) |
+| `app/test/goldens/home_dashboard_golden_test.dart` | Create | Home inside `MainContainer` (4 goldens) |
 | `app/test/goldens/product_details_golden_test.dart` | Create | Product details safe/caution/avoid (12 goldens + 3 fixture checks) |
 | `app/test/goldens/onboarding_golden_test.dart` | Create | Onboarding step 1, 0 and 2 selected (8 goldens) |
 | `app/test/goldens/community_review_golden_test.dart` | Create | Community review phone/wide (4 goldens) |
-| `app/test/goldens/images/*.png` | Generate | 29 baselines |
+| `app/test/goldens/images/*.png` | Generate | 28 baselines |
 | `.github/workflows/ci.yml` | Modify | `Test` step → `flutter test --exclude-tags golden` |
 | `docs/testing/goldens.md` | Create | Decisions, how to run/update, who may update, PR before/after rule, CI decision, troubleshooting |
 | `CLAUDE.md` | Modify | Golden commands + pointer to goldens.md |
@@ -81,11 +84,12 @@ Home is the first consumer. It pumps the real `MainContainer`, whose `IndexedSta
 - Modify: `app/.gitignore` (append)
 
 **Interfaces:**
-- Consumes: `E2EAppServices({ManualClock? clock})` (`app/lib/e2e/e2e_app_services.dart`), `ManualClock(DateTime)` (`app/lib/e2e/manual_clock.dart`), `AppServicesScope({required services, required child})`, `buildAppTheme()` / `buildDarkAppTheme()` (`app/lib/theme/app_theme.dart`), `loadBundledFonts()` (`app/test/helpers/bundled_fonts.dart`), `ScanHistoryService.record(Product, UserProfile, {DateTime? now})`.
+- Consumes: `E2EAppServices({ManualClock? clock})` (`app/lib/e2e/e2e_app_services.dart`), `ManualClock(DateTime)` (`app/lib/e2e/manual_clock.dart`), `AppServicesScope({required services, required child})`, `buildAppTheme()` / `buildDarkAppTheme()` (`app/lib/theme/app_theme.dart`), `AppLocale.locale` / `supportedLocales` / `localizationsDelegates` (`app/lib/core/app_locale.dart`, the production Hebrew locale config shared with `MyApp`), `loadBundledFonts()` (`app/test/helpers/bundled_fonts.dart`), `ScanHistoryService.record(Product, UserProfile, {DateTime? now})`.
 - Produces (used by Tasks 2–4):
   - `enum GoldenTheme { light, dark }` (field `ThemeMode mode`)
   - `enum GoldenSize { phone, wide }` (field `Size logicalSize`)
-  - `class GoldenVariant { const GoldenVariant({required GoldenTheme theme, required GoldenSize size, TextDirection direction = TextDirection.rtl}); static const List<GoldenVariant> matrix; String get suffix; }`
+  - `class GoldenVariant { const GoldenVariant({required GoldenTheme theme, required GoldenSize size}); static const List<GoldenVariant> matrix; String get suffix; }` (no text-direction field: goldens are RTL only)
+  - `String goldenPath(String screen, String state, GoldenVariant variant)`
   - `final DateTime goldenNow` (= `DateTime.utc(2026, 1, 15, 9)`)
   - `void goldenTest(String description, Future<void> Function(WidgetTester tester) body)`
   - `Future<void> pumpGolden(WidgetTester tester, Widget child, {required GoldenVariant variant})`
@@ -163,15 +167,15 @@ Future<void> _loadManifestFonts() async {
 
 - [ ] **Step 5: Create the harness `app/test/goldens/support/golden_harness.dart`**
 
-Copy this verbatim. It was validated during planning, and every line is load-bearing: the `RepaintBoundary` key, the `builder` `Directionality` for LTR, settling twice around `runAsync` precaching, and `finally` restoring shadows.
+Copy this verbatim. It matches the committed harness, and every line is load-bearing: the `RepaintBoundary` key, the production `AppLocale` config (the Hebrew locale is what makes `MaterialApp` render RTL, so there is no `Directionality` builder), settling twice around `runAsync` precaching, and `finally` restoring shadows.
 
 ```dart
+import 'package:app/core/app_locale.dart';
 import 'package:app/core/app_services_scope.dart';
 import 'package:app/e2e/e2e_app_services.dart';
 import 'package:app/e2e/manual_clock.dart';
 import 'package:app/theme/app_theme.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// Theme axis of the golden matrix (issue #436).
@@ -196,19 +200,17 @@ enum GoldenSize {
 }
 
 /// One cell of the golden matrix.
+///
+/// There is no text-direction axis: the app is RTL only, and every golden
+/// renders RTL from the Hebrew locale (see [AppLocale]).
 @immutable
 class GoldenVariant {
-  const GoldenVariant({
-    required this.theme,
-    required this.size,
-    this.direction = TextDirection.rtl,
-  });
+  const GoldenVariant({required this.theme, required this.size});
 
   final GoldenTheme theme;
   final GoldenSize size;
-  final TextDirection direction;
 
-  /// Every theme × size combination, RTL (the app default).
+  /// Every theme × size combination.
   static const List<GoldenVariant> matrix = <GoldenVariant>[
     GoldenVariant(theme: GoldenTheme.light, size: GoldenSize.phone),
     GoldenVariant(theme: GoldenTheme.dark, size: GoldenSize.phone),
@@ -216,11 +218,8 @@ class GoldenVariant {
     GoldenVariant(theme: GoldenTheme.dark, size: GoldenSize.wide),
   ];
 
-  /// `<theme>__<size>`, plus an `__ltr` suffix for the LTR smoke variant.
-  String get suffix {
-    final base = '${theme.name}__${size.name}';
-    return direction == TextDirection.ltr ? '${base}__ltr' : base;
-  }
+  /// `<theme>__<size>`.
+  String get suffix => '${theme.name}__${size.name}';
 }
 
 /// Golden PNG path, relative to the calling test file in `test/goldens/`:
@@ -275,18 +274,14 @@ Future<void> pumpGolden(
         key: _goldenBoundaryKey,
         child: MaterialApp(
           debugShowCheckedModeBanner: false,
-          locale: const Locale('he'),
-          supportedLocales: const <Locale>[Locale('he')],
-          localizationsDelegates: const <LocalizationsDelegate<Object>>[
-            GlobalMaterialLocalizations.delegate,
-            GlobalWidgetsLocalizations.delegate,
-            GlobalCupertinoLocalizations.delegate,
-          ],
+          // The Hebrew locale makes MaterialApp install an RTL
+          // Directionality above its Navigator, as in production.
+          locale: AppLocale.locale,
+          supportedLocales: AppLocale.supportedLocales,
+          localizationsDelegates: AppLocale.localizationsDelegates,
           theme: buildAppTheme(),
           darkTheme: buildDarkAppTheme(),
           themeMode: variant.theme.mode,
-          builder: (context, app) =>
-              Directionality(textDirection: variant.direction, child: app!),
           home: child,
         ),
       ),
@@ -571,18 +566,7 @@ void main() {
         onProfileUpdated: (_) {},
       );
 
-  const variants = <GoldenVariant>[
-    ...GoldenVariant.matrix,
-    // LTR smoke: catches hardcoded left/right. MainContainer currently forces
-    // RTL itself, so this renders identically to light__phone today.
-    GoldenVariant(
-      theme: GoldenTheme.light,
-      size: GoldenSize.phone,
-      direction: TextDirection.ltr,
-    ),
-  ];
-
-  for (final variant in variants) {
+  for (final variant in GoldenVariant.matrix) {
     goldenTest('home dashboard ${variant.suffix}', (tester) async {
       await pumpGolden(tester, home(), variant: variant);
       await expectGolden('home', 'populated', variant);
@@ -594,12 +578,12 @@ void main() {
 - [ ] **Step 8: Run it to verify it fails (no baselines yet)**
 
 Run: `env -C /home/maortz/code/allergy-detector/app flutter test test/goldens/home_dashboard_golden_test.dart`
-Expected: FAIL, 5 tests, each with a message containing `Could not be compared against non-existent file` for `images/home__populated__…png`. There must be **no** "A tag was used that wasn't specified in dart_test.yaml" warning, which proves Step 3 took effect. A `pumpAndSettle timed out` error means the harness is not installing `E2EAppServices`; fix that and do not proceed.
+Expected: FAIL, 4 tests, each with a message containing `Could not be compared against non-existent file` for `images/home__populated__…png`. There must be **no** "A tag was used that wasn't specified in dart_test.yaml" warning, which proves Step 3 took effect. A `pumpAndSettle timed out` error means the harness is not installing `E2EAppServices`; fix that and do not proceed.
 
 - [ ] **Step 9: Generate the baselines**
 
 Run: `env -C /home/maortz/code/allergy-detector/app flutter test --update-goldens test/goldens/home_dashboard_golden_test.dart`
-Expected: `+5: All tests passed!`, and 5 PNGs in `app/test/goldens/images/`: `home__populated__{light,dark}__{phone,wide}.png` and `home__populated__light__phone__ltr.png`.
+Expected: `+4: All tests passed!`, and 4 PNGs in `app/test/goldens/images/`: `home__populated__{light,dark}__{phone,wide}.png`.
 
 - [ ] **Step 10: Eyeball one baseline**
 
@@ -615,7 +599,7 @@ If any of these is wrong, fix the harness/bootstrap before continuing.
 - [ ] **Step 11: Re-run without the flag to verify it passes**
 
 Run: `env -C /home/maortz/code/allergy-detector/app flutter test test/goldens/home_dashboard_golden_test.dart`
-Expected: `+5: All tests passed!`
+Expected: `+4: All tests passed!`
 
 - [ ] **Step 12: Analyze**
 
@@ -898,14 +882,14 @@ Change nothing else in the workflow: the `E2E mode` step, `ios` and `apk` jobs s
 - [ ] **Step 2: Verify the exclusion locally**
 
 Run: `env -C /home/maortz/code/allergy-detector/app flutter test --exclude-tags golden --reporter=failures-only`
-Expected: ends with `All other tests passed!`. The pass count equals the full-suite count minus 32 (806 at planning time on top of `b8b8806`).
+Expected: ends with `All other tests passed!`. The pass count equals the full-suite count minus the 31 golden-tagged tests (28 goldens + 3 fixture checks).
 
 - [ ] **Step 3: Write `docs/testing/goldens.md`**
 
 Required sections and content. The values are fixed; the wording is yours.
 1. **Purpose**: host-side visual regression for screens (#436, epic #425). Not device screenshots (#439).
-2. **Decisions**: the full "Decisions" table from this plan, including the tooling justification (plain `matchesGoldenFile` vs `alchemist`).
-3. **Layout & naming**: `app/test/goldens/*_golden_test.dart`, `support/golden_harness.dart`, `support/golden_fixtures.dart`, PNGs `images/<screen>__<state>__<theme>__<size>[__ltr].png`, tag `golden` in `app/dart_test.yaml`, and a list of the 29 pilot goldens grouped by screen.
+2. **Decisions**: the full "Decisions" table from this plan, including the tooling justification (plain `matchesGoldenFile` vs `alchemist`) and the "Direction: RTL only" row.
+3. **Layout & naming**: `app/test/goldens/*_golden_test.dart`, `support/golden_harness.dart`, `support/golden_fixtures.dart`, PNGs `images/<screen>__<state>__<theme>__<size>.png`, tag `golden` in `app/dart_test.yaml`, and a list of the 28 pilot goldens grouped by screen (`flutter test --tags golden` reports 31 tests: 28 goldens + 3 fixture checks).
 4. **Running** (from `app/`): `flutter test --tags golden` runs goldens only; `flutter test` runs everything including goldens; `flutter test --exclude-tags golden` matches CI.
 5. **Writing a new golden**: use `goldenTest` + `pumpGolden` + `expectGolden`, iterate over `GoldenVariant.matrix`, use fixtures from `GoldenFixtures` only. No `imageUrl` (network) and no emoji. Never bypass `pumpGolden`: it installs `E2EAppServices`, which freezes the `SearchScanScreen` laser, so `pumpAndSettle` cannot hang.
 6. **Updating goldens**: command `flutter test --update-goldens test/goldens/<file>` (or `--tags golden --update-goldens`).
@@ -920,7 +904,6 @@ Required sections and content. The values are fixed; the wording is yours.
     - Boxes instead of glyphs: a font is not loaded; check `test/goldens/flutter_test_config.dart`.
     - `pumpAndSettle timed out`: a perpetual animation that the E2E seams do not freeze.
     - Many tiny diffs everywhere: wrong Flutter version or OS.
-    - LTR smoke identical to RTL: expected today, because `MainContainer` forces RTL.
 
 - [ ] **Step 4: Update `CLAUDE.md`**
 
@@ -949,10 +932,10 @@ In `## Operational notes (learned the hard way)`, append this bullet:
 - [ ] **Step 1:** `env -C /home/maortz/code/allergy-detector/app flutter pub get`. Expected: exit 0.
 - [ ] **Step 2:** `env -C /home/maortz/code/allergy-detector/app flutter analyze lib test`. Expected: `No issues found!` (0 issues).
 - [ ] **Step 3:** `env -C /home/maortz/code/allergy-detector/app flutter test --reporter=failures-only`. Expected: `All other tests passed!` (838 + 5 skipped at planning time). The expected stack traces printed by existing error-path tests are normal.
-- [ ] **Steps 4–8 (stability, 5 separate calls):** run `env -C /home/maortz/code/allergy-detector/app flutter test --tags golden --reporter=failures-only` five times, each as its own tool call. Expected each time: `+32: All tests passed!`
-- [ ] **Step 9:** `env -C /home/maortz/code/allergy-detector/app flutter test --tags golden --reporter=failures-only --test-randomize-ordering-seed=random`. Expected: `+32: All tests passed!` (order independence).
+- [ ] **Steps 4–8 (stability, 5 separate calls):** run `env -C /home/maortz/code/allergy-detector/app flutter test --tags golden --reporter=failures-only` five times, each as its own tool call. Expected each time: `+31: All tests passed!`
+- [ ] **Step 9:** `env -C /home/maortz/code/allergy-detector/app flutter test --tags golden --reporter=failures-only --test-randomize-ordering-seed=random`. Expected: `+31: All tests passed!` (order independence).
 - [ ] **Step 10:** `git -C /home/maortz/code/allergy-detector status --short`. Expected: only `?? .claude/jobs/`. No modified PNGs and no `failures/`.
-- [ ] **Step 11:** `ls /home/maortz/code/allergy-detector/app/test/goldens/images`. Expected: exactly 29 PNGs (5 home + 12 product_details + 8 onboarding + 4 community_review).
+- [ ] **Step 11:** `ls /home/maortz/code/allergy-detector/app/test/goldens/images`. Expected: exactly 28 PNGs (4 home + 12 product_details + 8 onboarding + 4 community_review), none with an `__ltr` suffix.
 
 ---
 
@@ -970,19 +953,18 @@ In `## Operational notes (learned the hard way)`, append this bullet:
 - [ ] `git -C /home/maortz/code/allergy-detector push -u origin agent/issue-436-golden-infra`
 - [ ] Write the PR body to a scratch file **outside the repo** (e.g. your session scratchpad) with the Write tool, then run `gh pr create --repo Maortz/allergy-detector --base master --head agent/issue-436-golden-infra --title "[visual] Golden-image test infra + pilot screens (#436)" --body-file <that path>`. The body must contain:
   - `Closes #436`
-  - **Summary**: harness/bootstrap/fixtures; 29 pilot goldens (list per screen); tag `golden`; decisions table (short); CI `Test` step now `--exclude-tags golden` (non-blocking job → #440); docs at `docs/testing/goldens.md`.
+  - **Summary**: harness/bootstrap/fixtures; 28 pilot goldens, all RTL (list per screen); tag `golden`; decisions table (short); CI `Test` step now `--exclude-tags golden` (non-blocking job → #440); docs at `docs/testing/goldens.md`.
   - **AC checklist**: each issue AC with how it is met. Frozen laser: Home pumps `MainContainer` with `SearchScanScreen` mounted under `E2EAppServices`. Failures: `app/test/goldens/failures/`, git-ignored. Stability: 5 consecutive runs + 1 shuffled, zero diffs. Decision: goldens run in local `flutter test`, excluded in CI.
   - **Images**: all goldens are new (no "before"). Reviewers can view them in the Files tab (GitHub renders PNGs).
   - **Observations (not fixed here; candidates for separate `bug` issues per epic #425)**:
     - `assets/images/onboarding_hero.jpg` (and `community_hero.jpg`) are 1×1 black JPEG placeholders, so onboarding shows a black 192-px block.
     - The product-details AppBar title `פרטי מוצר` renders with a wide inter-word gap.
-    - The LTR smoke golden matches RTL because `MainContainer` forces RTL.
-  - **Verification**: `flutter analyze lib test`: 0 issues; `flutter test`: all passed (paste the counts); `flutter test --tags golden` ×5: 32/32 each; A6 N/A.
+  - **Verification**: `flutter analyze lib test`: 0 issues; `flutter test`: all passed (paste the counts); `flutter test --tags golden` ×5: 31/31 each; A6 N/A.
   - Last line: `🤖 Generated with [Claude Code](https://claude.com/claude-code)`
   - No emails or personal names.
 
 ### A9: Close out
 
-- [ ] `gh issue comment 436 --repo Maortz/allergy-detector --body "Implementation PR: <PR URL> — golden infra + 29 pilot goldens; CI Test step excludes the golden tag until #440."`
+- [ ] `gh issue comment 436 --repo Maortz/allergy-detector --body "Implementation PR: <PR URL> — golden infra + 28 pilot goldens (RTL only); CI Test step excludes the golden tag until #440."`
 - [ ] `gh issue edit 436 --repo Maortz/allergy-detector --remove-label agent-in-progress`
 - [ ] `git -C /home/maortz/code/allergy-detector checkout master`
