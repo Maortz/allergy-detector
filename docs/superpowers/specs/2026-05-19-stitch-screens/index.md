@@ -153,7 +153,7 @@ Spec ◐ = state described inside the parent screen's `§` section (no standalon
   - ~~**community-review CR4**: adaptive two-column bento for tablet/web~~ → resolved in **#392**
   - Native share sheet (share_plus) → **#391**
   - Tier 2 active-search icon-shade nit: `AppColors.outline` M3 token is **correct** → marked ✓ (current wins over hardcoded #9CA3AF spec value)
-- **Contrast (WCAG AA):** #453 — light `safeText`, `avoidText`, `chipDetectedFg`, `onDestructiveSubtle`, `outline` and dark `onAvoid`, `avoidText`, `iconMuted` raised to AA (DD-19); remaining contrast skips are triaged measurement artefacts (`UxKnownIssues.textContrastArtefact`) or the #455 overflow.
+- **Contrast (WCAG AA):** #453 — light `safeText`, `avoidText`, `chipDetectedFg`, `onDestructiveSubtle`, `outline` and dark `onAvoid`, `avoidText`, `iconMuted` raised to AA (DD-19); remaining contrast skips are triaged measurement artefacts (`UxKnownIssues.textContrastArtefact`); the #455 overflow-stripe skip went away with the #455 fix.
 - **V-Art:** Tier 1 + derived screens fully verified (✓) through 2026-06-15. Tier 2/3 variants are `⬜` — V-Art pass pending.
 - **Next:** implement #390, #391, #392; run V-Art pass on Tier 2/3 `⬜` items.
 
