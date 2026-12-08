@@ -152,6 +152,25 @@ run-device device="": supabase-up
         --dart-define=SUPABASE_KEY="$anon_key" \
         -d "$target"
 
+# --- Local E2E backend (issue #427, docs/testing/local-supabase-e2e.md) ---
+
+# Start + reset local Supabase, write app/e2e.env.json, check schema parity.
+e2e-up:
+    scripts/e2e/supabase-up.sh
+    scripts/e2e/check-schema-parity.sh
+
+# Fail if supabase/schema.sql declares an object the local DB lacks.
+e2e-parity:
+    scripts/e2e/check-schema-parity.sh
+
+# adb reverse the local API port so 127.0.0.1 works on an emulator/device.
+e2e-adb-reverse device="":
+    scripts/e2e/adb-reverse.sh {{device}}
+
+# Run the app against the local stack (after e2e-up; Android: e2e-adb-reverse).
+e2e-run device="chrome":
+    cd {{app_dir}} && flutter run --dart-define-from-file=e2e.env.json -d {{device}}
+
 # --- Diagnostics ---
 
 # Sanity-check the local dev environment.

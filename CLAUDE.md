@@ -25,6 +25,8 @@ Database: apply `supabase/schema.sql` then `supabase/seed.sql` in the Supabase S
 
 A `Justfile` at the repo root wraps the commands above (`just pub-get`/`analyze`/`test`/`build`) plus helpers for running against a local Supabase stack on the Android emulator or a real device over adb (`just run-emulator`, `just run-device`) — see `just --list`.
 
+Local E2E backend (issue #427): `just e2e-up` starts and resets the local Supabase stack, writes the git-ignored `app/e2e.env.json` (use it with `flutter run --dart-define-from-file=e2e.env.json`), and runs the schema parity check. `db reset` wipes the stack's data, so point `SUPABASE_WORKDIR` at a scratch copy when a shared stack is running. See `docs/testing/local-supabase-e2e.md` for emulator `adb reverse`, ports and teardown.
+
 ## Docker (dangerous mode)
 
 All commands run from `docker/`. The container is the intended environment for Claude running with `--dangerously-skip-permissions`.
