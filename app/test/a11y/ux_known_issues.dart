@@ -16,10 +16,6 @@ abstract final class UxKnownIssues {
   /// `test/unit/theme/app_colors_contrast_test.dart`.
   static const String textContrastArtefact =
       'https://github.com/Maortz/allergy-detector/issues/453';
-
-  /// RenderFlex overflow on a 320 dp wide phone.
-  static const String narrowOverflow =
-      'https://github.com/Maortz/allergy-detector/issues/455';
 }
 
 const UxSkip uxContrastArtefact = UxSkip(
@@ -37,18 +33,4 @@ const UxSkip uxContrastArtefactDark = UxSkip(
   UxCheck.contrast,
   UxKnownIssues.textContrastArtefact,
   theme: UxTheme.dark,
-);
-
-/// The #455 RenderFlex overflow paints Flutter's debug overflow stripes over
-/// text on admin-trusted-brands, and the dark-theme contrast check samples
-/// them. Delete together with that screen's [uxNarrow320] skip.
-const UxSkip uxContrastOverflowDark = UxSkip(
-  UxCheck.contrast,
-  UxKnownIssues.narrowOverflow,
-  theme: UxTheme.dark,
-);
-
-const UxSkip uxNarrow320 = UxSkip(
-  UxCheck.narrow320,
-  UxKnownIssues.narrowOverflow,
 );

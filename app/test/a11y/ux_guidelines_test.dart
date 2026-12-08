@@ -174,13 +174,11 @@ final List<UxScreen> _screens = <UxScreen>[
     'add-product-step-3-contains',
     _wizard,
     arrange: _wizardStep(3),
-    skips: const [uxNarrow320],
   ),
   UxScreen(
     'add-product-step-4-may-contain',
     _wizard,
     arrange: _wizardStep(4),
-    skips: const [uxNarrow320],
   ),
   UxScreen(
     'add-product-success',
@@ -247,7 +245,6 @@ final List<UxScreen> _screens = <UxScreen>[
       userProfile: UxFixtures.newUser,
       onProfileUpdated: (_) {},
     ),
-    skips: const [uxNarrow320],
   ),
   UxScreen(
     'contact-us',
@@ -284,7 +281,6 @@ final List<UxScreen> _screens = <UxScreen>[
   UxScreen(
     'admin-trusted-brands',
     () => AdminBrandsScreen.testable(brandService: UxFakeBrandService()),
-    skips: const [uxContrastOverflowDark, uxNarrow320],
   ),
 
   // ---- §2 Derived screens -----------------------------------------------
@@ -302,7 +298,6 @@ final List<UxScreen> _screens = <UxScreen>[
       userProfile: UxFixtures.profile,
       onProfileUpdated: (_) {},
     ),
-    skips: const [uxNarrow320],
   ),
   UxScreen(
     'profile-edit',
