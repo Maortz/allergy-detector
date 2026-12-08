@@ -234,7 +234,7 @@ class _ActionRow extends StatelessWidget {
         style: AppTypography.labelBold.copyWith(color: colorScheme.onSurface),
       ),
       trailing: Icon(
-        Icons.chevron_left,
+        Icons.chevron_right,
         color: colorScheme.onSurfaceVariant,
         size: 20,
       ),
