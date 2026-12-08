@@ -118,9 +118,12 @@ class AddProductSuccessScreen extends StatelessWidget {
 
   Widget _buildStatusBadgePair(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.center,
-      mainAxisSize: MainAxisSize.min,
+    // Wrap (not Row): at large text scales the second badge drops to a new
+    // line instead of overflowing (#454). Identical to a centred Row at 1.0x.
+    return Wrap(
+      alignment: WrapAlignment.center,
+      spacing: AppSpacing.sm,
+      runSpacing: AppSpacing.sm,
       children: [
         _buildBadge(
           icon: Icons.pending,
@@ -129,7 +132,6 @@ class AddProductSuccessScreen extends StatelessWidget {
           border: colorScheme.outlineVariant,
           foreground: colorScheme.onSurfaceVariant,
         ),
-        const SizedBox(width: AppSpacing.sm),
         _buildBadge(
           icon: Icons.verified_user,
           label: 'סטטוס בדיקה',

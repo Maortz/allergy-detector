@@ -188,7 +188,7 @@ final List<UxScreen> _screens = <UxScreen>[
   UxScreen(
     'add-product-success',
     () => AddProductSuccessScreen(onReturnToCommunity: () {}),
-    skips: const [uxContrastLight, uxTextScale200],
+    skips: const [uxContrastLight],
   ),
   UxScreen(
     'community-hub',
@@ -275,7 +275,7 @@ final List<UxScreen> _screens = <UxScreen>[
   UxScreen(
     'report-success',
     () => FeedbackSuccessScreen(onHome: () {}),
-    skips: const [uxContrast, uxTextScale200],
+    skips: const [uxContrast],
   ),
   UxScreen(
     'nav-drawer-user',
