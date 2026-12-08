@@ -55,7 +55,7 @@ class AppColors {
   static const Color onSurface = Color(0xFF191C1D);
   static const Color onSurfaceVariant = Color(0xFF424752);
 
-  static const Color outline = Color(0xFF727783);
+  static const Color outline = Color(0xFF6B707B);
   static const Color outlineVariant = Color(0xFFC2C6D4);
 
   /// Translucent white used for frosted overlay pills layered over imagery
@@ -103,7 +103,7 @@ class AppColors {
   @Deprecated('Use context.colors.safeBackground instead')
   static const Color safeBackground = Color(0xFFE6F4EA);
   @Deprecated('Use context.colors.safeText instead')
-  static const Color safeText = Color(0xFF1E8E3E);
+  static const Color safeText = Color(0xFF137333);
   @Deprecated('Use context.colors.cautionBackground instead')
   static const Color cautionBackground = Color(0xFFFEF7E0);
   @Deprecated('Use context.colors.cautionText instead')
@@ -140,7 +140,7 @@ class AppColors {
   @Deprecated('Use context.colors.avoidBackground instead')
   static const Color avoidBackground = Color(0xFFFCE8E6);
   @Deprecated('Use context.colors.avoidText instead')
-  static const Color avoidText = Color(0xFFD93025);
+  static const Color avoidText = Color(0xFFC5221F);
 
   /// Scan-frame corners and laser line — Medical Blue (spec SS1/SS2).
   @Deprecated('Use context.colors.scanFrame instead')
@@ -260,12 +260,12 @@ class AppColorsExt extends ThemeExtension<AppColorsExt> {
     cameraSurfaceUnavailable: Color(0xFF1F2937),
     scanFrame: Color(0xFF1A8CF8),
     safeBackground: Color(0xFFE6F4EA),
-    safeText: Color(0xFF1E8E3E),
+    safeText: Color(0xFF137333),
     cautionBackground: Color(0xFFFEF7E0),
     cautionText: Color(0xFFB05B00),
     cautionHighlight: Color(0xFFCA8A04),
     avoidBackground: Color(0xFFFCE8E6),
-    avoidText: Color(0xFFD93025),
+    avoidText: Color(0xFFC5221F),
     avoid: Color(0xFFDC2626),
     onAvoid: Color(0xFFFFFFFF),
     success: Color(0xFF0D9488),
@@ -276,17 +276,17 @@ class AppColorsExt extends ThemeExtension<AppColorsExt> {
     chipDisplayBorder: Color(0xFFBFDBFE),
     chipDetectedBg: Color(0xFFFCE8E6),
     chipDetectedBorder: Color(0xFFDC2626),
-    chipDetectedFg: Color(0xFFD93025),
+    chipDetectedFg: Color(0xFFC5221F),
     chipCautionBg: Color(0xFFFEF7E0),
     chipCautionBorder: Color(0xFFFF9800),
     chipCautionFg: Color(0xFFB05B00),
     destructiveSubtle: Color(0xFFFCE8E6),
-    onDestructiveSubtle: Color(0xFFD93025),
+    onDestructiveSubtle: Color(0xFFC5221F),
   );
 
   static const AppColorsExt _dark = AppColorsExt(
     borderSubtle: Color(0xFF374151),
-    iconMuted: Color(0xFF6B7280),
+    iconMuted: Color(0xFF9CA3AF),
     slate600: Color(0xFF94A3B8),
     primaryTint: Color(0xFF1E3A5F),
     primaryTintBorder: Color(0xFF2563EB),
@@ -300,9 +300,10 @@ class AppColorsExt extends ThemeExtension<AppColorsExt> {
     cautionText: Color(0xFFFBB740),
     cautionHighlight: Color(0xFFFCD34D),
     avoidBackground: Color(0xFF3B0F0A),
-    avoidText: Color(0xFFFF6B6B),
+    avoidText: Color(0xFFF2897F),
     avoid: Color(0xFFEF4444),
-    onAvoid: Color(0xFFFFFFFF),
+    // Dark ink on the red fill (WCAG AA 5.1:1, #453); M3 dark "on" roles are dark.
+    onAvoid: Color(0xFF0C0F11),
     success: Color(0xFF2DD4BF),
     onSuccess: Color(0xFFFFFFFF),
     warning: Color(0xFFFFB74D),

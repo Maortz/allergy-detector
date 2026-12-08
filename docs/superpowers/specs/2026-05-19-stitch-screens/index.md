@@ -12,7 +12,7 @@ Status is tracked **only here** — no status table is duplicated in sibling fil
 - **V-Art** (impl vs Stitch rendered art, via `get_screen <id>`) ✓ = matches art · ⚠ = diverged · ⬜ = impl exists, not checked · — = N/A
 
 > **Why two verification columns:** specs are a *prescriptive transcription* of the
-> Stitch art, and the design decisions (`_design-decisions.md` DD-1..DD-18)
+> Stitch art, and the design decisions (`_design-decisions.md` DD-1..DD-19)
 > deliberately override the art in places. So an impl can match the spec (V-Spec ✓)
 > yet still differ from the raw art (V-Art ⚠), or vice-versa. Track both.
 
@@ -152,6 +152,7 @@ Spec ◐ = state described inside the parent screen's `§` section (no standalon
   - ~~**community-review CR4**: adaptive two-column bento for tablet/web~~ → resolved in **#392**
   - Native share sheet (share_plus) → **#391**
   - Tier 2 active-search icon-shade nit: `AppColors.outline` M3 token is **correct** → marked ✓ (current wins over hardcoded #9CA3AF spec value)
+- **Contrast (WCAG AA):** #453 — light `safeText`, `avoidText`, `chipDetectedFg`, `onDestructiveSubtle`, `outline` and dark `onAvoid`, `avoidText`, `iconMuted` raised to AA (DD-19); remaining contrast skips are triaged measurement artefacts (`UxKnownIssues.textContrastArtefact`) or the #455 overflow.
 - **V-Art:** Tier 1 + derived screens fully verified (✓) through 2026-06-15. Tier 2/3 variants are `⬜` — V-Art pass pending.
 - **Next:** implement #390, #391, #392; run V-Art pass on Tier 2/3 `⬜` items.
 - **Large text (1.3×/2.0×, 360 dp):** #454 — every screen passes the UX-suite text-scale checks. Rows reflow (`Flexible`/`Expanded`/`Wrap`), fixed-height chips/zones became min-height, allergen grids grow taller via `allergenTileAspectRatio` + `textScaleOf`, onboarding keeps the spec's fixed intro/hero up to `kOnboardingFixedIntroMaxTextScale` (1.35×) and only above it scrolls them with the grid, and admin brands stacks its bento / brand-row controls below a text-scale-adjusted width. 1.0x layout unchanged.
@@ -182,4 +183,4 @@ ignore the rest:
 - **[_stitch-prompts.md](_stitch-prompts.md)** — Stitch generation reference (shared context, the P30 worked example, timeout gotcha). All backlog prompts already run.
 - **[_components-glossary.md](_components-glossary.md)** — shared components + M3 `ColorScheme` mapping ([DD-12](_design-decisions.md#dd-12-material-3-adoption)).
 - **[_dialogs.md](_dialogs.md)** — confirmation dialogs `#d-1`/`#d-2`/`#d-3`.
-- **[_design-decisions.md](_design-decisions.md)** — cross-screen decisions DD-1..DD-18.
+- **[_design-decisions.md](_design-decisions.md)** — cross-screen decisions DD-1..DD-19.

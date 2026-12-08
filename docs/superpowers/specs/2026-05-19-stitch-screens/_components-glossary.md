@@ -438,7 +438,7 @@ class SuccessBadgeData {
 Per DD-12, this spec set targets **Material 3**. App-side requirements:
 
 - `ThemeData(useMaterial3: true)`.
-- A `ColorScheme` exposing the tokens referenced throughout these specs: `primary` `#00478D`, `primaryContainer` `#005EB8`, `onPrimary` `#FFFFFF`, `secondary` `#006B5B`, `secondaryContainer` `#78F8DD`, `surface` `#F8F9FA`, `surfaceContainerLow` `#F3F4F6`, `surfaceContainerHigh` `#E5E7EB`, `surfaceContainerHighest` `#E1E3E4`, `outline` `#727783`, `outlineVariant` `#E5E7EB`.
+- A `ColorScheme` exposing the tokens referenced throughout these specs: `primary` `#00478D`, `primaryContainer` `#005EB8`, `onPrimary` `#FFFFFF`, `secondary` `#006B5B`, `secondaryContainer` `#78F8DD`, `surface` `#F8F9FA`, `surfaceContainerLow` `#F3F4F6`, `surfaceContainerHigh` `#E5E7EB`, `surfaceContainerHighest` `#E1E3E4`, `outline` `#6B707B` (DD-19), `outlineVariant` `#E5E7EB`.
 - App-specific extension tokens (outside the `ColorScheme`): `AppColors.safe` `#16A34A`, `AppColors.caution` `#CA8A04`, `AppColors.avoid` `#DC2626`, `AppColors.success` `#0D9488` (per DD-10), `AppColors.destructiveSubtle` `#FECDD3`, `AppColors.onDestructiveSubtle` `#9F1239` (logout button on drawers, per nav-drawer-user §7.2).
 - Bottom-nav must use `NavigationBar` (M3) to get the DD-6 pill indicator; `BottomNavigationBar` (M2) cannot reproduce it.
 - `FilledButton` (M3-only) appears in `admin-trusted-brands §4.6` and may be used wherever a non-full-width primary action is required.

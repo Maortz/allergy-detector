@@ -150,7 +150,7 @@ class FeedbackSuccessScreen extends StatelessWidget {
           background: colorScheme.primaryContainer.withValues(alpha: 0.2),
           border: colorScheme.primary,
           iconColor: colorScheme.primary,
-          labelColor: colorScheme.onPrimaryContainer,
+          labelColor: colorScheme.primary,
           radius: 12,
         ),
       ],
@@ -212,17 +212,21 @@ class FeedbackSuccessScreen extends StatelessWidget {
 
   Widget _buildFooter(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    return Opacity(
-      opacity: 0.6,
-      child: Column(
-        children: [
-          Text(
-            'תודה על תרומתך לבטיחות המזון בישראל',
-            style: AppTypography.labelSm.copyWith(color: colorScheme.onSurface),
-            textAlign: TextAlign.center,
+    return Column(
+      children: [
+        Text(
+          'תודה על תרומתך לבטיחות המזון בישראל',
+          style: AppTypography.labelSm.copyWith(
+            color: colorScheme.onSurfaceVariant,
           ),
-          const SizedBox(height: AppSpacing.xs),
-          Row(
+          textAlign: TextAlign.center,
+        ),
+        const SizedBox(height: AppSpacing.xs),
+        // Decorative 60% fade (spec §4.6) on the large brand row only — the
+        // 12 pt line must stay ≥ 4.5:1 (#453).
+        Opacity(
+          opacity: 0.6,
+          child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               Icon(Icons.health_and_safety,
@@ -233,13 +237,12 @@ class FeedbackSuccessScreen extends StatelessWidget {
                 // canonical 'בטוח לאכול' brand. No §7.3 delta reconciles them
                 // — align code to spec.
                 'בדיקת אלרגנים',
-                style: AppTypography.h3
-                    .copyWith(color: colorScheme.primaryContainer),
+                style: AppTypography.h3.copyWith(color: colorScheme.primary),
               ),
             ],
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }
