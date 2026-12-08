@@ -51,6 +51,17 @@ jobs:
       - name: Test
         run: flutter test
 
+      # E2E test-mode seams (#430): the real-client guards and the
+      # E2E-only Semantics identifiers only exist under the const
+      # `E2E` flag, so those tests skip in the plain run above.
+      - name: Test (E2E mode)
+        run: >-
+          flutter test --dart-define=E2E=true
+          test/e2e_mode
+          test/unit/e2e
+          test/widgets/e2e_keys_test.dart
+          test/widgets/screens/search_scan_screen_e2e_mode_test.dart
+
       - name: Build web
         run: flutter build web --no-tree-shake-icons
 
@@ -106,9 +117,15 @@ jobs:
   ios:
     name: Build iOS (no codesign)
     runs-on: macos-latest
-    # Non-blocking: closes the manual iOS verification gap without
-    # gating PRs on a slow, occasionally flaky macOS runner.
-    continue-on-error: true
+    # Blocking: every PR must keep the iOS build compiling. (It used to carry
+    # `continue-on-error: true`, which let a real iOS compile error pass CI.)
+    #
+    # Hosted macOS runners are capacity-constrained. If GitHub cannot acquire
+    # one, the job is CANCELLED ("The job was not acquired by Runner of type
+    # hosted even after multiple attempts"). That is an infra flake, not a code
+    # failure: re-run CI (merge-verdict does this with an empty commit). It is
+    # never a pass.
+    timeout-minutes: 45
     defaults:
       run:
         working-directory: app

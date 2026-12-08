@@ -191,6 +191,8 @@ grant execute on function add_product_with_allergens(
 -- allergen breakdown. It is stored denormalised (rather than a child table)
 -- because it is always read/written as one opaque blob alongside the review and
 -- never queried by allergen.
+--
+-- Migration: supabase/migrations/20261203000000_add_pending_reviews.sql (issue #421).
 create type pending_review_status as enum ('pending', 'approved', 'rejected');
 
 create table pending_reviews (

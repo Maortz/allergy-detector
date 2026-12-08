@@ -1,6 +1,7 @@
 // lib/screens/admin_brands_screen.dart
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../core/app_services_scope.dart';
 import '../models/brand.dart';
 import '../models/user_contribution.dart' show relativeTimeHe;
 import '../services/brand_service.dart';
@@ -437,10 +438,10 @@ class _BrandRowCard extends StatelessWidget {
     required this.onEdit,
   });
 
-  String get _metadataLine {
+  String _metadataLine(DateTime now) {
     if (!brand.isVerified) return 'ממתין לבדיקת רכיבים';
     if (brand.lastUpdated == null) return 'מאומת';
-    return 'עדכון אחרון: ${relativeTimeHe(brand.lastUpdated!)}';
+    return 'עדכון אחרון: ${relativeTimeHe(brand.lastUpdated!, now)}';
   }
 
   @override
@@ -499,7 +500,7 @@ class _BrandRowCard extends StatelessWidget {
                 ),
                 const SizedBox(height: AppSpacing.xs),
                 Text(
-                  _metadataLine,
+                  _metadataLine(AppServicesScope.of(context).clock.now()),
                   style: AppTypography.labelSm
                       .copyWith(color: cs.onSurfaceVariant),
                   textAlign: TextAlign.right,

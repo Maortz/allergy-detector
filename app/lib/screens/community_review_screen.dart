@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../core/app_keys.dart';
 import '../models/pending_review.dart';
 import '../theme/app_breakpoints.dart';
 import '../theme/app_spacing.dart';
@@ -6,6 +7,7 @@ import '../theme/app_typography.dart';
 import '../utils/allergen_icons.dart';
 import '../utils/app_toast.dart';
 import '../widgets/bottom_nav_bar.dart';
+import '../widgets/e2e_target.dart';
 
 /// Community Review — the moderation surface where a reviewer approves or
 /// rejects a community-contributed product's allergen data.
@@ -531,46 +533,53 @@ class _CommunityReviewScreenState extends State<CommunityReviewScreen> {
           Row(
             children: [
               Expanded(
-                child: FilledButton.icon(
-                  // Disabled while either action is in-flight (CR-2: prevents the
-                  // double-submit race). A null callback greys the button out.
-                  onPressed: _submitting ? null : _handleApprove,
-                  style: FilledButton.styleFrom(
-                    backgroundColor: colorScheme.primary,
-                    foregroundColor: colorScheme.onPrimary,
-                    padding:
-                        const EdgeInsets.symmetric(vertical: AppSpacing.md),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
+                child: E2ETarget(
+                  id: AppKeys.reviewApprove,
+                  child: FilledButton.icon(
+                    // Disabled while either action is in-flight (CR-2:
+                    // prevents the double-submit race). A null callback greys
+                    // the button out.
+                    onPressed: _submitting ? null : _handleApprove,
+                    style: FilledButton.styleFrom(
+                      backgroundColor: colorScheme.primary,
+                      foregroundColor: colorScheme.onPrimary,
+                      padding:
+                          const EdgeInsets.symmetric(vertical: AppSpacing.md),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
                     ),
+                    icon: _buttonIcon(
+                      busy: _inFlight == _InFlight.approve,
+                      icon: Icons.check_circle,
+                      spinnerColor: colorScheme.onPrimary,
+                    ),
+                    label: const Text('אישור מוצר'),
                   ),
-                  icon: _buttonIcon(
-                    busy: _inFlight == _InFlight.approve,
-                    icon: Icons.check_circle,
-                    spinnerColor: colorScheme.onPrimary,
-                  ),
-                  label: const Text('אישור מוצר'),
                 ),
               ),
               const SizedBox(width: AppSpacing.md),
               Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: _submitting ? null : _handleReject,
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: colorScheme.error,
-                    side: BorderSide(color: colorScheme.error, width: 2),
-                    padding:
-                        const EdgeInsets.symmetric(vertical: AppSpacing.md),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
+                child: E2ETarget(
+                  id: AppKeys.reviewReject,
+                  child: OutlinedButton.icon(
+                    onPressed: _submitting ? null : _handleReject,
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: colorScheme.error,
+                      side: BorderSide(color: colorScheme.error, width: 2),
+                      padding:
+                          const EdgeInsets.symmetric(vertical: AppSpacing.md),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
                     ),
+                    icon: _buttonIcon(
+                      busy: _inFlight == _InFlight.reject,
+                      icon: Icons.cancel,
+                      spinnerColor: colorScheme.error,
+                    ),
+                    label: const Text('פסילת מוצר'),
                   ),
-                  icon: _buttonIcon(
-                    busy: _inFlight == _InFlight.reject,
-                    icon: Icons.cancel,
-                    spinnerColor: colorScheme.error,
-                  ),
-                  label: const Text('פסילת מוצר'),
                 ),
               ),
             ],

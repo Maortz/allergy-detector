@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../core/app_services_scope.dart';
 import '../models/allergen.dart';
 import '../models/user_profile.dart';
 import '../theme/app_colors.dart';
@@ -67,7 +68,7 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   String get _greeting {
-    final hour = DateTime.now().hour;
+    final hour = AppServicesScope.of(context).clock.now().hour;
     if (hour < 12) return 'בוקר טוב';
     if (hour < 17) return 'צהריים טובים';
     return 'ערב טוב';

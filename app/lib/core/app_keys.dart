@@ -1,0 +1,61 @@
+/// Stable widget ids for E2E suites (issue #430).
+///
+/// Each id is used both as a `ValueKey<String>` and as a
+/// `Semantics.identifier` via `E2ETarget`, so widget tests
+/// (`find.byKey(ValueKey(AppKeys.x))`) and platform drivers (accessibility id
+/// / web DOM identifier) address the same element. Pure Dart: no Flutter
+/// import. Changing a value breaks E2E suites — treat ids as a public API.
+abstract final class AppKeys {
+  // ── Bottom navigation ──────────────────────────────────────────────────────
+  static const String navHome = 'nav.home';
+  static const String navScan = 'nav.scan';
+  static const String navCommunity = 'nav.community';
+  static const String navFavorites = 'nav.favorites';
+  static const String navMenu = 'nav.menu';
+
+  // ── Drawers ────────────────────────────────────────────────────────────────
+  static String userDrawerRow(String destination) =>
+      'drawer.user.$destination';
+  static String adminDrawerRow(String destination) =>
+      'drawer.admin.$destination';
+
+  // ── Onboarding ─────────────────────────────────────────────────────────────
+  static String onboardingAllergen(String allergenId) =>
+      'onboarding.allergen.$allergenId';
+  static const String onboardingContinue = 'onboarding.continue';
+  static const String onboardingFinish = 'onboarding.finish';
+
+  // ── Scan / search ──────────────────────────────────────────────────────────
+  static const String scanSearchEntry = 'scan.searchEntry';
+  static const String scanManualBarcode = 'scan.manualBarcode';
+  static const String searchField = 'search.field';
+  static String searchResultRow(String productId) =>
+      'search.result.$productId';
+
+  // ── Product details ────────────────────────────────────────────────────────
+  /// [status] is an `AllergenStatus.name` (`safe` / `caution` / `avoid`).
+  static String productStatus(String status) => 'product.status.$status';
+  static const String productFavorite = 'product.favorite';
+  static const String productReport = 'product.report';
+
+  // ── Add-product wizard ─────────────────────────────────────────────────────
+  static String wizardStep(int step) => 'wizard.step.$step';
+  static const String wizardBarcode = 'wizard.barcode';
+  static const String wizardName = 'wizard.name';
+  static const String wizardBrand = 'wizard.brand';
+  static const String wizardContinue = 'wizard.continue';
+  static const String wizardBack = 'wizard.back';
+  static const String wizardSubmit = 'wizard.submit';
+  static String wizardContainsAllergen(String id) => 'wizard.contains.$id';
+  static String wizardMayContainAllergen(String id) => 'wizard.mayContain.$id';
+
+  // ── Community review ───────────────────────────────────────────────────────
+  static const String reviewApprove = 'review.approve';
+  static const String reviewReject = 'review.reject';
+
+  // ── Feedback ───────────────────────────────────────────────────────────────
+  static const String feedbackSubmit = 'feedback.submit';
+  static const String aiFeedbackInput = 'aiFeedback.input';
+  static const String aiFeedbackSend = 'aiFeedback.send';
+  static const String aiFeedbackCreateIssue = 'aiFeedback.createIssue';
+}
