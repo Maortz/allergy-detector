@@ -138,6 +138,7 @@ Spec ◐ = state described inside the parent screen's `§` section (no standalon
 
 - **Stitch art: complete** for every screen (Tier 1–3); only cross-cutting interactions have no art (by design).
 - **Implementation:** primary + derived screens shipped; Tier 3 user-side destinations + tap-target sub-screens shipped; Tier 2 state variants all implemented.
+- **Narrow phones (320 dp, 1.0×):** #455 — every screen passes the UX-suite `narrow320` check. `AllergenCard` padding now matches glossary Variant C (`EdgeInsets.all(8)`, was 16) so the fixed-aspect allergen tiles of onboarding, allergen-management and add-product steps 3–4 fit (roomy tiles render identically); admin-trusted-brands stacks its search/stats bento below 300 dp and its brand-row controls below 260 dp of text-scale-adjusted width (code shared verbatim with #454), fixing 320/360/390 dp.
 - **V-Spec:** M3 UX triage complete 2026-07-01 — all `⚠` resolved to ✓ except two narrowed residuals:
   - **product-details-safe/caution SF5**: monitored allergens not shown as display chips (data plumbing gap) → **#390**
   - ~~**community-review CR4**: adaptive two-column bento for tablet/web~~ → resolved in **#392**
