@@ -234,6 +234,27 @@ screens · CHOSEN canonical form · rationale · date.
 - **Rationale:** 12/4 leaves more breathing room around the fixed three-character labels (בטוח / זהירות / להימנע) and accommodates the 16 pt status icon comfortably; 8/4 felt cramped at the icon+label gap.
 - **Date:** 2026-05-20.
 
+## DD-19 · WCAG AA contrast token adjustments
+
+- **Element:** text-colour tokens (`AppColorsExt` light/dark, light `ColorScheme.outline`).
+- **Conflict:** issue #453: the UX guideline suite (`test/a11y/ux_guidelines_test.dart`) measured text below WCAG AA (4.5:1 normal, 3:1 large text) on 20 screens.
+- **CHOSEN:** the smallest set of token changes that reaches AA:
+
+  | Token | Theme | Old | New | Ratio (pair) |
+  |---|---|---|---|---|
+  | `safeText` | light | `#1E8E3E` | `#137333` | 3.70 → 5.24 (on `safeBackground`); 3.99 → 5.65 (on `surface`) |
+  | `avoidText` | light | `#D93025` | `#C5221F` | 3.89 → 4.72 (dialog `#E7E8E9`); 4.05 → 4.92 (on `avoidBackground`) |
+  | `chipDetectedFg` | light | `#D93025` | `#C5221F` | 4.05 → 4.92 (on `chipDetectedBg`) |
+  | `onDestructiveSubtle` | light | `#D93025` | `#C5221F` | 4.05 → 4.92 (on `destructiveSubtle`) |
+  | `outline` | light | `#727783` | `#6B707B` | 4.26 → 4.71 (on `surface`); 4.49 → 4.97 (on white) |
+  | `onAvoid` | dark | `#FFFFFF` | `#0C0F11` | 3.76 → 5.08 (on dark `avoid` `#EF4444`) |
+  | `avoidText` | dark | `#FF6B6B` | `#F2897F` | 4.45 → 5.09 (dialog `#323538`) |
+  | `iconMuted` | dark | `#6B7280` | `#9CA3AF` | 3.67 → 6.99 (on `cameraSurfaceUnavailable`) |
+
+  - Widget token-reference fixes (no new tokens): add-product-success badge B → `primaryTint` / `primaryTintBorder`; report-success "קהילה בטוחה" label → `primary`; report-success footer line 1 → `onSurfaceVariant` without fade, brand line `primaryContainer` → `primary`; nav-drawer-user version text → `outline`; profile-edit avatar initial, admin-brand-form logo initial and active-discussion badge icon + text → `onPrimaryFixed`.
+- **Rationale:** smallest change that reaches AA; brand primary `#00478D` is unchanged. Dark `avoid` (`#EF4444`) is kept because it doubles as a text colour on dark surfaces, where a darker red would fail — so its "on" colour becomes dark ink, matching M3's dark `onError` convention. DD-19 overrides any `#727783` (`outline`) value written in a per-screen spec — read `#6B707B`. The spec'd `#9CA3AF` drawer version text (nav-drawer-user DU10) is superseded by `outline`. The report-success §4.6 60% footer fade now applies to the large brand row only. (Numbered DD-19 because DD-18 is claimed by #452.)
+- **Date:** 2026-12-08.
+
 ---
 
 ### Cross-screen recurring artifacts (informational, no per-item decision)
