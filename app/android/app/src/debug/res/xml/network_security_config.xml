@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Debug builds only (issue #427): allow plain HTTP to a local Supabase
+     stack. 127.0.0.1 / localhost cover web-style URLs used with
+     `adb reverse`; 10.0.2.2 is the emulator's alias for the host. Every other
+     host keeps Android's default (cleartext blocked on API 28+). -->
+<network-security-config>
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">127.0.0.1</domain>
+        <domain includeSubdomains="false">localhost</domain>
+        <domain includeSubdomains="false">10.0.2.2</domain>
+    </domain-config>
+</network-security-config>
