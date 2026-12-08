@@ -42,14 +42,14 @@ class ActiveDiscussionScreen extends StatelessWidget {
                 children: [
                   Icon(
                     Icons.forum_outlined,
-                    color: colorScheme.primary,
+                    color: colorScheme.onPrimaryFixed,
                     size: 16,
                   ),
                   const SizedBox(width: AppSpacing.xs),
                   Text(
                     'דיון פעיל',
                     style: AppTypography.labelSm.copyWith(
-                      color: colorScheme.primary,
+                      color: colorScheme.onPrimaryFixed,
                     ),
                   ),
                 ],
