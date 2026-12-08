@@ -1,9 +1,9 @@
+import 'package:app/core/app_locale.dart';
 import 'package:app/core/app_services_scope.dart';
 import 'package:app/e2e/e2e_app_services.dart';
 import 'package:app/e2e/manual_clock.dart';
 import 'package:app/theme/app_theme.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// Theme axis of the golden matrix (issue #436).
@@ -28,19 +28,17 @@ enum GoldenSize {
 }
 
 /// One cell of the golden matrix.
+///
+/// There is no text-direction axis: the app is RTL only, and every golden
+/// renders RTL from the Hebrew locale (see [AppLocale]).
 @immutable
 class GoldenVariant {
-  const GoldenVariant({
-    required this.theme,
-    required this.size,
-    this.direction = TextDirection.rtl,
-  });
+  const GoldenVariant({required this.theme, required this.size});
 
   final GoldenTheme theme;
   final GoldenSize size;
-  final TextDirection direction;
 
-  /// Every theme × size combination, RTL (the app default).
+  /// Every theme × size combination.
   static const List<GoldenVariant> matrix = <GoldenVariant>[
     GoldenVariant(theme: GoldenTheme.light, size: GoldenSize.phone),
     GoldenVariant(theme: GoldenTheme.dark, size: GoldenSize.phone),
@@ -48,12 +46,8 @@ class GoldenVariant {
     GoldenVariant(theme: GoldenTheme.dark, size: GoldenSize.wide),
   ];
 
-  /// `<theme>__<size>`, plus an `__ltr` suffix for LTR variants. No pilot
-  /// golden uses LTR yet: every screen forces RTL itself (#458).
-  String get suffix {
-    final base = '${theme.name}__${size.name}';
-    return direction == TextDirection.ltr ? '${base}__ltr' : base;
-  }
+  /// `<theme>__<size>`.
+  String get suffix => '${theme.name}__${size.name}';
 }
 
 /// Golden PNG path, relative to the calling test file in `test/goldens/`:
@@ -108,18 +102,14 @@ Future<void> pumpGolden(
         key: _goldenBoundaryKey,
         child: MaterialApp(
           debugShowCheckedModeBanner: false,
-          locale: const Locale('he'),
-          supportedLocales: const <Locale>[Locale('he')],
-          localizationsDelegates: const <LocalizationsDelegate<Object>>[
-            GlobalMaterialLocalizations.delegate,
-            GlobalWidgetsLocalizations.delegate,
-            GlobalCupertinoLocalizations.delegate,
-          ],
+          // The Hebrew locale makes MaterialApp install an RTL
+          // Directionality above its Navigator, as in production.
+          locale: AppLocale.locale,
+          supportedLocales: AppLocale.supportedLocales,
+          localizationsDelegates: AppLocale.localizationsDelegates,
           theme: buildAppTheme(),
           darkTheme: buildDarkAppTheme(),
           themeMode: variant.theme.mode,
-          builder: (context, app) =>
-              Directionality(textDirection: variant.direction, child: app!),
           home: child,
         ),
       ),
