@@ -75,15 +75,15 @@ emulator-up:
 # Re-run after every reconnect or emulator restart — adb reverse doesn't
 # persist across them.
 # Forward Supabase's API port to an adb device or emulator.
-adb-reverse device="" port=api_port:
+adb-reverse $device="" $port=api_port:
     #!/usr/bin/env bash
     set -euo pipefail
-    port="{{port}}"
+    # device/port arrive as env vars ($-params), never spliced into the script text.
     if ! [[ "$port" =~ ^[0-9]+$ ]]; then
         echo "adb-reverse: port must be a number, got '$port'" >&2
         exit 1
     fi
-    target="{{device}}"
+    target="$device"
     if [ -z "$target" ]; then
         target=$(just _target-device)
     fi
@@ -148,10 +148,10 @@ run-emulator: supabase-up emulator-up
 # automatically. Pass device= to target a specific one if more than one
 # is connected.
 # Run on a real device against local Supabase.
-run-device device="": supabase-up
+run-device $device="": supabase-up
     #!/usr/bin/env bash
     set -euo pipefail
-    target="{{device}}"
+    target="$device"
     if [ -z "$target" ]; then
         target=$(just _target-device)
     fi
@@ -176,8 +176,8 @@ e2e-parity:
 
 # Android: first `just adb-reverse <serial>` so the file's 127.0.0.1 URL works.
 # Run the app against the local stack (after e2e-up).
-e2e-run device="chrome":
-    cd {{app_dir}} && flutter run --dart-define-from-file=e2e.env.json -d {{device}}
+e2e-run $device="chrome":
+    cd {{app_dir}} && flutter run --dart-define-from-file=e2e.env.json -d "$device"
 
 # --- Diagnostics ---
 
