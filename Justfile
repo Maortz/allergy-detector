@@ -29,13 +29,9 @@ analyze:
 test:
     cd {{app_dir}} && flutter test
 
-# --android-skip-build-dependency-validation (used here and in run-emulator /
-# run-device) works around this host's Gradle (8.11.1) being older than
-# Flutter's current minimum (8.14.0) — see issue #404, which tracks bumping
-# the pinned Gradle version properly; once that lands, drop the flag.
 # Full build verification: pub get + analyze + test + debug APK.
 build: pub-get analyze test
-    cd {{app_dir}} && flutter build apk --debug --android-skip-build-dependency-validation
+    cd {{app_dir}} && flutter build apk --debug
 
 # --- Android emulator / device ---
 
@@ -58,7 +54,14 @@ emulator-up:
         echo "Timed out waiting for the emulator device to appear." >&2
         exit 1
     fi
+    # Bounded: a hung/offline AVD can show up in `adb devices` but never finish
+    # booting, so give up after ~180s instead of looping forever.
+    deadline=$((SECONDS + 180))
     until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ]; do
+        if [ "$SECONDS" -ge "$deadline" ]; then
+            echo "Timed out after 180s waiting for the emulator to finish booting (sys.boot_completed != 1)." >&2
+            exit 1
+        fi
         sleep 2
     done
     echo "Emulator booted."
@@ -125,7 +128,7 @@ run-emulator: supabase-up emulator-up
     target=$(adb devices | awk '/^emulator-/{print $1; exit}')
     anon_key=$(just _anon-key)
     cd {{app_dir}}
-    flutter run --android-skip-build-dependency-validation \
+    flutter run \
         --dart-define=SUPABASE_URL=http://10.0.2.2:{{api_port}} \
         --dart-define=SUPABASE_KEY="$anon_key" \
         -d "$target"
@@ -144,7 +147,7 @@ run-device device="": supabase-up
     just adb-reverse "$target"
     anon_key=$(just _anon-key)
     cd {{app_dir}}
-    flutter run --android-skip-build-dependency-validation \
+    flutter run \
         --dart-define=SUPABASE_URL=http://127.0.0.1:{{api_port}} \
         --dart-define=SUPABASE_KEY="$anon_key" \
         -d "$target"
