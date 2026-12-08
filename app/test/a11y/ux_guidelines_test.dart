@@ -254,7 +254,7 @@ final List<UxScreen> _screens = <UxScreen>[
       userProfile: UxFixtures.newUser,
       onProfileUpdated: (_) {},
     ),
-    skips: const [uxTextScale200, uxNarrow320],
+    skips: const [uxNarrow320],
   ),
   UxScreen(
     'contact-us',

@@ -5,6 +5,7 @@ import 'package:app/screens/onboarding_step_2_screen.dart';
 import 'package:app/models/allergen.dart';
 import 'package:app/models/user_profile.dart';
 import 'package:app/theme/app_typography.dart';
+import 'package:app/widgets/allergen_card.dart';
 import '../../helpers/test_fixtures.dart';
 
 void main() {
@@ -123,7 +124,8 @@ void main() {
     testWidgets('displays all allergen options', (tester) async {
       await tester.pumpWidget(createWidgetUnderTest());
 
-      expect(find.byType(GridView), findsOneWidget);
+      expect(find.byType(SliverGrid), findsOneWidget);
+      expect(find.byType(AllergenCard), findsWidgets);
     });
 
     testWidgets('continue button is enabled when allergens selected', (tester) async {
@@ -169,6 +171,20 @@ void main() {
       expect((image.image as AssetImage).assetName,
           'assets/images/onboarding_hero.jpg');
       expect(find.byIcon(Icons.shield_outlined), findsNothing);
+    });
+
+    testWidgets('continue CTA stays on-screen at 2.0x text (#454)',
+        (tester) async {
+      tester.view.physicalSize = const Size(360, 800);
+      tester.view.devicePixelRatio = 1.0;
+      tester.platformDispatcher.textScaleFactorTestValue = 2.0;
+      addTearDown(tester.view.reset);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+
+      await tester.pumpWidget(createWidgetUnderTest());
+
+      expect(tester.takeException(), isNull);
+      expect(tester.getBottomLeft(find.text('המשך')).dy, lessThanOrEqualTo(800));
     });
   });
 
