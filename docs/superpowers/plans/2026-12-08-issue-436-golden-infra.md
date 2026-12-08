@@ -16,8 +16,8 @@
 
 ## Global Constraints
 
-- **ONE shell command per Bash tool call.** No `&&`, `;` or chaining. A single simple filtering pipe is OK. Use absolute paths. For git, use `git -C /home/maortz/code/allergy-detector ...`.
-- Flutter commands must run with working directory `/home/maortz/code/allergy-detector/app`. Subagent shells reset their cwd between calls, so every Flutter command below uses the single-command form `env -C /home/maortz/code/allergy-detector/app flutter ...`. If your shell's cwd is already `app/`, plain `flutter ...` is equivalent. Never prefix `cd app`.
+- **ONE shell command per Bash tool call.** No `&&`, `;` or chaining. A single simple filtering pipe is OK. Use absolute paths. For git, use `git -C <repo> ...`.
+- Flutter commands must run with working directory `<repo>/app`. Subagent shells reset their cwd between calls, so every Flutter command below uses the single-command form `env -C <repo>/app flutter ...`. If your shell's cwd is already `app/`, plain `flutter ...` is equivalent. Never prefix `cd app`.
 - Never merge PRs. Never force-push. Never commit `.claude/jobs/` (it is untracked and expected).
 - Never use `pumpAndSettle` in `app/test/widgets/screens/search_scan_screen_test.dart`. In golden tests, `pumpAndSettle` is allowed **only** because the harness always installs `E2EAppServices` (`freezeAnimations == true`). Never pump a golden without the harness.
 - Use `AppColors` / `AppTypography` / `AppSpacing` tokens in app code. This plan changes **no** `lib/` code.
@@ -103,7 +103,7 @@ Expected: first line `Flutter 3.47.7 • channel stable`. If it is any other ver
 
 - [ ] **Step 2: Install dependencies**
 
-Run: `env -C /home/maortz/code/allergy-detector/app flutter pub get`
+Run: `env -C <repo>/app flutter pub get`
 Expected: exits 0. `pubspec.lock` is git-ignored, so `git status` shows no change for it.
 
 - [ ] **Step 3: Declare the tag and ignore failure output**
@@ -577,17 +577,17 @@ void main() {
 
 - [ ] **Step 8: Run it to verify it fails (no baselines yet)**
 
-Run: `env -C /home/maortz/code/allergy-detector/app flutter test test/goldens/home_dashboard_golden_test.dart`
+Run: `env -C <repo>/app flutter test test/goldens/home_dashboard_golden_test.dart`
 Expected: FAIL, 4 tests, each with a message containing `Could not be compared against non-existent file` for `images/home__populated__…png`. There must be **no** "A tag was used that wasn't specified in dart_test.yaml" warning, which proves Step 3 took effect. A `pumpAndSettle timed out` error means the harness is not installing `E2EAppServices`; fix that and do not proceed.
 
 - [ ] **Step 9: Generate the baselines**
 
-Run: `env -C /home/maortz/code/allergy-detector/app flutter test --update-goldens test/goldens/home_dashboard_golden_test.dart`
+Run: `env -C <repo>/app flutter test --update-goldens test/goldens/home_dashboard_golden_test.dart`
 Expected: `+4: All tests passed!`, and 4 PNGs in `app/test/goldens/images/`: `home__populated__{light,dark}__{phone,wide}.png`.
 
 - [ ] **Step 10: Eyeball one baseline**
 
-Open `/home/maortz/code/allergy-detector/app/test/goldens/images/home__populated__light__phone.png` with the Read tool. Expected:
+Open `<repo>/app/test/goldens/images/home__populated__light__phone.png` with the Read tool. Expected:
 - Hebrew greeting `בוקר טוב,` and the name `אביגיל בן-דוד כהן` render in real glyphs, not boxes.
 - Material icons render (shield, scanner, bottom-nav icons).
 - Five allergen chips appear.
@@ -598,20 +598,20 @@ If any of these is wrong, fix the harness/bootstrap before continuing.
 
 - [ ] **Step 11: Re-run without the flag to verify it passes**
 
-Run: `env -C /home/maortz/code/allergy-detector/app flutter test test/goldens/home_dashboard_golden_test.dart`
+Run: `env -C <repo>/app flutter test test/goldens/home_dashboard_golden_test.dart`
 Expected: `+4: All tests passed!`
 
 - [ ] **Step 12: Analyze**
 
-Run: `env -C /home/maortz/code/allergy-detector/app flutter analyze lib test`
+Run: `env -C <repo>/app flutter analyze lib test`
 Expected: `No issues found!`
 
 - [ ] **Step 13: Commit (plan + infra + home goldens)**
 
 Run, one command per call:
-- `git -C /home/maortz/code/allergy-detector add app/dart_test.yaml app/.gitignore app/test/goldens docs/superpowers/plans/2026-12-08-issue-436-golden-infra.md`
-- `git -C /home/maortz/code/allergy-detector status --short`: confirm `.claude/jobs/` is **not** staged and no `failures/` path is staged.
-- `git -C /home/maortz/code/allergy-detector commit -m "test(goldens): golden-image harness, fixtures and Home dashboard goldens (#436)" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"`
+- `git -C <repo> add app/dart_test.yaml app/.gitignore app/test/goldens docs/superpowers/plans/2026-12-08-issue-436-golden-infra.md`
+- `git -C <repo> status --short`: confirm `.claude/jobs/` is **not** staged and no `failures/` path is staged.
+- `git -C <repo> commit -m "test(goldens): golden-image harness, fixtures and Home dashboard goldens (#436)" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"`
 
 ---
 
@@ -678,12 +678,12 @@ void main() {
 
 - [ ] **Step 2: Run it to verify the goldens fail and the fixture checks pass**
 
-Run: `env -C /home/maortz/code/allergy-detector/app flutter test test/goldens/product_details_golden_test.dart`
+Run: `env -C <repo>/app flutter test test/goldens/product_details_golden_test.dart`
 Expected: 3 `fixture … resolves to …` tests PASS. 12 golden tests FAIL with `Could not be compared against non-existent file`.
 
 - [ ] **Step 3: Generate the baselines**
 
-Run: `env -C /home/maortz/code/allergy-detector/app flutter test --update-goldens test/goldens/product_details_golden_test.dart`
+Run: `env -C <repo>/app flutter test --update-goldens test/goldens/product_details_golden_test.dart`
 Expected: `+15: All tests passed!`, and 12 PNGs `product_details__{safe,caution,avoid}__{light,dark}__{phone,wide}.png`.
 
 - [ ] **Step 4: Eyeball `product_details__avoid__light__phone.png`**
@@ -692,13 +692,13 @@ Expected: a red `הימנע – מכיל אלרגנים` banner, the no-image pl
 
 - [ ] **Step 5: Re-run without the flag**
 
-Run: `env -C /home/maortz/code/allergy-detector/app flutter test test/goldens/product_details_golden_test.dart`
+Run: `env -C <repo>/app flutter test test/goldens/product_details_golden_test.dart`
 Expected: `+15: All tests passed!`
 
 - [ ] **Step 6: Commit**
 
-- `git -C /home/maortz/code/allergy-detector add app/test/goldens`
-- `git -C /home/maortz/code/allergy-detector commit -m "test(goldens): product details Safe/Caution/Avoid goldens (#436)" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"`
+- `git -C <repo> add app/test/goldens`
+- `git -C <repo> commit -m "test(goldens): product details Safe/Caution/Avoid goldens (#436)" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"`
 
 ---
 
@@ -751,12 +751,12 @@ void main() {
 
 - [ ] **Step 2: Run it to verify it fails**
 
-Run: `env -C /home/maortz/code/allergy-detector/app flutter test test/goldens/onboarding_golden_test.dart`
+Run: `env -C <repo>/app flutter test test/goldens/onboarding_golden_test.dart`
 Expected: 8 FAIL with `Could not be compared against non-existent file`. A `RenderFlex overflowed` error at 1024×768 would be a real layout bug. In that case STOP and report it; do not change app code in this issue.
 
 - [ ] **Step 3: Generate the baselines**
 
-Run: `env -C /home/maortz/code/allergy-detector/app flutter test --update-goldens test/goldens/onboarding_golden_test.dart`
+Run: `env -C <repo>/app flutter test --update-goldens test/goldens/onboarding_golden_test.dart`
 Expected: `+8: All tests passed!`, and 8 PNGs `onboarding__{none_selected,two_selected}__{light,dark}__{phone,wide}.png`.
 
 - [ ] **Step 4: Eyeball `onboarding__two_selected__light__phone.png`**
@@ -765,13 +765,13 @@ Expected: `בחרו אלרגנים (2 נבחרו)`; the `גלוטן` and `בוט
 
 - [ ] **Step 5: Re-run without the flag**
 
-Run: `env -C /home/maortz/code/allergy-detector/app flutter test test/goldens/onboarding_golden_test.dart`
+Run: `env -C <repo>/app flutter test test/goldens/onboarding_golden_test.dart`
 Expected: `+8: All tests passed!`
 
 - [ ] **Step 6: Commit**
 
-- `git -C /home/maortz/code/allergy-detector add app/test/goldens`
-- `git -C /home/maortz/code/allergy-detector commit -m "test(goldens): onboarding allergen-selection goldens (#436)" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"`
+- `git -C <repo> add app/test/goldens`
+- `git -C <repo> commit -m "test(goldens): onboarding allergen-selection goldens (#436)" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"`
 
 ---
 
@@ -816,12 +816,12 @@ void main() {
 
 - [ ] **Step 2: Run it to verify it fails**
 
-Run: `env -C /home/maortz/code/allergy-detector/app flutter test test/goldens/community_review_golden_test.dart`
+Run: `env -C <repo>/app flutter test test/goldens/community_review_golden_test.dart`
 Expected: 4 FAIL with `Could not be compared against non-existent file`.
 
 - [ ] **Step 3: Generate the baselines**
 
-Run: `env -C /home/maortz/code/allergy-detector/app flutter test --update-goldens test/goldens/community_review_golden_test.dart`
+Run: `env -C <repo>/app flutter test --update-goldens test/goldens/community_review_golden_test.dart`
 Expected: `+4: All tests passed!`, and 4 PNGs `community_review__queue__{light,dark}__{phone,wide}.png`.
 
 - [ ] **Step 4: Eyeball `community_review__queue__dark__wide.png`**
@@ -831,23 +831,23 @@ Expected: two columns (product card on the visual left, allergen tiles `מכיל
 - [ ] **Step 5: Prove failure output is findable and shadows are restored after a failure (Review Focus #2)**
 
 Run, one per call:
-- `cp /home/maortz/code/allergy-detector/app/test/goldens/images/community_review__queue__light__phone.png /home/maortz/code/allergy-detector/app/test/goldens/images/community_review__queue__dark__phone.png`
-- `env -C /home/maortz/code/allergy-detector/app flutter test test/goldens/community_review_golden_test.dart`. Expected: exit 1. **Only** `community review dark__phone` fails, with `Pixel test failed` and `Failure feedback can be found at /home/maortz/code/allergy-detector/app/test/goldens/failures`. The other 3 pass. A `debugDisableShadows` invariant error in later tests would mean the `finally` is broken.
-- `ls /home/maortz/code/allergy-detector/app/test/goldens/failures`. Expected: `community_review__queue__dark__phone_{isolatedDiff,maskedDiff,masterImage,testImage}.png`.
-- `git -C /home/maortz/code/allergy-detector status --short --ignored app/test/goldens/failures`. Expected: the line starts with `!!` (ignored).
-- `rm -r /home/maortz/code/allergy-detector/app/test/goldens/failures`
-- `env -C /home/maortz/code/allergy-detector/app flutter test --update-goldens test/goldens/community_review_golden_test.dart`. This restores the correct baseline; rendering is deterministic.
+- `cp <repo>/app/test/goldens/images/community_review__queue__light__phone.png <repo>/app/test/goldens/images/community_review__queue__dark__phone.png`
+- `env -C <repo>/app flutter test test/goldens/community_review_golden_test.dart`. Expected: exit 1. **Only** `community review dark__phone` fails, with `Pixel test failed` and `Failure feedback can be found at <repo>/app/test/goldens/failures`. The other 3 pass. A `debugDisableShadows` invariant error in later tests would mean the `finally` is broken.
+- `ls <repo>/app/test/goldens/failures`. Expected: `community_review__queue__dark__phone_{isolatedDiff,maskedDiff,masterImage,testImage}.png`.
+- `git -C <repo> status --short --ignored app/test/goldens/failures`. Expected: the line starts with `!!` (ignored).
+- `rm -r <repo>/app/test/goldens/failures`
+- `env -C <repo>/app flutter test --update-goldens test/goldens/community_review_golden_test.dart`. This restores the correct baseline; rendering is deterministic.
 
 - [ ] **Step 6: Re-run without the flag**
 
-Run: `env -C /home/maortz/code/allergy-detector/app flutter test test/goldens/community_review_golden_test.dart`
+Run: `env -C <repo>/app flutter test test/goldens/community_review_golden_test.dart`
 Expected: `+4: All tests passed!`
-Then: `git -C /home/maortz/code/allergy-detector status --short app/test/goldens`. Expected: only the new test file and the 4 new PNGs are untracked, with no modified PNGs.
+Then: `git -C <repo> status --short app/test/goldens`. Expected: only the new test file and the 4 new PNGs are untracked, with no modified PNGs.
 
 - [ ] **Step 7: Commit**
 
-- `git -C /home/maortz/code/allergy-detector add app/test/goldens`
-- `git -C /home/maortz/code/allergy-detector commit -m "test(goldens): community review phone/wide goldens (#436)" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"`
+- `git -C <repo> add app/test/goldens`
+- `git -C <repo> commit -m "test(goldens): community review phone/wide goldens (#436)" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"`
 
 ---
 
@@ -881,7 +881,7 @@ Change nothing else in the workflow: the `E2E mode` step, `ios` and `apk` jobs s
 
 - [ ] **Step 2: Verify the exclusion locally**
 
-Run: `env -C /home/maortz/code/allergy-detector/app flutter test --exclude-tags golden --reporter=failures-only`
+Run: `env -C <repo>/app flutter test --exclude-tags golden --reporter=failures-only`
 Expected: ends with `All other tests passed!`. The pass count equals the full-suite count minus the 31 golden-tagged tests (28 goldens + 3 fixture checks).
 
 - [ ] **Step 3: Write `docs/testing/goldens.md`**
@@ -922,20 +922,20 @@ In `## Operational notes (learned the hard way)`, append this bullet:
 
 - [ ] **Step 5: Commit**
 
-- `git -C /home/maortz/code/allergy-detector add .github/workflows/ci.yml docs/testing/goldens.md CLAUDE.md`
-- `git -C /home/maortz/code/allergy-detector commit -m "docs(goldens): golden procedure, CI exclusion until #440 (#436)" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"`
+- `git -C <repo> add .github/workflows/ci.yml docs/testing/goldens.md CLAUDE.md`
+- `git -C <repo> commit -m "docs(goldens): golden procedure, CI exclusion until #440 (#436)" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"`
 
 ---
 
 ### Task 6: Full verification and stability (5 consecutive runs)
 
-- [ ] **Step 1:** `env -C /home/maortz/code/allergy-detector/app flutter pub get`. Expected: exit 0.
-- [ ] **Step 2:** `env -C /home/maortz/code/allergy-detector/app flutter analyze lib test`. Expected: `No issues found!` (0 issues).
-- [ ] **Step 3:** `env -C /home/maortz/code/allergy-detector/app flutter test --reporter=failures-only`. Expected: `All other tests passed!` (838 + 5 skipped at planning time). The expected stack traces printed by existing error-path tests are normal.
-- [ ] **Steps 4–8 (stability, 5 separate calls):** run `env -C /home/maortz/code/allergy-detector/app flutter test --tags golden --reporter=failures-only` five times, each as its own tool call. Expected each time: `+31: All tests passed!`
-- [ ] **Step 9:** `env -C /home/maortz/code/allergy-detector/app flutter test --tags golden --reporter=failures-only --test-randomize-ordering-seed=random`. Expected: `+31: All tests passed!` (order independence).
-- [ ] **Step 10:** `git -C /home/maortz/code/allergy-detector status --short`. Expected: only `?? .claude/jobs/`. No modified PNGs and no `failures/`.
-- [ ] **Step 11:** `ls /home/maortz/code/allergy-detector/app/test/goldens/images`. Expected: exactly 28 PNGs (4 home + 12 product_details + 8 onboarding + 4 community_review), none with an `__ltr` suffix.
+- [ ] **Step 1:** `env -C <repo>/app flutter pub get`. Expected: exit 0.
+- [ ] **Step 2:** `env -C <repo>/app flutter analyze lib test`. Expected: `No issues found!` (0 issues).
+- [ ] **Step 3:** `env -C <repo>/app flutter test --reporter=failures-only`. Expected: `All other tests passed!` (838 + 5 skipped at planning time). The expected stack traces printed by existing error-path tests are normal.
+- [ ] **Steps 4–8 (stability, 5 separate calls):** run `env -C <repo>/app flutter test --tags golden --reporter=failures-only` five times, each as its own tool call. Expected each time: `+31: All tests passed!`
+- [ ] **Step 9:** `env -C <repo>/app flutter test --tags golden --reporter=failures-only --test-randomize-ordering-seed=random`. Expected: `+31: All tests passed!` (order independence).
+- [ ] **Step 10:** `git -C <repo> status --short`. Expected: only `?? .claude/jobs/`. No modified PNGs and no `failures/`.
+- [ ] **Step 11:** `ls <repo>/app/test/goldens/images`. Expected: exactly 28 PNGs (4 home + 12 product_details + 8 onboarding + 4 community_review), none with an `__ltr` suffix.
 
 ---
 
@@ -945,12 +945,12 @@ In `## Operational notes (learned the hard way)`, append this bullet:
 
 ### A7: Drift check
 
-- [ ] `git -C /home/maortz/code/allergy-detector fetch origin`
-- [ ] `git -C /home/maortz/code/allergy-detector log origin/master..HEAD --oneline`. Expected: only the 5 commits from Tasks 1–5 (subjects containing `(#436)`). If any other commit appears (concurrent agents share this working copy), STOP and return `STOPPED foreign commits on branch`. Do not push.
+- [ ] `git -C <repo> fetch origin`
+- [ ] `git -C <repo> log origin/master..HEAD --oneline`. Expected: only the 5 commits from Tasks 1–5 (subjects containing `(#436)`). If any other commit appears (concurrent agents share this working copy), STOP and return `STOPPED foreign commits on branch`. Do not push.
 
 ### A8: Push and open the PR
 
-- [ ] `git -C /home/maortz/code/allergy-detector push -u origin agent/issue-436-golden-infra`
+- [ ] `git -C <repo> push -u origin agent/issue-436-golden-infra`
 - [ ] Write the PR body to a scratch file **outside the repo** (e.g. your session scratchpad) with the Write tool, then run `gh pr create --repo Maortz/allergy-detector --base master --head agent/issue-436-golden-infra --title "[visual] Golden-image test infra + pilot screens (#436)" --body-file <that path>`. The body must contain:
   - `Closes #436`
   - **Summary**: harness/bootstrap/fixtures; 28 pilot goldens, all RTL (list per screen); tag `golden`; decisions table (short); CI `Test` step now `--exclude-tags golden` (non-blocking job → #440); docs at `docs/testing/goldens.md`.
@@ -967,4 +967,4 @@ In `## Operational notes (learned the hard way)`, append this bullet:
 
 - [ ] `gh issue comment 436 --repo Maortz/allergy-detector --body "Implementation PR: <PR URL> — golden infra + 28 pilot goldens (RTL only); CI Test step excludes the golden tag until #440."`
 - [ ] `gh issue edit 436 --repo Maortz/allergy-detector --remove-label agent-in-progress`
-- [ ] `git -C /home/maortz/code/allergy-detector checkout master`
+- [ ] `git -C <repo> checkout master`
