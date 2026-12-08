@@ -406,7 +406,7 @@ class _ReviewNextScreenState extends State<ReviewNextScreen> {
                 ),
                 const SizedBox(width: AppSpacing.xs),
                 // §7.3: canonical primary-button forward arrow in RTL.
-                const Icon(Icons.chevron_left, size: 20),
+                const Icon(Icons.chevron_right, size: 20),
               ],
             ),
           ),

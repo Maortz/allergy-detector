@@ -148,18 +148,18 @@ void main() {
   });
 
   // ---------------------------------------------------------------------------
-  // RN8 — "בדוק עכשיו" has chevron_left icon; favourite icon button present
+  // RN8 — "בדוק עכשיו" has RTL-forward chevron_right icon; favourite icon button present
   // ---------------------------------------------------------------------------
 
   group('RN8 — action row', () {
-    testWidgets('"בדוק עכשיו" button includes chevron_left icon', (tester) async {
+    testWidgets('"בדוק עכשיו" button includes chevron_right icon', (tester) async {
       await tester.pumpWidget(buildSubject());
       final btnFinder = find.widgetWithText(FilledButton, 'בדוק עכשיו');
       expect(btnFinder, findsOneWidget);
       // Icon must be inside the button's subtree
       final iconFinder = find.descendant(
         of: btnFinder,
-        matching: find.byIcon(Icons.chevron_left),
+        matching: find.byIcon(Icons.chevron_right),
       );
       expect(iconFinder, findsOneWidget);
     });

@@ -6,11 +6,6 @@ import '../helpers/ux_guidelines.dart';
 /// in `ux_guidelines_test.dart` until the issue is fixed. When fixing one,
 /// delete its `UxSkip`s and the suite enforces the guideline from then on.
 abstract final class UxKnownIssues {
-  /// `Icons.chevron_left` auto-mirrors in RTL, so "forward" chevrons render
-  /// pointing right (= back in RTL).
-  static const String forwardChevrons =
-      'https://github.com/Maortz/allergy-detector/issues/452';
-
   /// Text-contrast failures triaged in #453 as measurement artefacts, not
   /// WCAG failures. `textContrastGuideline` samples the screenshot inside the
   /// text's paint box inflated by 4 px and compares the most frequent light
@@ -30,11 +25,6 @@ abstract final class UxKnownIssues {
   static const String narrowOverflow =
       'https://github.com/Maortz/allergy-detector/issues/455';
 }
-
-const UxSkip uxChevrons = UxSkip(
-  UxCheck.rtlChevrons,
-  UxKnownIssues.forwardChevrons,
-);
 
 const UxSkip uxContrastArtefact = UxSkip(
   UxCheck.contrast,

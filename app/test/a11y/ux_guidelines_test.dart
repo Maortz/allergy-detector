@@ -160,24 +160,24 @@ final List<UxScreen> _screens = <UxScreen>[
       onReport: () {},
     ),
     setUp: UxFixtures.emptyPrefs,
-    skips: const [uxTextScale200, uxChevrons],
+    skips: const [uxTextScale200],
   ),
   UxScreen(
     'add-product-step-1-barcode',
     _wizard,
-    skips: const [uxContrastArtefactLight, uxTextScale200, uxChevrons],
+    skips: const [uxContrastArtefactLight, uxTextScale200],
   ),
   UxScreen(
     'add-product-step-2-photos',
     _wizard,
     arrange: _wizardStep(2),
-    skips: const [uxTextScale200, uxChevrons],
+    skips: const [uxTextScale200],
   ),
   UxScreen(
     'add-product-step-3-contains',
     _wizard,
     arrange: _wizardStep(3),
-    skips: const [uxTextScale200, uxNarrow320, uxChevrons],
+    skips: const [uxTextScale200, uxNarrow320],
   ),
   UxScreen(
     'add-product-step-4-may-contain',
@@ -221,7 +221,7 @@ final List<UxScreen> _screens = <UxScreen>[
       onSkip: () {},
       onGoHome: () {},
     ),
-    skips: const [uxTextScale200, uxChevrons],
+    skips: const [uxTextScale200],
   ),
   UxScreen(
     'review-all-clear',
@@ -230,7 +230,6 @@ final List<UxScreen> _screens = <UxScreen>[
       productsScanned: 3,
       onReturnHome: () {},
     ),
-    skips: const [uxChevrons],
   ),
   UxScreen(
     'settings-profile',
@@ -245,7 +244,6 @@ final List<UxScreen> _screens = <UxScreen>[
       ),
     ),
     setUp: UxFixtures.emptyPrefs,
-    skips: const [uxChevrons],
   ),
   UxScreen(
     'onboarding-allergen-selection',
@@ -281,7 +279,6 @@ final List<UxScreen> _screens = <UxScreen>[
     'nav-drawer-user',
     () =>
         DrawerUserScreen(userName: 'דנה', onLogout: () {}, appVersion: '1.0.0'),
-    skips: const [uxChevrons],
   ),
   UxScreen(
     'nav-drawer-admin',
@@ -291,7 +288,6 @@ final List<UxScreen> _screens = <UxScreen>[
       onLogout: () {},
       appVersion: '1.0.0',
     ),
-    skips: const [uxChevrons],
   ),
   UxScreen(
     'admin-trusted-brands',
@@ -401,7 +397,6 @@ final List<UxScreen> _screens = <UxScreen>[
     'app-preferences',
     () => const AppPreferencesScreen(),
     setUp: UxFixtures.emptyPrefs,
-    skips: const [uxChevrons],
   ),
   UxScreen(
     'contribution-history',

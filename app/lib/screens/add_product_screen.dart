@@ -754,7 +754,7 @@ class AddProductWizardState extends State<AddProductWizard> {
                 borderRadius: BorderRadius.circular(12),
               ),
             ),
-            icon: const Icon(Icons.chevron_left, size: 20),
+            icon: const Icon(Icons.chevron_right, size: 20),
             label: const Text('המשך'),
           ),
         ),
@@ -843,7 +843,7 @@ class AddProductWizardState extends State<AddProductWizard> {
                       borderRadius: BorderRadius.circular(12),
                     ),
                   ),
-                  icon: const Icon(Icons.chevron_left, size: 18),
+                  icon: const Icon(Icons.chevron_right, size: 18),
                   label: const Text('המשך'),
                 ),
               ),
@@ -931,7 +931,7 @@ class AddProductWizardState extends State<AddProductWizard> {
         ),
         const SizedBox(height: AppSpacing.xl),
 
-        // S3-9 — two-button footer: "חזרה" outlined + "המשך" primary w/ chevron_left
+        // S3-9 — two-button footer: "חזרה" outlined + "המשך" primary w/ forward chevron (chevron_right, renders left in RTL)
         Row(
           children: [
             Expanded(
@@ -965,7 +965,7 @@ class AddProductWizardState extends State<AddProductWizard> {
                       borderRadius: BorderRadius.circular(12),
                     ),
                   ),
-                  icon: const Icon(Icons.chevron_left, size: 18),
+                  icon: const Icon(Icons.chevron_right, size: 18),
                   label: const Text('המשך'),
                 ),
               ),
