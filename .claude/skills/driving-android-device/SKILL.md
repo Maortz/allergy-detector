@@ -43,20 +43,31 @@ If the target element has no `text`/`content-desc` (a bare icon button, for exam
 |---|---|
 | List connected devices | `adb devices -l` |
 | Target one device | `adb -s <serial> ...` (serial is `emulator-5554`, or `<ip>:<port>` for wireless debugging) |
-| Launch on emulator | `just run-emulator` (from repo root; starts the AVD if needed, sets up local Supabase) |
-| Launch on a device | `just run-device [serial]` (sets up `adb reverse` for Supabase automatically) |
+| Launch on emulator | `just run-emulator` (from repo root; starts the AVD if needed, sets up local Supabase). No Justfile? See fallback below |
+| Launch on a device | `just run-device [serial]` (sets up `adb reverse` for Supabase automatically). No Justfile? See fallback below |
 | Screenshot | `adb -s <serial> exec-out screencap -p > shot.png`, then Read `shot.png` |
 | App's current PID | `adb -s <serial> shell pidof com.example.app` |
 | Flutter-only logs for that PID | `adb -s <serial> logcat -d --pid=<pid> 'flutter:V' '*:S'` |
 | Dismiss keyboard | `adb -s <serial> shell input keyevent 111` |
-| Type text | `adb -s <serial> shell input text "value"` |
+| Type text | `adb -s <serial> shell input text "value"`. ASCII only, and spaces must be sent as `%s` (`"a%sb"`); quote shell metacharacters. It **cannot type Hebrew**, so for Hebrew input use an E2E test, or paste via a clipboard helper app |
 | Backspace | `adb -s <serial> shell input keyevent 67` |
 | Back button | `adb -s <serial> shell input keyevent 4` |
 | Force-stop + relaunch | `adb -s <serial> shell am force-stop com.example.app && adb -s <serial> shell am start -n com.example.app/.MainActivity` |
 
 ## Launching and Watching the Build
 
-`just run-emulator` / `just run-device` run `flutter run`, which streams build progress and then stays attached for hot reload. To watch the build without blocking:
+`just run-emulator` / `just run-device` come from the repo-root `Justfile` (added in #405). If there's no `Justfile` on your branch, run the equivalent directly from `app/`:
+
+```bash
+# Emulator: 10.0.2.2 is the AVD's alias for the host's loopback
+flutter run -d <serial> --dart-define=SUPABASE_URL=http://10.0.2.2:54321 --dart-define=SUPABASE_KEY=<anon_key>
+# Real device: first `adb -s <serial> reverse tcp:54321 tcp:54321`, then
+flutter run -d <serial> --dart-define=SUPABASE_URL=http://127.0.0.1:54321 --dart-define=SUPABASE_KEY=<anon_key>
+```
+
+Get `<anon_key>` from `supabase status` (run in `supabase/`).
+
+Either way, `flutter run` streams build progress and then stays attached for hot reload. To watch the build without blocking:
 
 - Use the Monitor tool with a filtered grep, e.g. `"Error|FAILED|Installing|Flutter run key|Built build"`, so progress events surface without flooding context.
 - The monitored process dying (e.g. a monitor timeout killing the piped command) does **not** kill the app on the device — check `adb shell pidof <package>` before assuming a relaunch is needed. Only hot-reload/live-logs are lost; the app keeps running.
