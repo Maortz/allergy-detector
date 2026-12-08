@@ -59,7 +59,11 @@ class AllergenCard extends StatelessWidget {
     final selectedBorderColor = colorScheme.primary;
 
     final card = Container(
-      padding: const EdgeInsets.all(AppSpacing.md),
+      // Glossary `#allergen-chip` Variant C: `EdgeInsets.all(8)`. The icon +
+      // label column is centred, so roomy tiles render identically at any
+      // padding; `md` (16) left the fixed-aspect grid tiles of a 320 dp phone
+      // up to 1.5 px short (#455).
+      padding: const EdgeInsets.all(AppSpacing.sm),
       decoration: BoxDecoration(
         color: colorScheme.surfaceContainerLowest,
         borderRadius: BorderRadius.circular(12),

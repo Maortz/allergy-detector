@@ -43,15 +43,6 @@ const UxSkip uxContrastArtefactDark = UxSkip(
   theme: UxTheme.dark,
 );
 
-/// The #455 RenderFlex overflow paints Flutter's debug overflow stripes over
-/// text on admin-trusted-brands, and the dark-theme contrast check samples
-/// them. Delete together with that screen's [uxNarrow320] skip.
-const UxSkip uxContrastOverflowDark = UxSkip(
-  UxCheck.contrast,
-  UxKnownIssues.narrowOverflow,
-  theme: UxTheme.dark,
-);
-
 const UxSkip uxTextScale130 = UxSkip(
   UxCheck.textScale130,
   UxKnownIssues.largeTextOverflow,

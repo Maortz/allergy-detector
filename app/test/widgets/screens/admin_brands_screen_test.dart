@@ -248,4 +248,34 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   });
+
+  group('AdminBrandsScreen — large text (#454)', () {
+    Future<void> pumpAt(WidgetTester tester, double textScale) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      tester.platformDispatcher.textScaleFactorTestValue = textScale;
+      addTearDown(tester.view.reset);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await tester.pumpWidget(_wrap(_screen(
+        brands: const [Brand(id: 'b1', name: 'תנובה', isVerified: true)],
+      )));
+      await tester.pump();
+    }
+
+    testWidgets('brand row stays single-row at 1.0x and stacks at 2.0x',
+        (tester) async {
+      await pumpAt(tester, 1.0);
+      expect(
+        tester.getTopLeft(find.byType(Switch)).dy,
+        lessThan(tester.getBottomLeft(find.text('תנובה')).dy),
+      );
+
+      await pumpAt(tester, 2.0);
+      expect(tester.takeException(), isNull);
+      expect(
+        tester.getTopLeft(find.byType(Switch)).dy,
+        greaterThanOrEqualTo(tester.getBottomLeft(find.text('תנובה')).dy),
+      );
+    });
+  });
 }

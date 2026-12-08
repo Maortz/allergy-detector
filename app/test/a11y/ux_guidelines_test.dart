@@ -177,13 +177,13 @@ final List<UxScreen> _screens = <UxScreen>[
     'add-product-step-3-contains',
     _wizard,
     arrange: _wizardStep(3),
-    skips: const [uxTextScale200, uxNarrow320],
+    skips: const [uxTextScale200],
   ),
   UxScreen(
     'add-product-step-4-may-contain',
     _wizard,
     arrange: _wizardStep(4),
-    skips: const [uxTextScale200, uxNarrow320],
+    skips: const [uxTextScale200],
   ),
   UxScreen(
     'add-product-success',
@@ -252,7 +252,7 @@ final List<UxScreen> _screens = <UxScreen>[
       userProfile: UxFixtures.newUser,
       onProfileUpdated: (_) {},
     ),
-    skips: const [uxTextScale200, uxNarrow320],
+    skips: const [uxTextScale200],
   ),
   UxScreen(
     'contact-us',
@@ -292,12 +292,7 @@ final List<UxScreen> _screens = <UxScreen>[
   UxScreen(
     'admin-trusted-brands',
     () => AdminBrandsScreen.testable(brandService: UxFakeBrandService()),
-    skips: const [
-      uxContrastOverflowDark,
-      uxTextScale130,
-      uxTextScale200,
-      uxNarrow320,
-    ],
+    skips: const [uxTextScale130, uxTextScale200],
   ),
 
   // ---- §2 Derived screens -----------------------------------------------
@@ -315,7 +310,7 @@ final List<UxScreen> _screens = <UxScreen>[
       userProfile: UxFixtures.profile,
       onProfileUpdated: (_) {},
     ),
-    skips: const [uxTextScale200, uxNarrow320],
+    skips: const [uxTextScale200],
   ),
   UxScreen(
     'profile-edit',

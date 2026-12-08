@@ -74,4 +74,62 @@ void main() {
       expect(find.byIcon(Icons.check_circle), findsNothing);
     });
   });
+
+  group('AllergenCard fits narrow grid tiles (#455)', () {
+    // Longest seed-catalog name (supabase/seed.sql).
+    const allergen = Allergen(id: 'id-nuts', nameHe: 'אגוזים', nameEn: 'Nuts');
+
+    Future<void> pumpTile(
+      WidgetTester tester,
+      Size tile, {
+      bool isSelected = false,
+    }) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildAppTheme(),
+          home: Scaffold(
+            body: Directionality(
+              textDirection: TextDirection.rtl,
+              child: Center(
+                child: SizedBox.fromSize(
+                  size: tile,
+                  child: AllergenCard(
+                    allergen: allergen,
+                    isSelected: isSelected,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    // Tile sizes the grids hand out on a 320 dp phone at 1.0x text:
+    // onboarding / manage-allergens (3 cols, ratio 1) and add-product
+    // steps 3-4 (2 cols, ratio 1.6).
+    const squareTile = Size(82.67, 82.67);
+    const wizardTile = Size(132, 82.5);
+
+    for (final isSelected in <bool>[false, true]) {
+      testWidgets('square 320 dp tile, selected=$isSelected', (tester) async {
+        await pumpTile(tester, squareTile, isSelected: isSelected);
+        expect(tester.takeException(), isNull);
+      });
+
+      testWidgets('wizard 320 dp tile, selected=$isSelected', (tester) async {
+        await pumpTile(tester, wizardTile, isSelected: isSelected);
+        expect(tester.takeException(), isNull);
+      });
+    }
+
+    testWidgets('content stays vertically centred in a roomy tile',
+        (tester) async {
+      await pumpTile(tester, const Size(106, 106));
+      final card = tester.getRect(find.byType(AllergenCard));
+      final icon = tester.getRect(find.byType(Icon).first);
+      final label = tester.getRect(find.text('אגוזים'));
+      expect(icon.top - card.top, closeTo(card.bottom - label.bottom, 0.01));
+    });
+  });
 }

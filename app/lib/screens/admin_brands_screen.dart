@@ -9,8 +9,19 @@ import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_typography.dart';
 import '../utils/app_toast.dart';
+import '../utils/text_scale.dart';
 import '../widgets/admin_brand_form_sheet.dart';
 import 'admin_navigation_drawer.dart';
+
+/// Text-scale-adjusted width (`maxWidth / textScaleOf`) below which the
+/// search/stats bento stacks vertically instead of sitting side by side
+/// (#454). 300 keeps the side-by-side bento on 360 dp+ phones at 1.0x.
+const double _kBentoMinWidth = 300;
+
+/// Text-scale-adjusted width below which a brand row card drops its
+/// toggle/edit controls under the brand details (#454). 260 keeps the single
+/// row on 360 dp+ phones at 1.0x (360 dp → 272 content width).
+const double _kBrandRowInlineMinWidth = 260;
 
 class AdminBrandsScreen extends StatefulWidget {
   final SupabaseClient? client;
@@ -228,21 +239,37 @@ class _AdminBrandsScreenState extends State<AdminBrandsScreen> {
     // RTL: the first Row child renders on the visual right. Per spec §4 / TB4
     // the layout is [Search (col-span-2) | Stats (col-span-1)] in reading
     // order, i.e. Search on the right, Stats on the left.
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        // Search card — col-span-2 (wider, on the right in RTL reading order)
-        Expanded(
-          flex: 2,
-          child: _buildSearchCard(),
-        ),
-        const SizedBox(width: AppSpacing.md),
-        // Stats card — col-span-1 (narrower, on the left)
-        Expanded(
-          flex: 1,
-          child: _buildStatsCard(),
-        ),
-      ],
+    // Below a text-scale-adjusted width the cards stack instead, so large
+    // text can't overflow the narrow 1/3-width stats card (#454).
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxWidth / textScaleOf(context) < _kBentoMinWidth) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _buildSearchCard(),
+              const SizedBox(height: AppSpacing.md),
+              _buildStatsCard(),
+            ],
+          );
+        }
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // Search card — col-span-2 (wider, on the right in RTL reading order)
+            Expanded(
+              flex: 2,
+              child: _buildSearchCard(),
+            ),
+            const SizedBox(width: AppSpacing.md),
+            // Stats card — col-span-1 (narrower, on the left)
+            Expanded(
+              flex: 1,
+              child: _buildStatsCard(),
+            ),
+          ],
+        );
+      },
     );
   }
 
@@ -319,11 +346,14 @@ class _AdminBrandsScreenState extends State<AdminBrandsScreen> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                'מותגים רשומים',
-                style: AppTypography.labelSm
-                    .copyWith(color: cs.onSurfaceVariant),
+              Flexible(
+                child: Text(
+                  'מותגים רשומים',
+                  style: AppTypography.labelSm
+                      .copyWith(color: cs.onSurfaceVariant),
+                ),
               ),
+              const SizedBox(width: AppSpacing.sm),
               Text(
                 _isLoading ? '—' : '$total',
                 style: AppTypography.h3.copyWith(color: cs.primary),
@@ -463,61 +493,86 @@ class _BrandRowCard extends StatelessWidget {
       ),
       child: Padding(
         padding: const EdgeInsets.all(AppSpacing.lg),
-        child: Row(
-          children: [
-            // Right side: toggle + edit (RTL: physically on the left)
-            // Merged so the Switch is announced with its label.
-            MergeSemantics(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    'סטטוס אימות',
-                    style: AppTypography.labelSm
-                        .copyWith(color: cs.outline),
-                  ),
-                  Switch(
-                    value: brand.isVerified,
-                    onChanged: onToggle,
-                    activeThumbColor: cs.primary,
-                  ),
-                ],
+        // Single row at normal sizes; below a text-scale-adjusted width the
+        // toggle/edit controls drop under the brand details so large text
+        // can't overflow the row (#454).
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final controls = <Widget>[
+              // Right side: toggle + edit (RTL: physically on the left)
+              // Merged so the Switch is announced with its label.
+              MergeSemantics(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      'סטטוס אימות',
+                      style: AppTypography.labelSm
+                          .copyWith(color: cs.outline),
+                    ),
+                    Switch(
+                      value: brand.isVerified,
+                      onChanged: onToggle,
+                      activeThumbColor: cs.primary,
+                    ),
+                  ],
+                ),
               ),
-            ),
-            const SizedBox(width: AppSpacing.md),
-            IconButton(
-              tooltip: 'עריכת מותג',
-              icon: const Icon(Icons.edit),
-              color: cs.outline,
-              onPressed: onEdit,
-            ),
-            const Spacer(),
-            // Left side: name + metadata (RTL: physically on the right, leading)
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              mainAxisSize: MainAxisSize.min,
+              const SizedBox(width: AppSpacing.md),
+              IconButton(
+                tooltip: 'עריכת מותג',
+                icon: const Icon(Icons.edit),
+                color: cs.outline,
+                onPressed: onEdit,
+              ),
+            ];
+            final details = <Widget>[
+              // Left side: name + metadata (RTL: physically on the right,
+              // leading). Expanded + CrossAxisAlignment.end keeps the text
+              // next to the thumbnail, where the former Spacer put it.
+              Expanded(child: _buildDetails(context, cs)),
+              const SizedBox(width: AppSpacing.md),
+              // Thumbnail (56×56, initial-letter chip when no logo)
+              _BrandThumbnail(brand: brand),
+            ];
+            if (constraints.maxWidth / textScaleOf(context) >=
+                _kBrandRowInlineMinWidth) {
+              return Row(children: [...controls, ...details]);
+            }
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text(
-                  brand.name,
-                  style: AppTypography.h3
-                      .copyWith(color: cs.onSurface),
-                  textAlign: TextAlign.right,
-                ),
-                const SizedBox(height: AppSpacing.xs),
-                Text(
-                  _metadataLine(AppServicesScope.of(context).clock.now()),
-                  style: AppTypography.labelSm
-                      .copyWith(color: cs.onSurfaceVariant),
-                  textAlign: TextAlign.right,
-                ),
+                Row(children: details),
+                const SizedBox(height: AppSpacing.sm),
+                Row(children: controls),
               ],
-            ),
-            const SizedBox(width: AppSpacing.md),
-            // Thumbnail (56×56, initial-letter chip when no logo)
-            _BrandThumbnail(brand: brand),
-          ],
+            );
+          },
         ),
       ),
+    );
+  }
+
+  /// Brand name + metadata line, end-aligned next to the thumbnail.
+  Widget _buildDetails(BuildContext context, ColorScheme cs) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.end,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          brand.name,
+          style: AppTypography.h3
+              .copyWith(color: cs.onSurface),
+          textAlign: TextAlign.right,
+        ),
+        const SizedBox(height: AppSpacing.xs),
+        Text(
+          _metadataLine(AppServicesScope.of(context).clock.now()),
+          style: AppTypography.labelSm
+              .copyWith(color: cs.onSurfaceVariant),
+          textAlign: TextAlign.right,
+        ),
+      ],
     );
   }
 }
