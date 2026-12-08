@@ -233,7 +233,7 @@ The main call-to-action button. Full-width or near-full-width, always the most p
 
 | Variant | Background | Border | Icon | Label | Screen |
 |---|---|---|---|---|---|
-| Primary / Continue | `#00478D` (AppColors.primary) | none | `chevron_left` (RTL trailing) | "המשך" | add-product-step-3-contains |
+| Primary / Continue | `#00478D` (AppColors.primary) | none | RTL-forward chevron (Flutter `Icons.chevron_right`, DD-18) | "המשך" | add-product-step-3-contains |
 | Avoid / Danger | `#DC2626` (AppColors.avoid TBD) | none | `warning` | (exact label TBD — see product-details-avoid §7.1) | product-details-avoid |
 | Standard CTA | `#00478D` | none | optional | varies | other screens |
 
@@ -256,7 +256,7 @@ PrimaryButton({
   required String label,
   required VoidCallback? onPressed,  // null → disabled state
   IconData? leadingIcon,             // RTL leading (right side) — e.g. Icons.groups
-  IconData? trailingIcon,            // RTL trailing (left side) — e.g. chevron_left
+  IconData? trailingIcon,            // RTL trailing (left side) — e.g. Icons.chevron_right (DD-18)
   PrimaryButtonVariant variant = PrimaryButtonVariant.standard,  // standard | avoid
   bool isLoading = false,
 })
@@ -281,8 +281,8 @@ references this entry and records its own Stitch delta in §7.
 - **Footer nav row:** right→left in RTL —
   - "חזרה" outlined button (`#00478D` border+text, transparent bg) — present on
     steps **2, 3, 4**; absent on step 1.
-  - "המשך" primary button (`#00478D` fill, white text) with `chevron_left`
-    trailing icon (RTL forward). On step 4 the label is the step's submit verb.
+  - "המשך" primary button (`#00478D` fill, white text) with the RTL-forward
+    chevron trailing icon (Flutter `Icons.chevron_right`, DD-18). On step 4 the label is the step's submit verb.
 
 ### Props
 ```dart

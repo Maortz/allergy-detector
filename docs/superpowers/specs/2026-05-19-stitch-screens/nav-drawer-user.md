@@ -260,7 +260,7 @@ from the drawer footer**; footer renders only the runtime version
 remains per DD-8. No new tagline is introduced.
 
 ### 7.4 Trailing chevrons on menu rows — resolved
-Each menu row carries a trailing `Icon(Icons.chevron_left, size: 20, color: #9CA3AF)`
+Each menu row carries a trailing `Icon(Icons.chevron_right, size: 20, color: #9CA3AF)` (renders pointing left in RTL — DD-18)
 on the RTL-trailing (left) side, indicating push-navigation. Consistent across
 both user and admin drawers.
 
