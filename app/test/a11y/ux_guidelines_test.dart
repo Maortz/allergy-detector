@@ -100,7 +100,7 @@ final List<UxScreen> _screens = <UxScreen>[
         ],
       ),
     ),
-    skips: const [uxContrastLight, uxTextScale200],
+    skips: const [uxContrastLight],
   ),
   UxScreen(
     'search-scan',
@@ -138,7 +138,7 @@ final List<UxScreen> _screens = <UxScreen>[
       onReport: () {},
     ),
     setUp: UxFixtures.emptyPrefs,
-    skips: const [uxContrast, uxTextScale200],
+    skips: const [uxContrast],
   ),
   UxScreen(
     'product-details-caution',
@@ -149,7 +149,7 @@ final List<UxScreen> _screens = <UxScreen>[
       onReport: () {},
     ),
     setUp: UxFixtures.emptyPrefs,
-    skips: const [uxContrast, uxTextScale200],
+    skips: const [uxContrast],
   ),
   UxScreen(
     'product-details-avoid',
@@ -160,7 +160,7 @@ final List<UxScreen> _screens = <UxScreen>[
       onReport: () {},
     ),
     setUp: UxFixtures.emptyPrefs,
-    skips: const [uxContrast, uxTextScale200, uxChevrons],
+    skips: const [uxContrast, uxChevrons],
   ),
   UxScreen(
     'add-product-step-1-barcode',

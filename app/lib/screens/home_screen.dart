@@ -157,9 +157,11 @@ class _HomeScreenState extends State<HomeScreen> {
             children: [
               Icon(Icons.verified_user, color: appColors.safeText),
               const SizedBox(width: AppSpacing.sm),
-              Text(
-                'הפרופיל שלך פעיל',
-                style: AppTypography.h3.copyWith(color: appColors.safeText),
+              Flexible(
+                child: Text(
+                  'הפרופיל שלך פעיל',
+                  style: AppTypography.h3.copyWith(color: appColors.safeText),
+                ),
               ),
             ],
           ),
