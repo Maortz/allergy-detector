@@ -252,6 +252,27 @@ screens · CHOSEN canonical form · rationale · date.
   `rtlChevrons` check in `app/test/a11y/ux_guidelines_test.dart`.
 - **Date:** 2026-12-08.
 
+## DD-19 · WCAG AA contrast token adjustments
+
+- **Element:** text-colour tokens (`AppColorsExt` light/dark, light `ColorScheme.outline`).
+- **Conflict:** issue #453: the UX guideline suite (`test/a11y/ux_guidelines_test.dart`) measured text below WCAG AA (4.5:1 normal, 3:1 large text) on 20 screens.
+- **CHOSEN:** the smallest set of token changes that reaches AA:
+
+  | Token | Theme | Old | New | Ratio (pair) |
+  |---|---|---|---|---|
+  | `safeText` | light | `#1E8E3E` | `#137333` | 3.70 → 5.24 (on `safeBackground`); 3.99 → 5.65 (on `surface`) |
+  | `avoidText` | light | `#D93025` | `#C5221F` | 3.89 → 4.72 (dialog `#E7E8E9`); 4.05 → 4.92 (on `avoidBackground`) |
+  | `chipDetectedFg` | light | `#D93025` | `#C5221F` | 4.05 → 4.92 (on `chipDetectedBg`) |
+  | `onDestructiveSubtle` | light | `#D93025` | `#C5221F` | 4.05 → 4.92 (on `destructiveSubtle`) |
+  | `outline` | light | `#727783` | `#6B707B` | 4.26 → 4.71 (on `surface`); 4.49 → 4.97 (on white) |
+  | `onAvoid` | dark | `#FFFFFF` | `#0C0F11` | 3.76 → 5.08 (on dark `avoid` `#EF4444`) |
+  | `avoidText` | dark | `#FF6B6B` | `#F2897F` | 4.45 → 5.09 (dialog `#323538`) |
+  | `iconMuted` | dark | `#6B7280` | `#9CA3AF` | 3.67 → 6.99 (on `cameraSurfaceUnavailable`) |
+
+  - Widget token-reference fixes (no new tokens): add-product-success badge B → `primaryTint` / `primaryTintBorder`; report-success "קהילה בטוחה" label → `primary`; report-success footer line 1 → `onSurfaceVariant` without fade, brand line `primaryContainer` → `primary`; nav-drawer-user version text → `outline`; profile-edit avatar initial, admin-brand-form logo initial and active-discussion badge icon + text → `onPrimaryFixed`.
+- **Rationale:** smallest change that reaches AA; brand primary `#00478D` is unchanged. Dark `avoid` (`#EF4444`) is kept because it doubles as a text colour on dark surfaces, where a darker red would fail — so its "on" colour becomes dark ink, matching M3's dark `onError` convention. DD-19 overrides any `#727783` (`outline`) value written in a per-screen spec — read `#6B707B`. The spec'd `#9CA3AF` drawer version text (nav-drawer-user DU10) is superseded by `outline`. The report-success §4.6 60% footer fade now applies to the large brand row only. **`outline` as text** is AA only on `surface`, `surfaceContainerLowest` and `surfaceContainerLow` (light 4.71 / 4.97 / 4.51); on `surfaceContainer` and higher (light 4.27 / 4.05 / 3.86) it is reserved for non-text graphics (borders, placeholder icons, ≥ 3:1 per WCAG 1.4.11 on every container) and disabled-control labels (exempt from 1.4.3). Use `onSurfaceVariant` for muted text there. Pinned in `app/test/unit/theme/app_colors_contrast_test.dart`. We decided not to darken `outline` further to clear 4.5:1 on `surfaceContainerHigh`. No enabled `outline` text sits on those containers, and the change would darken every `outline` border and icon in the app while narrowing the gap with `onSurfaceVariant` `#424752`. (Numbered DD-19 because DD-18 is claimed by #452.)
+- **Date:** 2026-12-08.
+
 ---
 
 ### Cross-screen recurring artifacts (informational, no per-item decision)

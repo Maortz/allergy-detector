@@ -9,7 +9,7 @@ void main() {
     });
 
     test('safeText color matches design spec', () {
-      expect(AppColorsExt.light().safeText, const Color(0xFF1E8E3E));
+      expect(AppColorsExt.light().safeText, const Color(0xFF137333));
     });
 
     test('cautionText color matches design spec', () {
@@ -17,7 +17,7 @@ void main() {
     });
 
     test('avoidText color matches design spec', () {
-      expect(AppColorsExt.light().avoidText, const Color(0xFFD93025));
+      expect(AppColorsExt.light().avoidText, const Color(0xFFC5221F));
     });
 
     test('safeBackground color matches design spec', () {
