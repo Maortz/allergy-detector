@@ -10,6 +10,14 @@ import '../widgets/allergen_card.dart';
 import '../widgets/e2e_target.dart';
 import 'onboarding_step_2_screen.dart';
 
+/// Largest text scale (see `textScaleOf`) at which the intro block — headline,
+/// step progress and hero — stays fixed above the scrolling allergen grid, as
+/// the spec prescribes (onboarding-allergen-selection §2). Above it the intro
+/// scrolls with the grid so the pinned disclaimer + CTA footer can't be
+/// pushed off-screen by large text (issue #454). 1.0x and 1.3x keep the spec
+/// layout.
+const double kOnboardingFixedIntroMaxTextScale = 1.35;
+
 class OnboardingScreen extends StatefulWidget {
   final List<Allergen> allergens;
   final UserProfile userProfile;
@@ -55,110 +63,12 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
   int get _selectedCount => _profile.selectedAllergenIds.length;
 
-  /// Welcome copy, step progress and hero image above the allergen grid.
-  Widget _buildIntro(ColorScheme cs) {
-    return Column(
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(
-            AppSpacing.margin,
-            AppSpacing.lg,
-            AppSpacing.margin,
-            0,
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'ברוכים הבאים ל-SafeBite',
-                style: AppTypography.titleLg.copyWith(
-                  color: cs.onSurface,
-                ),
-              ),
-              const SizedBox(height: AppSpacing.sm),
-              Text(
-                'בחרו את האלרגנים שאתם רוצים להימנע מהם ואנחנו נוודא שתמיד תדעו מה בטוח לאכול.',
-                style: AppTypography.bodySm.copyWith(
-                  color: cs.onSurfaceVariant,
-                ),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: AppSpacing.lg),
-        Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: AppSpacing.margin,
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Flexible(
-                    child: Text(
-                      'שלב 1 מתוך 2',
-                      style: AppTypography.labelSm.copyWith(
-                        color: cs.onSurfaceVariant,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: AppSpacing.sm),
-                  Flexible(
-                    child: Text(
-                      'בחרו אלרגנים ($_selectedCount נבחרו)',
-                      textAlign: TextAlign.end,
-                      style: AppTypography.labelSm.copyWith(
-                        color: _selectedCount > 0
-                            ? cs.primary
-                            : cs.onSurfaceVariant,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: AppSpacing.sm),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(4),
-                child: LinearProgressIndicator(
-                  value: 0.5,
-                  minHeight: 6,
-                  backgroundColor: cs.surfaceContainerHigh,
-                  valueColor: AlwaysStoppedAnimation<Color>(cs.primary),
-                ),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: AppSpacing.md),
-        SizedBox(
-          width: double.infinity,
-          height: 192,
-          child: Image.asset(
-            'assets/images/onboarding_hero.jpg',
-            fit: BoxFit.cover,
-            excludeFromSemantics: true,
-            errorBuilder: (_, _, _) => Container(
-              color: cs.surfaceContainerLow,
-              child: Center(
-                child: Icon(
-                  Icons.shield_outlined,
-                  size: 80,
-                  color: cs.primaryFixed,
-                ),
-              ),
-            ),
-          ),
-        ),
-        const SizedBox(height: AppSpacing.lg),
-      ],
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
+    final textScale = textScaleOf(context);
+    final introScrolls = textScale > kOnboardingFixedIntroMaxTextScale;
+    final intro = _OnboardingIntro(selectedCount: _selectedCount);
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
@@ -194,13 +104,15 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                   ],
                 ),
               ),
-              // Intro, progress, hero and grid scroll as one unit so large
-              // text scales can't push the fixed footer off-screen (#454).
+              // Spec layout: intro fixed, only the grid scrolls. At large text
+              // scales the intro joins the scroll view instead, so it can't
+              // push the fixed footer off-screen (#454).
+              if (!introScrolls) intro,
               Expanded(
                 child: LayoutBuilder(
                   builder: (context, constraints) => CustomScrollView(
                     slivers: [
-                      SliverToBoxAdapter(child: _buildIntro(cs)),
+                      if (introScrolls) SliverToBoxAdapter(child: intro),
                       SliverPadding(
                         padding: const EdgeInsets.symmetric(
                           horizontal: AppSpacing.margin,
@@ -212,10 +124,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                 allergenGridColumns(constraints.maxWidth),
                             mainAxisSpacing: AppSpacing.md,
                             crossAxisSpacing: AppSpacing.md,
-                            childAspectRatio: allergenTileAspectRatio(
-                              1,
-                              textScaleOf(context),
-                            ),
+                            childAspectRatio:
+                                allergenTileAspectRatio(1, textScale),
                           ),
                           itemCount: widget.allergens.length,
                           itemBuilder: (context, index) {
@@ -287,6 +197,115 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Welcome copy, step progress and hero image above the allergen grid.
+class _OnboardingIntro extends StatelessWidget {
+  const _OnboardingIntro({required this.selectedCount});
+
+  final int selectedCount;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.margin,
+            AppSpacing.lg,
+            AppSpacing.margin,
+            0,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'ברוכים הבאים ל-SafeBite',
+                style: AppTypography.titleLg.copyWith(
+                  color: cs.onSurface,
+                ),
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              Text(
+                'בחרו את האלרגנים שאתם רוצים להימנע מהם ואנחנו נוודא שתמיד תדעו מה בטוח לאכול.',
+                style: AppTypography.bodySm.copyWith(
+                  color: cs.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: AppSpacing.lg),
+        Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.margin,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Flexible(
+                    child: Text(
+                      'שלב 1 מתוך 2',
+                      style: AppTypography.labelSm.copyWith(
+                        color: cs.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.sm),
+                  Flexible(
+                    child: Text(
+                      'בחרו אלרגנים ($selectedCount נבחרו)',
+                      textAlign: TextAlign.end,
+                      style: AppTypography.labelSm.copyWith(
+                        color: selectedCount > 0
+                            ? cs.primary
+                            : cs.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(4),
+                child: LinearProgressIndicator(
+                  value: 0.5,
+                  minHeight: 6,
+                  backgroundColor: cs.surfaceContainerHigh,
+                  valueColor: AlwaysStoppedAnimation<Color>(cs.primary),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: AppSpacing.md),
+        SizedBox(
+          width: double.infinity,
+          height: 192,
+          child: Image.asset(
+            'assets/images/onboarding_hero.jpg',
+            fit: BoxFit.cover,
+            excludeFromSemantics: true,
+            errorBuilder: (_, _, _) => Container(
+              color: cs.surfaceContainerLow,
+              child: Center(
+                child: Icon(
+                  Icons.shield_outlined,
+                  size: 80,
+                  color: cs.primaryFixed,
+                ),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: AppSpacing.lg),
+      ],
     );
   }
 }

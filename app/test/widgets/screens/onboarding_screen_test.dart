@@ -173,18 +173,63 @@ void main() {
       expect(find.byIcon(Icons.shield_outlined), findsNothing);
     });
 
-    testWidgets('continue CTA stays on-screen at 2.0x text (#454)',
-        (tester) async {
-      tester.view.physicalSize = const Size(360, 800);
-      tester.view.devicePixelRatio = 1.0;
-      tester.platformDispatcher.textScaleFactorTestValue = 2.0;
-      addTearDown(tester.view.reset);
-      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    group('intro placement by text scale (#454)', () {
+      const phone = Size(360, 800);
+      const headline = 'ברוכים הבאים ל-SafeBite';
 
-      await tester.pumpWidget(createWidgetUnderTest());
+      Future<void> pumpOnPhoneAt(WidgetTester tester, double scale) async {
+        tester.view.physicalSize = phone;
+        tester.view.devicePixelRatio = 1.0;
+        tester.platformDispatcher.textScaleFactorTestValue = scale;
+        addTearDown(tester.view.reset);
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        await tester.pumpWidget(createWidgetUnderTest());
+      }
 
-      expect(tester.takeException(), isNull);
-      expect(tester.getBottomLeft(find.text('המשך')).dy, lessThanOrEqualTo(800));
+      Finder scrollableAbove(String text) => find.ancestor(
+            of: find.text(text),
+            matching: find.byType(Scrollable),
+          );
+
+      void expectFooterOnScreen(WidgetTester tester) {
+        expect(tester.takeException(), isNull);
+        expect(
+          tester.getBottomLeft(find.text('המשך')).dy,
+          lessThanOrEqualTo(phone.height),
+        );
+      }
+
+      testWidgets('intro is fixed above the scrolling grid at 1.0x (spec)',
+          (tester) async {
+        await pumpOnPhoneAt(tester, 1.0);
+
+        expect(scrollableAbove(headline), findsNothing);
+        expect(scrollableAbove('שלב 1 מתוך 2'), findsNothing);
+        expect(
+          find.ancestor(
+            of: find.byType(AllergenCard).first,
+            matching: find.byType(Scrollable),
+          ),
+          findsOneWidget,
+        );
+        expectFooterOnScreen(tester);
+      });
+
+      testWidgets('intro stays fixed without overflow at the threshold scale',
+          (tester) async {
+        await pumpOnPhoneAt(tester, kOnboardingFixedIntroMaxTextScale);
+
+        expect(scrollableAbove(headline), findsNothing);
+        expectFooterOnScreen(tester);
+      });
+
+      testWidgets('intro scrolls with the grid at 2.0x; CTA stays on-screen',
+          (tester) async {
+        await pumpOnPhoneAt(tester, 2.0);
+
+        expect(scrollableAbove(headline), findsOneWidget);
+        expectFooterOnScreen(tester);
+      });
     });
   });
 
