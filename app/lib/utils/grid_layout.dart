@@ -16,3 +16,11 @@ const double _kAllergenTileTarget = 150;
 /// fill a third of a wide window (issue #335).
 int allergenGridColumns(double width) =>
     (width / _kAllergenTileTarget).floor().clamp(3, 8);
+
+/// Grid `childAspectRatio` for allergen tiles at the given [textScale]
+/// (see `textScaleOf`): shrunk as text grows so a tile gets taller instead
+/// of overflowing its label (issue #454). At 1.0x — or a scale that shrinks
+/// text — [baseRatio] is returned unchanged, so the default design is
+/// pixel-identical.
+double allergenTileAspectRatio(double baseRatio, double textScale) =>
+    textScale <= 1 ? baseRatio : baseRatio / textScale;
