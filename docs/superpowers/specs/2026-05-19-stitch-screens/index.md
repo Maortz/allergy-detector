@@ -145,6 +145,7 @@ Spec ◐ = state described inside the parent screen's `§` section (no standalon
   - Tier 2 active-search icon-shade nit: `AppColors.outline` M3 token is **correct** → marked ✓ (current wins over hardcoded #9CA3AF spec value)
 - **V-Art:** Tier 1 + derived screens fully verified (✓) through 2026-06-15. Tier 2/3 variants are `⬜` — V-Art pass pending.
 - **Next:** implement #390, #391, #392; run V-Art pass on Tier 2/3 `⬜` items.
+- **Large text (1.3×/2.0×, 360 dp):** #454 — every screen passes the UX-suite text-scale checks. Rows reflow (`Flexible`/`Expanded`/`Wrap`), fixed-height chips/zones became min-height, allergen grids grow taller via `allergenTileAspectRatio` + `textScaleOf`, onboarding's intro/hero now scroll with the grid, and admin brands stacks its bento / brand-row controls below a text-scale-adjusted width. 1.0x layout unchanged.
 
 ## Known duplicate screens in the Stitch project
 
