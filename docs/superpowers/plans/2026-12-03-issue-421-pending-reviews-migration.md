@@ -422,7 +422,7 @@ Run in an isolated throwaway container (`public.ecr.aws/supabase/postgres:17.11.
 A full `supabase db reset` was not run, to avoid resetting the shared local stack other agents are using. (A test-only shim added `auth.users.is_anonymous` in the bare Postgres image; GoTrue provides it in a real stack.)
 
 ## Pre-existing issues found (not fixed here, out of scope)
-- `supabase/seed.sql` uses invalid UUID literals (`p0000000-…`, `r0000000-…` — `p`/`r` are not hex), so seeding fails with `invalid input syntax for type uuid` at the `products` insert on any fresh `supabase db reset`/`start`, independent of this change. Worth a follow-up issue.
+- `supabase/seed.sql` uses invalid UUID literals (`p0000000-…`, `r0000000-…` — `p`/`r` are not hex), so seeding fails with `invalid input syntax for type uuid` at the `products` insert on any fresh `supabase db reset`/`start`, independent of this change. Worth a follow-up issue. Filed and fixed as #448.
 - Other `schema.sql` objects are also absent from `migrations/`: `public.is_admin()`, the `brands_admin_insert/update/delete` policies, the `profiles_guard_is_admin_insert` trigger, and the newer insert-aware `guard_profiles_is_admin()` body. The issue scoped the audit out; worth a follow-up issue.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
