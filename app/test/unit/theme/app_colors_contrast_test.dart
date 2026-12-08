@@ -57,6 +57,12 @@ void main() {
       background: (cs, c) => cs.surfaceContainerLowest,
     ),
     _TokenPair(
+      'outline on surfaceContainerLow (community-review contributor note, '
+      '"may contain" tile label)',
+      text: (cs, c) => cs.outline,
+      background: (cs, c) => cs.surfaceContainerLow,
+    ),
+    _TokenPair(
       'onSurfaceVariant on surface (wizard step label)',
       text: (cs, c) => cs.onSurfaceVariant,
       background: (cs, c) => cs.surface,
@@ -104,11 +110,60 @@ void main() {
       text: (cs, c) => cs.outline,
       background: (cs, c) => cs.surfaceContainerLowest,
     ),
+    _TokenPair(
+      'outline on surface (muted caption)',
+      text: (cs, c) => cs.outline,
+      background: (cs, c) => cs.surface,
+    ),
+    _TokenPair(
+      'outline on surfaceContainerLow (muted caption on a dark card)',
+      text: (cs, c) => cs.outline,
+      background: (cs, c) => cs.surfaceContainerLow,
+    ),
   ]);
+
+  // DD-19: `outline` is a text colour only on surface, surfaceContainerLowest
+  // and surfaceContainerLow (pinned above). On surfaceContainer and higher it
+  // drops below 4.5:1 (light: 4.27 / 4.05 / 3.86), so it may appear there only
+  // as a non-text graphic (borders, placeholder icons) or as the label of a
+  // disabled control (review-next "בדוק עכשיו" on surfaceContainerHigh) — both
+  // outside WCAG 1.4.3. Muted text on those containers uses onSurfaceVariant.
+  // Non-text use must still reach 3:1 (WCAG 1.4.11) on every container:
+  for (final (themeName, buildTheme) in <(String, ThemeData Function())>[
+    ('light', buildAppTheme),
+    ('dark', buildDarkAppTheme),
+  ]) {
+    _expectPairs(
+      '$themeName theme outline non-text contrast (WCAG 1.4.11)',
+      buildTheme,
+      _wcagNonText,
+      <_TokenPair>[
+        for (final (name, surfaceOf) in _containerSurfaces)
+          _TokenPair(
+            'outline on $name (border / placeholder icon)',
+            text: (cs, c) => cs.outline,
+            background: (cs, c) => surfaceOf(cs),
+          ),
+      ],
+    );
+  }
 }
+
+/// Every surface role `outline` borders and icons are drawn on.
+final List<(String, Color Function(ColorScheme))> _containerSurfaces = [
+  ('surface', (cs) => cs.surface),
+  ('surfaceContainerLowest', (cs) => cs.surfaceContainerLowest),
+  ('surfaceContainerLow', (cs) => cs.surfaceContainerLow),
+  ('surfaceContainer', (cs) => cs.surfaceContainer),
+  ('surfaceContainerHigh', (cs) => cs.surfaceContainerHigh),
+  ('surfaceContainerHighest', (cs) => cs.surfaceContainerHighest),
+];
 
 /// WCAG AA minimum contrast for normal-size text.
 const double _wcagAaNormalText = 4.5;
+
+/// WCAG AA minimum contrast for meaningful non-text graphics (1.4.11).
+const double _wcagNonText = 3;
 
 typedef _ColorOf = Color Function(ColorScheme cs, AppColorsExt c);
 
@@ -134,8 +189,21 @@ void _expectAaPairs(
   String themeName,
   ThemeData Function() buildTheme,
   List<_TokenPair> pairs,
+) =>
+    _expectPairs(
+      '$themeName theme text contrast (WCAG AA)',
+      buildTheme,
+      _wcagAaNormalText,
+      pairs,
+    );
+
+void _expectPairs(
+  String groupName,
+  ThemeData Function() buildTheme,
+  double minRatio,
+  List<_TokenPair> pairs,
 ) {
-  group('$themeName theme text contrast (WCAG AA)', () {
+  group(groupName, () {
     for (final pair in pairs) {
       testWidgets(pair.label, (tester) async {
         final theme = buildTheme();
@@ -146,7 +214,7 @@ void _expectAaPairs(
         );
         expect(
           ratio,
-          greaterThanOrEqualTo(_wcagAaNormalText),
+          greaterThanOrEqualTo(minRatio),
           reason: '${pair.label}: ${ratio.toStringAsFixed(2)}:1',
         );
       });
