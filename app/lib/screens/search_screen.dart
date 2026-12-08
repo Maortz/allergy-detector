@@ -1,12 +1,16 @@
 import 'package:flutter/material.dart';
 import 'product_details.dart';
 import 'feedback_screen.dart';
+import '../core/app_keys.dart';
+import '../core/app_services_scope.dart';
+import '../core/clock.dart';
 import '../models/allergen.dart';
 import '../models/product.dart';
 import '../models/user_profile.dart';
 import '../services/product_service.dart';
 import '../services/scan_history_service.dart';
 import '../services/search_cache.dart';
+import '../widgets/e2e_target.dart';
 import '../widgets/product_card.dart';
 import '../widgets/skeleton_box.dart';
 import '../widgets/state_view.dart';
@@ -25,12 +29,16 @@ class SearchScreenContent extends StatefulWidget {
   /// (FAB hidden) when no host wires it.
   final VoidCallback? onAddProductTap;
 
+  /// Injected for tests; defaults to a Supabase-backed [ProductService].
+  final ProductService? productService;
+
   const SearchScreenContent({
     super.key,
     required this.userProfile,
     required this.allergens,
     required this.onProfileUpdated,
     this.onAddProductTap,
+    this.productService,
   });
 
   /// Resolves the filter level the result list is shown at.
@@ -54,8 +62,11 @@ class SearchScreenContent extends StatefulWidget {
 
 class _SearchScreenContentState extends State<SearchScreenContent> {
   final _searchController = TextEditingController();
-  final ProductService _productService =
-      ProductService(Supabase.instance.client);
+  late final ProductService _productService =
+      widget.productService ?? ProductService(Supabase.instance.client);
+
+  /// Source of "now" for cache TTLs and scan-history timestamps (issue #430).
+  late final AppClock _clock;
   final _scrollController = ScrollController();
   List<Product> _results = [];
   bool _isLoading = false;
@@ -69,6 +80,7 @@ class _SearchScreenContentState extends State<SearchScreenContent> {
   @override
   void initState() {
     super.initState();
+    _clock = AppServicesScope.of(context).clock;
     _searchController.addListener(_onSearchChanged);
     _scrollController.addListener(_onScroll);
     WidgetsBinding.instance.addPostFrameCallback((_) => _loadInitialProducts());
@@ -135,7 +147,11 @@ class _SearchScreenContentState extends State<SearchScreenContent> {
           }
           _isLoadingMore = false;
         });
-        await SearchCache.save(_searchController.text.trim(), _results);
+        await SearchCache.save(
+          _searchController.text.trim(),
+          _results,
+          now: _clock.now(),
+        );
       }
     } catch (e) {
       if (mounted) {
@@ -168,7 +184,7 @@ class _SearchScreenContentState extends State<SearchScreenContent> {
 
     try {
       final results = await _productService.searchProducts(query);
-      await SearchCache.save(query, results);
+      await SearchCache.save(query, results, now: _clock.now());
       if (mounted) {
         setState(() {
           _results = results;
@@ -177,7 +193,7 @@ class _SearchScreenContentState extends State<SearchScreenContent> {
         });
       }
     } catch (e) {
-      final cached = await SearchCache.load(query);
+      final cached = await SearchCache.load(query, now: _clock.now());
       if (mounted) {
         setState(() {
           if (cached != null && cached.isNotEmpty) {
@@ -256,12 +272,15 @@ class _SearchScreenContentState extends State<SearchScreenContent> {
           padding: const EdgeInsets.all(16.0),
           child: Column(
             children: [
-              TextField(
-                controller: _searchController,
-                decoration: const InputDecoration(
-                  hintText: 'חפש מוצר',
-                  prefixIcon: Icon(Icons.search),
-                  border: OutlineInputBorder(),
+              E2ETarget(
+                id: AppKeys.searchField,
+                child: TextField(
+                  controller: _searchController,
+                  decoration: const InputDecoration(
+                    hintText: 'חפש מוצר',
+                    prefixIcon: Icon(Icons.search),
+                    border: OutlineInputBorder(),
+                  ),
                 ),
               ),
               const SizedBox(height: 8),
@@ -376,15 +395,18 @@ class _SearchScreenContentState extends State<SearchScreenContent> {
                         );
                       }
                       final product = filteredResults[index];
-                      return ProductCard(
-                        product: product,
-                        userProfile: widget.userProfile,
-onTap: () async {
+                      return E2ETarget(
+                        id: AppKeys.searchResultRow(product.id),
+                        child: ProductCard(
+                          product: product,
+                          userProfile: widget.userProfile,
+                          onTap: () async {
                             // Resolving a search result to its details is a
                             // "scan" event for history purposes (#77).
                             ScanHistoryService.record(
                               product,
                               widget.userProfile,
+                              now: _clock.now(),
                             );
                             final result = await Navigator.push<bool>(
                               context,
@@ -400,21 +422,22 @@ onTap: () async {
                               _loadInitialProducts();
                             }
                           },
-                        onReport: () {
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (context) => FeedbackScreen(
-                                productId: product.id,
-                                productName: product.nameHe,
-                                productBarcode: product.barcode,
-                                productImageUrl: product.imageUrl,
-                                onSubmit: (type, message, image) async {
-                                },
+                          onReport: () {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (context) => FeedbackScreen(
+                                  productId: product.id,
+                                  productName: product.nameHe,
+                                  productBarcode: product.barcode,
+                                  productImageUrl: product.imageUrl,
+                                  onSubmit: (type, message, image) async {
+                                  },
+                                ),
                               ),
-                            ),
-                          );
-                        },
+                            );
+                          },
+                        ),
                       );
                     },
                   ),

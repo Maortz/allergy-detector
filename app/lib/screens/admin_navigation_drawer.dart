@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import '../core/app_keys.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_typography.dart';
+import '../widgets/e2e_target.dart';
 
 enum AdminDrawerDestination {
   dashboard,
@@ -168,7 +170,9 @@ class AdminNavigationDrawer extends StatelessWidget {
   Widget _buildRow(BuildContext context, _AdminRow row) {
     final cs = Theme.of(context).colorScheme;
     final isActive = row.destination == activeDestination;
-    return ListTile(
+    return E2ETarget(
+      id: AppKeys.adminDrawerRow(row.destination.name),
+      child: ListTile(
       leading: Icon(
         row.icon,
         color: isActive ? cs.primary : cs.onSurfaceVariant,
@@ -192,6 +196,7 @@ class AdminNavigationDrawer extends StatelessWidget {
         vertical: AppSpacing.xs,
       ),
       onTap: () => onDestinationSelected(row.destination),
+      ),
     );
   }
 
