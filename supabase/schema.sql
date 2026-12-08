@@ -361,6 +361,8 @@ create trigger profiles_set_updated_at
 -- frozen baseline is the column default (`false`); on UPDATE it is the prior
 -- value — `coalesce(old.is_admin, false)` covers both since `old` is null on
 -- INSERT.
+--
+-- Migration: supabase/migrations/20261208000000_add_admin_gate_and_profiles_insert_guard.sql (issue #449).
 create or replace function public.guard_profiles_is_admin()
 returns trigger
 language plpgsql
@@ -414,6 +416,8 @@ create trigger profiles_guard_is_admin_insert
 -- profiles owner-RLS, and search_path is pinned to '' per Supabase hardening
 -- guidance (every reference is schema-qualified). STABLE: the result is fixed
 -- within a statement, letting the planner cache it across rows.
+--
+-- Migration: supabase/migrations/20261208000000_add_admin_gate_and_profiles_insert_guard.sql (issue #449).
 create or replace function public.is_admin()
 returns boolean
 language sql
