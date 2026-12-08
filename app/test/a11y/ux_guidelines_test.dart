@@ -221,7 +221,7 @@ final List<UxScreen> _screens = <UxScreen>[
       onSkip: () {},
       onGoHome: () {},
     ),
-    skips: const [uxContrastLight, uxTextScale200, uxChevrons],
+    skips: const [uxContrastLight, uxChevrons],
   ),
   UxScreen(
     'review-all-clear',
@@ -328,7 +328,7 @@ final List<UxScreen> _screens = <UxScreen>[
     arrange: _open(
       (c) => showBrandFormSheet(c, brandService: UxFakeBrandService()),
     ),
-    skips: const [uxContrast, uxTextScale200],
+    skips: const [uxContrast],
   ),
   UxScreen(
     'dialog-d1-wizard-exit',

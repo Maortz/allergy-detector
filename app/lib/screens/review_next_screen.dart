@@ -216,9 +216,11 @@ class _ReviewNextScreenState extends State<ReviewNextScreen> {
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Text(
-              'המוצר הבא לבדיקה',
-              style: AppTypography.h2.copyWith(color: colorScheme.onSurface),
+            Expanded(
+              child: Text(
+                'המוצר הבא לבדיקה',
+                style: AppTypography.h2.copyWith(color: colorScheme.onSurface),
+              ),
             ),
             if (!widget.isLoading)
               TextButton(

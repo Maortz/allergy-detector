@@ -201,11 +201,13 @@ class _BrandFormSheetContentState extends State<_BrandFormSheetContent> {
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text(
-                      widget.brand == null
-                          ? 'הוספת מותג חדש'
-                          : 'עריכת מותג',
-                      style: AppTypography.h3,
+                    Expanded(
+                      child: Text(
+                        widget.brand == null
+                            ? 'הוספת מותג חדש'
+                            : 'עריכת מותג',
+                        style: AppTypography.h3,
+                      ),
                     ),
                     IconButton(
                       tooltip: 'סגור',
@@ -300,10 +302,12 @@ class _BrandFormSheetContentState extends State<_BrandFormSheetContent> {
                     else
                       _initialLetter(context),
                     const SizedBox(width: 12),
-                    Text(
-                      'תצוגה מקדימה של הלוגו',
-                      style: AppTypography.labelBold
-                          .copyWith(color: cs.onSurfaceVariant),
+                    Expanded(
+                      child: Text(
+                        'תצוגה מקדימה של הלוגו',
+                        style: AppTypography.labelBold
+                            .copyWith(color: cs.onSurfaceVariant),
+                      ),
                     ),
                   ],
                 ),
