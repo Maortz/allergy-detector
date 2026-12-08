@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../core/app_services_scope.dart';
 import '../models/scan_history_entry.dart';
 import '../services/scan_history_service.dart';
 import '../theme/app_spacing.dart';
@@ -166,7 +167,7 @@ class _ScanHistoryRow extends StatelessWidget {
               StatusBadge(status: entry.status),
               const SizedBox(height: AppSpacing.xs),
               Text(
-                entry.relativeTime(),
+                entry.relativeTime(AppServicesScope.of(context).clock.now()),
                 style: AppTypography.labelSm.copyWith(
                   color: colorScheme.onSurfaceVariant,
                 ),

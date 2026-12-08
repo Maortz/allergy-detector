@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../core/app_services_scope.dart';
 import '../models/user_contribution.dart';
 import '../services/my_reviews_service.dart';
 import '../theme/app_spacing.dart';
@@ -153,7 +154,10 @@ class _MyReviewCard extends StatelessWidget {
           ],
           const SizedBox(height: AppSpacing.sm),
           Text(
-            relativeTimeHe(review.submittedAt),
+            relativeTimeHe(
+              review.submittedAt,
+              AppServicesScope.of(context).clock.now(),
+            ),
             style: AppTypography.labelSm
                 .copyWith(color: colorScheme.onSurfaceVariant),
           ),

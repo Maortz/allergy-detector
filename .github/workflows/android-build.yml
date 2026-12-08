@@ -38,17 +38,23 @@ jobs:
 
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
+        id: setup-flutter
         with:
           flutter-version: ${{ inputs.flutter_version || '' }}
           channel: stable
           cache: true
 
+      # Cache keys embed the Flutter version *resolved* by setup-flutter (concrete
+      # even when flutter_version is empty = latest stable), so dispatches on
+      # different SDKs never share pub/Gradle caches (#418). The `android-build-`
+      # prefix keeps ci.yml's broad `pub-` / `gradle-<os>-` restore-keys from
+      # falling back onto entries written here under another Flutter version.
       - name: Cache pub
         uses: actions/cache@v4
         with:
           path: ~/.pub-cache
-          key: pub-${{ hashFiles('app/pubspec.lock') }}
-          restore-keys: pub-
+          key: android-build-pub-${{ steps.setup-flutter.outputs.VERSION }}-${{ hashFiles('app/pubspec.lock') }}
+          restore-keys: android-build-pub-${{ steps.setup-flutter.outputs.VERSION }}-
 
       - name: Restore Gradle cache
         uses: actions/cache@v4
@@ -57,9 +63,9 @@ jobs:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
-          key: gradle-${{ runner.os }}-${{ hashFiles('app/android/**/*.gradle*', 'app/android/gradle/wrapper/gradle-wrapper.properties') }}
+          key: android-build-gradle-${{ runner.os }}-${{ steps.setup-flutter.outputs.VERSION }}-${{ hashFiles('app/android/**/*.gradle*', 'app/android/gradle/wrapper/gradle-wrapper.properties') }}
           restore-keys: |
-            gradle-${{ runner.os }}-
+            android-build-gradle-${{ runner.os }}-${{ steps.setup-flutter.outputs.VERSION }}-
 
       - name: Flutter pub get
         run: flutter pub get
@@ -96,7 +102,7 @@ jobs:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
-          key: gradle-${{ runner.os }}-${{ hashFiles('app/android/**/*.gradle*', 'app/android/gradle/wrapper/gradle-wrapper.properties') }}
+          key: android-build-gradle-${{ runner.os }}-${{ steps.setup-flutter.outputs.VERSION }}-${{ hashFiles('app/android/**/*.gradle*', 'app/android/gradle/wrapper/gradle-wrapper.properties') }}
 
       - name: Build summary
         if: always()
