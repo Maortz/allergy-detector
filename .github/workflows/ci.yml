@@ -48,8 +48,11 @@ jobs:
       - name: Analyze (errors + warnings fatal)
         run: flutter analyze --no-fatal-infos
 
+      # Golden-image tests (tag `golden`, issue #436) are Linux-baseline
+      # visual regressions; they run locally and get their own non-blocking
+      # job in #440. Every other test stays blocking here.
       - name: Test
-        run: flutter test
+        run: flutter test --exclude-tags golden
 
       # E2E test-mode seams (#430): the real-client guards and the
       # E2E-only Semantics identifiers only exist under the const
