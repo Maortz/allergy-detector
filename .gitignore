@@ -1,6 +1,8 @@
 # Environment
 .env
 env.*.json
+# Local E2E dart-define file (issue #427): local stack URL + anon key
+app/e2e.env.json
 
 # Docker sandbox build scratch
 docker/build.log
