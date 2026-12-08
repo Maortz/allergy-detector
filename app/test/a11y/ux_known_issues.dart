@@ -9,19 +9,19 @@ abstract final class UxKnownIssues {
   /// `Icons.chevron_left` auto-mirrors in RTL, so "forward" chevrons render
   /// pointing right (= back in RTL).
   static const String forwardChevrons =
-      'https://github.com/Maortz/allergy-detector/issues/ISSUE_CHEVRONS';
+      'https://github.com/Maortz/allergy-detector/issues/452';
 
   /// Text below WCAG AA contrast (4.5:1 normal, 3:1 large).
   static const String textContrast =
-      'https://github.com/Maortz/allergy-detector/issues/ISSUE_CONTRAST';
+      'https://github.com/Maortz/allergy-detector/issues/453';
 
   /// RenderFlex overflow at 1.3x / 2.0x text scale on a 360 dp phone.
   static const String largeTextOverflow =
-      'https://github.com/Maortz/allergy-detector/issues/ISSUE_TEXT_SCALE';
+      'https://github.com/Maortz/allergy-detector/issues/454';
 
   /// RenderFlex overflow on a 320 dp wide phone.
   static const String narrowOverflow =
-      'https://github.com/Maortz/allergy-detector/issues/ISSUE_NARROW';
+      'https://github.com/Maortz/allergy-detector/issues/455';
 }
 
 const UxSkip uxChevrons = UxSkip(
