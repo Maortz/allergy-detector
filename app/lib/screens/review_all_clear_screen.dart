@@ -205,7 +205,7 @@ class ReviewAllClearScreen extends StatelessWidget {
                   AppTypography.labelBold.copyWith(color: colorScheme.onPrimary),
             ),
             const SizedBox(width: AppSpacing.sm),
-            const Icon(Icons.chevron_left, size: 20),
+            const Icon(Icons.chevron_right, size: 20),
           ],
         ),
       ),

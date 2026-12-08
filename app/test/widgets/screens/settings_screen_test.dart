@@ -228,14 +228,15 @@ void main() {
     });
 
     testWidgets(
-      'menu rows use the RTL-forward chevron_left trailing icon (ST10)',
+      'menu rows use chevron_right, which RTL mirrors to point left (ST10)',
       (tester) async {
         testProfile = testProfile.copyWith(isAdmin: false);
         await tester.pumpWidget(createWidgetUnderTest());
 
-        // Default (non-admin) profile renders 5 rows, each with a chevron_left.
-        expect(find.byIcon(Icons.chevron_left), findsNWidgets(5));
-        expect(find.byIcon(Icons.chevron_right), findsNothing);
+        // Default (non-admin) profile renders 5 rows, each with a forward
+        // chevron. chevron_right auto-mirrors to point left in RTL (#452).
+        expect(find.byIcon(Icons.chevron_right), findsNWidgets(5));
+        expect(find.byIcon(Icons.chevron_left), findsNothing);
       },
     );
 

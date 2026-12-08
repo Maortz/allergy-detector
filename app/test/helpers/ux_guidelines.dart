@@ -396,8 +396,9 @@ _Points _renderedDirection(Element element, _Points base) {
   return base == _Points.left ? _Points.right : _Points.left;
 }
 
-/// RTL convention (design decision "chevron_left = RTL forward", i.e. the
-/// glyph the user SEES points left): forward points left, back points right.
+/// RTL convention (`_design-decisions.md` DD-18: the glyph the user SEES
+/// points left for forward, right for back — in Flutter, forward is
+/// `Icons.chevron_right`, which auto-mirrors under RTL).
 List<String> _chevronViolations() {
   final violations = <String>[];
   for (final element in find.byType(Icon).evaluate()) {
