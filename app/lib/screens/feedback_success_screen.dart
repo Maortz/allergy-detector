@@ -36,6 +36,7 @@ class FeedbackSuccessScreen extends StatelessWidget {
             style: AppTypography.h3.copyWith(color: colorScheme.onSurface),
           ),
           leading: IconButton(
+            tooltip: 'חזרה',
             icon: Icon(Icons.arrow_back_ios, color: colorScheme.onSurface),
             onPressed: _goHome,
           ),

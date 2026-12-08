@@ -147,6 +147,7 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
           elevation: 0,
           title: const Text('דיווח על שגיאה'),
           leading: IconButton(
+            tooltip: 'חזרה',
             icon: const Icon(Icons.arrow_back_ios),
             color: colorScheme.onSurfaceVariant,
             onPressed: () => Navigator.of(context).pop(),
