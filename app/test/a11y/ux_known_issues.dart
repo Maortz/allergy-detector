@@ -15,6 +15,17 @@ abstract final class UxKnownIssues {
   static const String textContrast =
       'https://github.com/Maortz/allergy-detector/issues/453';
 
+  /// Text-contrast failures triaged in #453 as measurement artefacts, not
+  /// WCAG failures. `textContrastGuideline` samples the screenshot inside the
+  /// text's paint box inflated by 4 px and compares the most frequent light
+  /// and dark colours, so it misreads text whose box also catches an adjacent
+  /// surface (image placeholder, tight chip edge), text over a photo or
+  /// gradient, and thin 12 px glyphs that have more anti-aliased than solid
+  /// pixels. The real token pairs behind every artefact are asserted in
+  /// `test/unit/theme/app_colors_contrast_test.dart`.
+  static const String textContrastArtefact =
+      'https://github.com/Maortz/allergy-detector/issues/453';
+
   /// RenderFlex overflow at 1.3x / 2.0x text scale on a 360 dp phone.
   static const String largeTextOverflow =
       'https://github.com/Maortz/allergy-detector/issues/454';
@@ -40,6 +51,32 @@ const UxSkip uxContrastLight = UxSkip(
 const UxSkip uxContrastDark = UxSkip(
   UxCheck.contrast,
   UxKnownIssues.textContrast,
+  theme: UxTheme.dark,
+);
+
+const UxSkip uxContrastArtefact = UxSkip(
+  UxCheck.contrast,
+  UxKnownIssues.textContrastArtefact,
+);
+
+const UxSkip uxContrastArtefactLight = UxSkip(
+  UxCheck.contrast,
+  UxKnownIssues.textContrastArtefact,
+  theme: UxTheme.light,
+);
+
+const UxSkip uxContrastArtefactDark = UxSkip(
+  UxCheck.contrast,
+  UxKnownIssues.textContrastArtefact,
+  theme: UxTheme.dark,
+);
+
+/// The #455 RenderFlex overflow paints Flutter's debug overflow stripes over
+/// text on admin-trusted-brands, and the dark-theme contrast check samples
+/// them. Delete together with that screen's [uxNarrow320] skip.
+const UxSkip uxContrastOverflowDark = UxSkip(
+  UxCheck.contrast,
+  UxKnownIssues.narrowOverflow,
   theme: UxTheme.dark,
 );
 

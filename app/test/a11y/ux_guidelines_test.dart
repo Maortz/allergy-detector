@@ -100,7 +100,7 @@ final List<UxScreen> _screens = <UxScreen>[
         ],
       ),
     ),
-    skips: const [uxContrastLight, uxTextScale200],
+    skips: const [uxTextScale200],
   ),
   UxScreen(
     'search-scan',
@@ -114,7 +114,7 @@ final List<UxScreen> _screens = <UxScreen>[
       ),
     ),
     setUp: UxFixtures.emptyPrefs,
-    skips: const [uxContrast],
+    skips: const [uxContrastArtefact],
   ),
   UxScreen(
     'active-search-results',
@@ -138,7 +138,7 @@ final List<UxScreen> _screens = <UxScreen>[
       onReport: () {},
     ),
     setUp: UxFixtures.emptyPrefs,
-    skips: const [uxContrast, uxTextScale200],
+    skips: const [uxContrastArtefact, uxTextScale200],
   ),
   UxScreen(
     'product-details-caution',
@@ -149,7 +149,7 @@ final List<UxScreen> _screens = <UxScreen>[
       onReport: () {},
     ),
     setUp: UxFixtures.emptyPrefs,
-    skips: const [uxContrast, uxTextScale200],
+    skips: const [uxContrastArtefact, uxTextScale200],
   ),
   UxScreen(
     'product-details-avoid',
@@ -160,12 +160,12 @@ final List<UxScreen> _screens = <UxScreen>[
       onReport: () {},
     ),
     setUp: UxFixtures.emptyPrefs,
-    skips: const [uxContrast, uxTextScale200, uxChevrons],
+    skips: const [uxTextScale200, uxChevrons],
   ),
   UxScreen(
     'add-product-step-1-barcode',
     _wizard,
-    skips: const [uxContrast, uxTextScale200, uxChevrons],
+    skips: const [uxContrastArtefactLight, uxTextScale200, uxChevrons],
   ),
   UxScreen(
     'add-product-step-2-photos',
@@ -204,12 +204,12 @@ final List<UxScreen> _screens = <UxScreen>[
         onStartReview: () {},
       ),
     ),
-    skips: const [uxContrastDark],
+    skips: const [uxContrastArtefactDark],
   ),
   UxScreen(
     'community-review',
     () => CommunityReviewScreen(queue: [UxFixtures.pendingReview]),
-    skips: const [uxContrastLight],
+    skips: const [uxContrastArtefactLight],
   ),
   UxScreen(
     'review-next-item',
@@ -221,7 +221,7 @@ final List<UxScreen> _screens = <UxScreen>[
       onSkip: () {},
       onGoHome: () {},
     ),
-    skips: const [uxContrastLight, uxTextScale200, uxChevrons],
+    skips: const [uxTextScale200, uxChevrons],
   ),
   UxScreen(
     'review-all-clear',
@@ -291,12 +291,17 @@ final List<UxScreen> _screens = <UxScreen>[
       onLogout: () {},
       appVersion: '1.0.0',
     ),
-    skips: const [uxContrastLight, uxChevrons],
+    skips: const [uxChevrons],
   ),
   UxScreen(
     'admin-trusted-brands',
     () => AdminBrandsScreen.testable(brandService: UxFakeBrandService()),
-    skips: const [uxContrast, uxTextScale130, uxTextScale200, uxNarrow320],
+    skips: const [
+      uxContrastOverflowDark,
+      uxTextScale130,
+      uxTextScale200,
+      uxNarrow320,
+    ],
   ),
 
   // ---- §2 Derived screens -----------------------------------------------
@@ -334,19 +339,16 @@ final List<UxScreen> _screens = <UxScreen>[
     'dialog-d1-wizard-exit',
     _overlayHost,
     arrange: _open((c) => showWizardExitDialog(c)),
-    skips: const [uxContrast],
   ),
   UxScreen(
     'dialog-d2-logout',
     _overlayHost,
     arrange: _open((c) => showLogoutDialog(c, onConfirmed: () {})),
-    skips: const [uxContrast],
   ),
   UxScreen(
     'dialog-d3-brand-delete',
     _overlayHost,
     arrange: _open((c) => showBrandDeleteDialog(c)),
-    skips: const [uxContrast],
   ),
   UxScreen(
     'photo-source-picker',
