@@ -259,7 +259,6 @@ final List<UxScreen> _screens = <UxScreen>[
   UxScreen(
     'contact-us',
     () => const ContactScreen(),
-    skips: const [uxTextScale130, uxTextScale200],
   ),
   UxScreen(
     'report-issue',

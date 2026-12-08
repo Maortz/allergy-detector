@@ -401,17 +401,28 @@ class _ContactScreenState extends State<ContactScreen> {
           children: [
             Icon(icon, size: 24, color: cs.primary),
             const SizedBox(width: AppSpacing.sm),
+            // Label at the start, value at the end — as a Wrap so the value
+            // drops under the label when both don't fit on one line at large
+            // text scales instead of overflowing (#454). Same as the former
+            // Row(Expanded(label), value) when they fit.
             Expanded(
-              child: Text(
-                label,
-                style: AppTypography.labelBold
-                    .copyWith(color: cs.onSurface),
+              child: Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: AppSpacing.sm,
+                children: [
+                  Text(
+                    label,
+                    style: AppTypography.labelBold
+                        .copyWith(color: cs.onSurface),
+                  ),
+                  Text(
+                    value,
+                    style: AppTypography.bodyMd
+                        .copyWith(color: cs.onSurfaceVariant),
+                  ),
+                ],
               ),
-            ),
-            Text(
-              value,
-              style: AppTypography.bodyMd
-                  .copyWith(color: cs.onSurfaceVariant),
             ),
           ],
         ),
