@@ -181,8 +181,8 @@ Repeated five times. A single tappable list tile navigating to a sub-screen.
   - **Leading (right):** Icon in a 40 × 40 pt circle with a light tinted
     background (icon-specific tint, see table below). Icon 20 pt.
   - **Centre:** Label text — Inter Medium 15 pt, `#1F2937`.
-  - **Trailing (left):** `chevron_left` icon 20 pt, `#9CA3AF` (RTL "forward"
-    chevron pointing left).
+  - **Trailing (left):** forward chevron icon 20 pt, `#9CA3AF` (RTL "forward"
+    chevron pointing left; Flutter `Icons.chevron_right` — DD-18).
 - Pressed state: `InkWell` splash, background `#F3F4F6`.
 
 **Five rows (RTL reading order, top to bottom):**

@@ -188,7 +188,7 @@ class DrawerUserScreen extends StatelessWidget {
         ),
       ),
       trailing: Icon(
-        Icons.chevron_left,
+        Icons.chevron_right,
         color: colorScheme.onSurfaceVariant,
         size: 20,
       ),
