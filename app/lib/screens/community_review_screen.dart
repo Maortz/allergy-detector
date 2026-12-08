@@ -167,6 +167,7 @@ class _CommunityReviewScreenState extends State<CommunityReviewScreen> {
           ),
           actions: [
             IconButton(
+              tooltip: 'חזרה',
               icon: const Icon(Icons.arrow_back_ios, size: 20),
               color: colorScheme.onSurfaceVariant,
               onPressed: widget.onReturnToCommunity ??

@@ -230,8 +230,8 @@ class _ReviewNextScreenState extends State<ReviewNextScreen> {
                     horizontal: AppSpacing.sm,
                     vertical: AppSpacing.xs,
                   ),
-                  minimumSize: Size.zero,
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  // Visual padding stays compact; the hit area is 48x48.
+                  minimumSize: const Size.square(kMinInteractiveDimension),
                 ),
                 child: const Text('דלג'),
               ),
@@ -429,6 +429,7 @@ class _ReviewNextScreenState extends State<ReviewNextScreen> {
               _isFavourited ? Icons.favorite : Icons.favorite_border,
               color: _isFavourited ? colorScheme.primary : appColors.iconMuted,
               size: 22,
+              semanticLabel: _isFavourited ? 'הסר ממועדפים' : 'הוסף למועדפים',
             ),
           ),
         ),

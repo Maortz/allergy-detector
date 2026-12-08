@@ -214,21 +214,34 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
                 child: _buildAvatar(),
               ),
+              // The visible badge stays 34x34; the labelled hit area is
+              // 48x48 (it fits inside the 96x96 avatar Stack).
               Positioned(
                 bottom: 0,
                 left: 0,
-                child: GestureDetector(
-                  onTap: _openProfileEdit,
-                  child: Container(
-                    padding: const EdgeInsets.all(8),
-                    decoration: BoxDecoration(
-                      color: colorScheme.primary,
-                      shape: BoxShape.circle,
-                    ),
-                    child: Icon(
-                      Icons.edit,
-                      size: 18,
-                      color: colorScheme.onPrimary,
+                child: Semantics(
+                  button: true,
+                  label: 'עריכת פרופיל',
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: _openProfileEdit,
+                    child: SizedBox.square(
+                      dimension: kMinInteractiveDimension,
+                      child: Align(
+                        alignment: Alignment.bottomLeft,
+                        child: Container(
+                          padding: const EdgeInsets.all(8),
+                          decoration: BoxDecoration(
+                            color: colorScheme.primary,
+                            shape: BoxShape.circle,
+                          ),
+                          child: Icon(
+                            Icons.edit,
+                            size: 18,
+                            color: colorScheme.onPrimary,
+                          ),
+                        ),
+                      ),
                     ),
                   ),
                 ),

@@ -132,6 +132,7 @@ class _AdminBrandsScreenState extends State<AdminBrandsScreen> {
       appBar: AppBar(
         leading: Builder(
           builder: (ctx) => IconButton(
+            tooltip: 'תפריט',
             icon: const Icon(Icons.menu),
             onPressed: () => Scaffold.of(ctx).openEndDrawer(),
           ),
@@ -465,23 +466,27 @@ class _BrandRowCard extends StatelessWidget {
         child: Row(
           children: [
             // Right side: toggle + edit (RTL: physically on the left)
-            Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  'סטטוס אימות',
-                  style: AppTypography.labelSm
-                      .copyWith(color: cs.outline),
-                ),
-                Switch(
-                  value: brand.isVerified,
-                  onChanged: onToggle,
-                  activeThumbColor: cs.primary,
-                ),
-              ],
+            // Merged so the Switch is announced with its label.
+            MergeSemantics(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    'סטטוס אימות',
+                    style: AppTypography.labelSm
+                        .copyWith(color: cs.outline),
+                  ),
+                  Switch(
+                    value: brand.isVerified,
+                    onChanged: onToggle,
+                    activeThumbColor: cs.primary,
+                  ),
+                ],
+              ),
             ),
             const SizedBox(width: AppSpacing.md),
             IconButton(
+              tooltip: 'עריכת מותג',
               icon: const Icon(Icons.edit),
               color: cs.outline,
               onPressed: onEdit,

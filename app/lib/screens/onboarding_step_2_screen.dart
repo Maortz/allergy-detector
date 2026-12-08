@@ -86,6 +86,7 @@ class _OnboardingStep2ScreenState extends State<OnboardingStep2Screen> {
                       ),
                     ),
                     IconButton(
+                      tooltip: 'סגור',
                       icon: const Icon(Icons.close),
                       onPressed: () => Navigator.pop(context),
                     ),
