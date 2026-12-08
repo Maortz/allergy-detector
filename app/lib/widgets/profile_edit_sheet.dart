@@ -128,6 +128,7 @@ class _ProfileEditSheetContentState extends State<_ProfileEditSheetContent> {
                           .copyWith(color: cs.onSurface),
                     ),
                     IconButton(
+                      tooltip: 'סגור',
                       icon: const Icon(Icons.close),
                       onPressed: () => Navigator.pop(context),
                     ),

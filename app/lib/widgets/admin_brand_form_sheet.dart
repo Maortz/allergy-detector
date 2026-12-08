@@ -208,6 +208,7 @@ class _BrandFormSheetContentState extends State<_BrandFormSheetContent> {
                       style: AppTypography.h3,
                     ),
                     IconButton(
+                      tooltip: 'סגור',
                       icon: const Icon(Icons.close),
                       onPressed: () => Navigator.pop(context),
                     ),
@@ -320,23 +321,26 @@ class _BrandFormSheetContentState extends State<_BrandFormSheetContent> {
                       style: AppTypography.labelBold
                           .copyWith(color: cs.onSurface),
                     ),
-                    Row(
-                      children: [
-                        Switch(
-                          value: _isVerified,
-                          onChanged: (v) => setState(() => _isVerified = v),
-                          activeThumbColor: cs.primary,
-                        ),
-                        const SizedBox(width: AppSpacing.sm),
-                        Text(
-                          _isVerified ? 'מותג מאומת' : 'לא מאומת',
-                          style: AppTypography.labelBold.copyWith(
-                            color: _isVerified
-                                ? cs.primary
-                                : cs.onSurfaceVariant,
+                    // Merged so the Switch is announced with its label.
+                    MergeSemantics(
+                      child: Row(
+                        children: [
+                          Switch(
+                            value: _isVerified,
+                            onChanged: (v) => setState(() => _isVerified = v),
+                            activeThumbColor: cs.primary,
                           ),
-                        ),
-                      ],
+                          const SizedBox(width: AppSpacing.sm),
+                          Text(
+                            _isVerified ? 'מותג מאומת' : 'לא מאומת',
+                            style: AppTypography.labelBold.copyWith(
+                              color: _isVerified
+                                  ? cs.primary
+                                  : cs.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                     Text(
                       _isVerified

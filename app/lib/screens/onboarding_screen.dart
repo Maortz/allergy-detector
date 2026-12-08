@@ -82,9 +82,6 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                       icon: const Icon(Icons.close),
                       color: cs.onSurfaceVariant,
                       tooltip: 'סגור',
-                      visualDensity: VisualDensity.compact,
-                      padding: EdgeInsets.zero,
-                      constraints: const BoxConstraints(),
                     ),
                     Text(
                       'SafeBite',

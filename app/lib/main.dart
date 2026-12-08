@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'screens/onboarding_screen.dart';
 import 'screens/main_container.dart';
+import 'core/app_locale.dart';
 import 'core/app_services_scope.dart';
 import 'core/app_services.dart';
 import 'core/app_services_selector.dart';
@@ -87,13 +87,9 @@ class _MyAppState extends State<MyApp> {
         child: MaterialApp(
           title: 'גלאי אלרגנים',
           debugShowCheckedModeBanner: false,
-          locale: const Locale('he'),
-          supportedLocales: const [Locale('he')],
-          localizationsDelegates: const [
-            GlobalMaterialLocalizations.delegate,
-            GlobalWidgetsLocalizations.delegate,
-            GlobalCupertinoLocalizations.delegate,
-          ],
+          locale: AppLocale.locale,
+          supportedLocales: AppLocale.supportedLocales,
+          localizationsDelegates: AppLocale.localizationsDelegates,
           theme: buildAppTheme(),
           darkTheme: buildDarkAppTheme(),
           themeMode: _themeMode,

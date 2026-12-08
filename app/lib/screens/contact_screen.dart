@@ -389,28 +389,32 @@ class _ContactScreenState extends State<ContactScreen> {
     VoidCallback? onTap,
   }) {
     final cs = Theme.of(context).colorScheme;
-    final content = Padding(
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.md,
-        vertical: AppSpacing.sm,
-      ),
-      child: Row(
-        children: [
-          Icon(icon, size: 24, color: cs.primary),
-          const SizedBox(width: AppSpacing.sm),
-          Expanded(
-            child: Text(
-              label,
-              style: AppTypography.labelBold
-                  .copyWith(color: cs.onSurface),
+    // minHeight keeps every row (tappable or not) at the 48 dp tap target.
+    final content = ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: kMinInteractiveDimension),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.md,
+          vertical: AppSpacing.sm,
+        ),
+        child: Row(
+          children: [
+            Icon(icon, size: 24, color: cs.primary),
+            const SizedBox(width: AppSpacing.sm),
+            Expanded(
+              child: Text(
+                label,
+                style: AppTypography.labelBold
+                    .copyWith(color: cs.onSurface),
+              ),
             ),
-          ),
-          Text(
-            value,
-            style: AppTypography.bodyMd
-                .copyWith(color: cs.onSurfaceVariant),
-          ),
-        ],
+            Text(
+              value,
+              style: AppTypography.bodyMd
+                  .copyWith(color: cs.onSurfaceVariant),
+            ),
+          ],
+        ),
       ),
     );
 
