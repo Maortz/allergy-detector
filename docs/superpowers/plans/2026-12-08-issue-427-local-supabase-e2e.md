@@ -6,6 +6,8 @@
 
 **Architecture:** Small bash scripts under `scripts/e2e/` (one job each) wrap the Supabase CLI and always take the stack location from `SUPABASE_WORKDIR` (default: repo root) and values from `supabase status -o env`. The parity checker is a dependency-free Dart CLI in `app/tool/` with pure, unit-tested parsing/diff functions; it queries `pg_catalog` through `docker exec` into the stack's `supabase_db_<project_id>` container (no host `psql` needed). Android gets a `debug` source-set network security config only. `Justfile` recipes and `docs/testing/local-supabase-e2e.md` tie it together.
 
+> **Revised in review (PR #465):** `scripts/e2e/adb-reverse.sh` and the `e2e-adb-reverse` recipe were dropped because they duplicated the existing `adb-reverse` Justfile recipe. That recipe is now the single reverse helper: `just adb-reverse [device] [port]`. With no device it picks the first real device (as `run-device` does); pass an emulator serial for the E2E flow. The port defaults to `api_port` (54321); pass another one for an isolated stack. Task 3 Step 3 and its `adb-reverse.sh` checks are kept below as history only. For the current text, the committed `Justfile` and `docs/testing/local-supabase-e2e.md` are authoritative.
+
 **Tech Stack:** bash (`set -euo pipefail`), Supabase CLI 2.x, Docker, Dart (`dart:io` only), `flutter_test`, Android manifest merger / network security config, `just`.
 
 **Spec:** GitHub issue #427 (`gh issue view 427 --repo Maortz/allergy-detector`), parent epic #425. Downstream consumers: #428 (seed script reads the service-role key from `supabase status -o env`, never from our file) and #431 (runner calls `scripts/e2e/supabase-up.sh` and uses `--dart-define-from-file=app/e2e.env.json` plus `E2E=true`).
@@ -46,11 +48,10 @@
 | `scripts/e2e/write-dart-defines.sh` | create | stdin `supabase status -o env` → `{SUPABASE_URL, SUPABASE_KEY}` JSON, local-only guard |
 | `scripts/e2e/supabase-up.sh` | create | The one command: start → `db reset --local` → write dart-define file |
 | `scripts/e2e/check-schema-parity.sh` | create | Resolve `supabase_db_<project_id>` from `config.toml`, run the Dart tool |
-| `scripts/e2e/adb-reverse.sh` | create | `adb [-s serial] reverse tcp:<port> tcp:<port>`, port read from the dart-define file |
 | `.gitignore` | modify | ignore `app/e2e.env.json` |
 | `app/android/app/src/debug/res/xml/network_security_config.xml` | create | debug-only cleartext domains |
 | `app/android/app/src/debug/AndroidManifest.xml` | modify | point `<application>` at the config |
-| `Justfile` | modify | `e2e-up`, `e2e-parity`, `e2e-adb-reverse`, `e2e-run` recipes |
+| `Justfile` | modify | `e2e-up`, `e2e-parity`, `e2e-run` recipes; existing `adb-reverse` gains a `port` parameter and accepts an emulator serial |
 | `docs/testing/local-supabase-e2e.md` | create | usage, ports, emulator connectivity, teardown, isolated stack, manual checks |
 | `CLAUDE.md` | modify | one-paragraph pointer under "Commands" |
 
@@ -609,7 +610,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 
 **Interfaces:**
 - Consumes: `scripts/e2e/write-dart-defines.sh` (Task 2), `app/tool/schema_parity.dart` CLI (Task 1).
-- Produces (for #431): `scripts/e2e/supabase-up.sh` (env `SUPABASE_WORKDIR` default repo root, `E2E_ENV_FILE` default `app/e2e.env.json`); `scripts/e2e/check-schema-parity.sh` (env `SUPABASE_WORKDIR`; exit 0/1/2); `scripts/e2e/adb-reverse.sh [serial]` (env `E2E_ENV_FILE`).
+- Produces (for #431): `scripts/e2e/supabase-up.sh` (env `SUPABASE_WORKDIR` default repo root, `E2E_ENV_FILE` default `app/e2e.env.json`); `scripts/e2e/check-schema-parity.sh` (env `SUPABASE_WORKDIR`; exit 0/1/2); Android reverse via the existing `just adb-reverse <serial> [port]` recipe.
 
 - [ ] **Step 1: Create `scripts/e2e/supabase-up.sh`**
 
@@ -705,7 +706,7 @@ exec dart tool/schema_parity.dart \
 
 (`dart tool/…`, not `dart run tool/…`: `dart run` prints "Running build hooks..." for this package's native-asset deps.)
 
-- [ ] **Step 3: Create `scripts/e2e/adb-reverse.sh`**
+- [ ] **Step 3: Create `scripts/e2e/adb-reverse.sh`** (superseded in review: the script was dropped in favour of the existing `just adb-reverse` recipe; kept here as history)
 
 ```bash
 #!/usr/bin/env bash
@@ -849,7 +850,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 - Modify: `CLAUDE.md` (Commands section, after the paragraph that starts "A `Justfile` at the repo root")
 
 **Interfaces:**
-- Consumes: the three scripts from Task 3. Existing recipes (`supabase-down`, `run-emulator`, `adb-reverse`) stay unchanged.
+- Consumes: the three scripts from Task 3. Existing recipes (`supabase-down`, `run-emulator`) stay unchanged; `adb-reverse` gains a `port` parameter (revised in review).
 
 - [ ] **Step 1: Add the Justfile section** (4-space recipe indent like the rest of the file):
 
@@ -865,16 +866,13 @@ e2e-up:
 e2e-parity:
     scripts/e2e/check-schema-parity.sh
 
-# adb reverse the local API port so 127.0.0.1 works on an emulator/device.
-e2e-adb-reverse device="":
-    scripts/e2e/adb-reverse.sh {{device}}
-
-# Run the app against the local stack (after e2e-up; Android: e2e-adb-reverse).
+# Android: first `just adb-reverse <serial>` so the file's 127.0.0.1 URL works.
+# Run the app against the local stack (after e2e-up).
 e2e-run device="chrome":
     cd {{app_dir}} && flutter run --dart-define-from-file=e2e.env.json -d {{device}}
 ```
 
-Verify (no execution): `just --justfile <repo>/Justfile --list` lists the four `e2e-*` recipes with their comments; `just --justfile <repo>/Justfile --dry-run e2e-up` prints the two script lines and exits 0 without running them.
+Verify (no execution): `just --justfile <repo>/Justfile --list` lists the three `e2e-*` recipes with their comments; `just --justfile <repo>/Justfile --dry-run e2e-up` prints the two script lines and exits 0 without running them.
 
 - [ ] **Step 2: Create `docs/testing/local-supabase-e2e.md`** with this content:
 
@@ -914,7 +912,7 @@ flutter run --dart-define-from-file=e2e.env.json -d chrome          # or: just e
 Recommended: `adb reverse`, so the same `http://127.0.0.1:54321` URL works on web and Android.
 
 ```bash
-scripts/e2e/adb-reverse.sh emulator-5554                             # or: just e2e-adb-reverse emulator-5554
+just adb-reverse emulator-5554                                       # or: adb -s emulator-5554 reverse tcp:54321 tcp:54321
 flutter run --dart-define-from-file=e2e.env.json -d emulator-5554   # from app/
 ```
 
@@ -1085,7 +1083,7 @@ Closes #427
 - `scripts/e2e/supabase-up.sh` (`just e2e-up`): `supabase start` → `supabase db reset --local` → writes git-ignored `app/e2e.env.json` (`SUPABASE_URL` + anon `SUPABASE_KEY` only; refuses non-local URLs; never the service-role key). Exits non-zero on any failure. Honours `SUPABASE_WORKDIR` / `E2E_ENV_FILE`.
 - Schema parity: `scripts/e2e/check-schema-parity.sh` → `app/tool/schema_parity.dart` fails when any table, function, type, trigger, RLS flag or RLS policy declared in `supabase/schema.sql` is absent from the migrated DB (via `docker exec supabase_db_<project_id> psql`). Parser unit-tested in `app/test/tool/schema_parity_test.dart`.
 - Android: debug-only `network_security_config.xml` allowing cleartext to `127.0.0.1`, `localhost`, `10.0.2.2`. Main/profile manifests untouched.
-- Emulator connectivity: `scripts/e2e/adb-reverse.sh` (`just e2e-adb-reverse`), so a single `http://127.0.0.1:54321` URL works on web and Android. `10.0.2.2` documented as the alternative.
+- Emulator connectivity: the existing `just adb-reverse <serial> [port]` recipe, so a single `http://127.0.0.1:54321` URL works on web and Android. `10.0.2.2` documented as the alternative.
 - Docs: `docs/testing/local-supabase-e2e.md` (usage, ports, teardown, isolated stack); `Justfile` `e2e-*` recipes; CLAUDE.md pointer.
 
 ## Verification
@@ -1103,7 +1101,7 @@ Closes #427
 
 ## Manual checks left for a human
 - [ ] `just e2e-up`, then `flutter run --dart-define-from-file=e2e.env.json -d chrome` (from `app/`): onboarding shows the 8-allergen grid from `seed.sql`, and a new anonymous row appears in local `auth.users`.
-- [ ] Same on the `pixel` emulator after `just e2e-adb-reverse <serial>`: allergen grid loads, and a new anonymous `auth.users` row appears.
+- [ ] Same on the `pixel` emulator after `just adb-reverse <serial>`: allergen grid loads, and a new anonymous `auth.users` row appears.
 - (Automated runs were not done on a real Chrome window or the emulator. The REST and auth probes above exercise the same endpoints.)
 
 ## Observations (out of scope)

@@ -66,18 +66,29 @@ emulator-up:
     done
     echo "Emulator booted."
 
-# Doesn't apply to the emulator (use 10.0.2.2 instead, see run-emulator).
-# Re-run after every reconnect — adb reverse doesn't persist across them.
-# Forward Supabase's API port to a USB- or wifi-adb-connected real device.
-adb-reverse device="":
+# Makes http://127.0.0.1:<port> on the device reach the host's local Supabase.
+# No device given: the first real (non-emulator) device, as run-device uses.
+# Pass an emulator serial (e.g. emulator-5554) to use it on the emulator too;
+# the local E2E flow does this (docs/testing/local-supabase-e2e.md).
+# run-emulator doesn't need it: it uses 10.0.2.2 instead.
+# port defaults to api_port; pass another one for an isolated stack.
+# Re-run after every reconnect or emulator restart — adb reverse doesn't
+# persist across them.
+# Forward Supabase's API port to an adb device or emulator.
+adb-reverse device="" port=api_port:
     #!/usr/bin/env bash
     set -euo pipefail
+    port="{{port}}"
+    if ! [[ "$port" =~ ^[0-9]+$ ]]; then
+        echo "adb-reverse: port must be a number, got '$port'" >&2
+        exit 1
+    fi
     target="{{device}}"
     if [ -z "$target" ]; then
         target=$(just _target-device)
     fi
-    adb -s "$target" reverse tcp:{{api_port}} tcp:{{api_port}}
-    echo "Reversed tcp:{{api_port}} on $target"
+    adb -s "$target" reverse "tcp:$port" "tcp:$port"
+    echo "Reversed tcp:$port on $target"
 
 # --- shared helpers (not listed in `just --list`) ---
 
@@ -163,11 +174,8 @@ e2e-up:
 e2e-parity:
     scripts/e2e/check-schema-parity.sh
 
-# adb reverse the local API port so 127.0.0.1 works on an emulator/device.
-e2e-adb-reverse device="":
-    scripts/e2e/adb-reverse.sh {{device}}
-
-# Run the app against the local stack (after e2e-up; Android: e2e-adb-reverse).
+# Android: first `just adb-reverse <serial>` so the file's 127.0.0.1 URL works.
+# Run the app against the local stack (after e2e-up).
 e2e-run device="chrome":
     cd {{app_dir}} && flutter run --dart-define-from-file=e2e.env.json -d {{device}}
 

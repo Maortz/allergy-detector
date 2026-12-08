@@ -30,12 +30,14 @@ flutter run --dart-define-from-file=e2e.env.json -d chrome          # or: just e
 
 ### Android emulator
 
-Recommended: `adb reverse`, so the same `http://127.0.0.1:54321` URL works on web and Android.
+Recommended: `adb reverse`, so the same `http://127.0.0.1:54321` URL works on web and Android. Use the existing `just adb-reverse` recipe, the one `just run-device` uses, and pass the emulator serial (with no serial it picks the first real, non-emulator device):
 
 ```bash
-scripts/e2e/adb-reverse.sh emulator-5554                             # or: just e2e-adb-reverse emulator-5554
+just adb-reverse emulator-5554                                       # or: adb -s emulator-5554 reverse tcp:54321 tcp:54321
 flutter run --dart-define-from-file=e2e.env.json -d emulator-5554   # from app/
 ```
+
+The port defaults to the Justfile's `api_port` (54321). For an [isolated stack](#isolated-stack-leave-a-shared-stack-alone), pass its port: `just adb-reverse emulator-5554 55321`.
 
 `adb reverse` does not survive an emulator restart or a device reconnect, so re-run it after either. Remove it with `adb -s emulator-5554 reverse --remove tcp:54321`.
 
@@ -90,4 +92,4 @@ SUPABASE_WORKDIR=/tmp/e2e-stack scripts/e2e/check-schema-parity.sh
 supabase --workdir /tmp/e2e-stack stop --no-backup
 ```
 
-The copy's API is then on `http://127.0.0.1:55321`, and the parity check targets `supabase_db_allergy-detector-scratch`.
+The copy's API is then on `http://127.0.0.1:55321` (on Android: `just adb-reverse <serial> 55321`), and the parity check targets `supabase_db_allergy-detector-scratch`.
