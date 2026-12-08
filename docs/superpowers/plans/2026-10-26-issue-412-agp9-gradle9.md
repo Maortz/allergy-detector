@@ -10,9 +10,9 @@
 
 **Spec:** GitHub issue #412 (`gh issue view 412 --repo Maortz/allergy-detector`). Precedent: `docs/superpowers/plans/2026-10-25-issue-404-gradle-8-14.md`. No screen spec applies.
 
-**Branch:** `agent/issue-412-agp9-gradle9` is ALREADY CREATED from up-to-date `origin/master` and checked out in the main checkout `/home/maortz/code/allergy-detector` (this plan file is the only, uncommitted, change). Do not re-create it. Execution starts at Task 1.
+**Branch:** `agent/issue-412-agp9-gradle9` is ALREADY CREATED from up-to-date `origin/master` and checked out in the main checkout `<repo>` (this plan file is the only, uncommitted, change). Do not re-create it. Execution starts at Task 1.
 
-**Shell rule:** ONE command per Bash call — no `&&`, `;` or `|` chaining. Use absolute paths / `git -C /home/maortz/code/allergy-detector`. Flutter commands run with CWD `/home/maortz/code/allergy-detector/app` (`$APP` below). If your CWD is already `app/`, do not prefix `cd app` (fails with `app/app does not exist`). `flutter pub get` also accepts `--directory $APP`; `flutter analyze` accepts absolute paths (`flutter analyze $APP/lib $APP/test`).
+**Shell rule:** ONE command per Bash call — no `&&`, `;` or `|` chaining. Use absolute paths / `git -C <repo>`. Flutter commands run with CWD `<repo>/app` (`$APP` below). If your CWD is already `app/`, do not prefix `cd app` (fails with `app/app does not exist`). `flutter pub get` also accepts `--directory $APP`; `flutter analyze` accepts absolute paths (`flutter analyze $APP/lib $APP/test`).
 
 ## Research findings (done during planning — do not redo)
 
@@ -86,7 +86,7 @@ Expected: `✓ Built …app-debug.apk` preceded by three warnings beginning `War
 
 - [ ] **Step 3: Resolve dependencies**
 
-Run: `flutter pub get --directory /home/maortz/code/allergy-detector/app`
+Run: `flutter pub get --directory <repo>/app`
 Expected: exit 0, output contains `> device_info_plus 12.4.0 (was 9.1.2)` (version may be a newer 12.x patch; must be 12.x). If resolution fails → STOP (contingency below).
 
 - [ ] **Step 4: Prove the build works and the deprecation warnings are gone**
@@ -96,11 +96,11 @@ Expected: `✓ Built build/app/outputs/flutter-apk/app-debug.apk`. Output must c
 
 Contingencies (do not improvise beyond these):
 - Flutter names a higher floor than the table → bump to exactly that version, rerun, note it in the PR body.
-- Any other plugin fails (AAR metadata, compile error against AGP 9 / KGP 2.3.20), dependency resolution fails, or Gradle OOMs (`Java heap space`, daemon disappeared) → STOP: revert with `git -C /home/maortz/code/allergy-detector checkout -- app/android/gradle/wrapper/gradle-wrapper.properties app/android/settings.gradle.kts app/pubspec.yaml`, comment the error on #412, release the claim (Task 3 Step 10 command), return `STOPPED <error summary>`.
+- Any other plugin fails (AAR metadata, compile error against AGP 9 / KGP 2.3.20), dependency resolution fails, or Gradle OOMs (`Java heap space`, daemon disappeared) → STOP: revert with `git -C <repo> checkout -- app/android/gradle/wrapper/gradle-wrapper.properties app/android/settings.gradle.kts app/pubspec.yaml`, comment the error on #412, release the claim (Task 3 Step 10 command), return `STOPPED <error summary>`.
 
 - [ ] **Step 5: Confirm the diff is exactly three files**
 
-Run: `git -C /home/maortz/code/allergy-detector status --short`
+Run: `git -C <repo> status --short`
 Expected: ` M app/android/gradle/wrapper/gradle-wrapper.properties`, ` M app/android/settings.gradle.kts`, ` M app/pubspec.yaml`, plus `?? docs/superpowers/plans/2026-10-26-issue-412-agp9-gradle9.md`. Nothing else (no `gradle.properties`, `build/`, `.gradle/`, `local.properties`, `pubspec.lock`, `gradlew*`).
 
 ### Task 2: Full Flutter verification (one command per call, CWD `$APP`)
@@ -112,11 +112,11 @@ Expected: ` M app/android/gradle/wrapper/gradle-wrapper.properties`, ` M app/and
 ### Task 3: A6–A9 — Spec index, drift check, commit, PR, issue hand-off
 
 - [ ] **Step 1 (A6):** No change — Android build-toolchain change only; no screens affected, so `docs/superpowers/specs/2026-05-19-stitch-screens/index.md` is NOT modified. State this in the PR body.
-- [ ] **Step 2 (A7 drift):** `git -C /home/maortz/code/allergy-detector fetch origin`
-- [ ] **Step 3 (A7 drift):** `git -C /home/maortz/code/allergy-detector log origin/master..HEAD --oneline`
+- [ ] **Step 2 (A7 drift):** `git -C <repo> fetch origin`
+- [ ] **Step 3 (A7 drift):** `git -C <repo> log origin/master..HEAD --oneline`
   Expected: empty. If any commit appears that you did not author → STOP (release claim, return `STOPPED foreign commits on branch`).
-- [ ] **Step 4 (A8 stage):** `git -C /home/maortz/code/allergy-detector add app/android/gradle/wrapper/gradle-wrapper.properties app/android/settings.gradle.kts app/pubspec.yaml docs/superpowers/plans/2026-10-26-issue-412-agp9-gradle9.md`
-- [ ] **Step 5 (A8 commit):** one `git -C /home/maortz/code/allergy-detector commit -F <tmpfile>` (write the message file under `/tmp`, never in the repo) with message:
+- [ ] **Step 4 (A8 stage):** `git -C <repo> add app/android/gradle/wrapper/gradle-wrapper.properties app/android/settings.gradle.kts app/pubspec.yaml docs/superpowers/plans/2026-10-26-issue-412-agp9-gradle9.md`
+- [ ] **Step 5 (A8 commit):** one `git -C <repo> commit -F <tmpfile>` (write the message file under `/tmp`, never in the repo) with message:
 
 ```
 chore(android): bump Gradle 9.1.0, AGP 9.0.1, KGP 2.3.20 (#412)
@@ -135,8 +135,8 @@ and share_plus still apply KGP).
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
 
-- [ ] **Step 6 (A8 re-check):** rerun `git -C /home/maortz/code/allergy-detector log origin/master..HEAD --oneline` → exactly one line, your commit.
-- [ ] **Step 7 (A8 push + PR):** `git -C /home/maortz/code/allergy-detector push -u origin agent/issue-412-agp9-gradle9`, then (separate call) `gh pr create --repo Maortz/allergy-detector --base master --head agent/issue-412-agp9-gradle9 --title "chore(android): bump Gradle 9.1.0 / AGP 9.0.1 / KGP 2.3.20 (#412)" --body-file <tmpfile under /tmp>` where the body contains, in order:
+- [ ] **Step 6 (A8 re-check):** rerun `git -C <repo> log origin/master..HEAD --oneline` → exactly one line, your commit.
+- [ ] **Step 7 (A8 push + PR):** `git -C <repo> push -u origin agent/issue-412-agp9-gradle9`, then (separate call) `gh pr create --repo Maortz/allergy-detector --base master --head agent/issue-412-agp9-gradle9 --title "chore(android): bump Gradle 9.1.0 / AGP 9.0.1 / KGP 2.3.20 (#412)" --body-file <tmpfile under /tmp>` where the body contains, in order:
   - `Closes #412`
   - Summary: the version table; the device_info_plus `^9.1.2 → ^12.4.0` bump and why (AAR-metadata failure; why not 13.x); the scope note (flags stay false — Flutter template does the same; newDsl/builtInKotlin blocked upstream; `kotlin-android` kept for CI Flutter 3.41.7).
   - Verification (verbatim from this session): baseline warning lines (Task 1 Step 1); build success line and explicit statement "no `will soon be dropped` warnings"; residual KGP-usage warnings quoted as known follow-ups; `flutter analyze lib test` → No issues found!; `flutter test` → All tests passed!
@@ -147,7 +147,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 - [ ] **Step 8 (A9 CI):** `gh pr checks <PR#> --repo Maortz/allergy-detector --watch` — `Build debug APK` (Flutter 3.41.7) must be green. If it fails: read `gh run view <run-id> --repo Maortz/allergy-detector --log-failed`. If the failure is 3.41.7 not supporting AGP 9.0.1 / Gradle 9.1.0 (or anything outside Task 1's contingencies), do NOT bump the CI Flutter version in this PR — comment the log excerpt on the PR and on #412, release the claim, return `STOPPED CI Flutter 3.41.7 incompatible with AGP 9: <summary>`.
 - [ ] **Step 9 (A9 comment):** `gh issue comment 412 --repo Maortz/allergy-detector --body "Implementation PR: <PR URL> — Gradle 9.1.0 / AGP 9.0.1 / KGP 2.3.20 + device_info_plus ^12.4.0; debug APK builds on Flutter 3.47.7 with no 'will soon be dropped' warnings. newDsl/builtInKotlin intentionally stay false (blocked upstream; see PR)."`
 - [ ] **Step 10 (A9 release):** `gh issue edit 412 --repo Maortz/allergy-detector --remove-label agent-in-progress`
-- [ ] **Step 11 (A9 return):** `git -C /home/maortz/code/allergy-detector checkout master` then (separate call) `git -C /home/maortz/code/allergy-detector status --short` → clean.
+- [ ] **Step 11 (A9 return):** `git -C <repo> checkout master` then (separate call) `git -C <repo> status --short` → clean.
 
 ## Staff-level standards
 

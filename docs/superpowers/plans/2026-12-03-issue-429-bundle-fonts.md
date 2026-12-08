@@ -12,9 +12,9 @@
 
 ## Global Constraints
 
-- **Worktree only.** All work happens in `W = /home/maortz/code/allergy-detector/.claude/worktrees/issue-429` on branch `agent/issue-429-bundle-fonts`. That branch already exists and is based on `origin/master` @ `7066d05`. Never check out a branch in `/home/maortz/code/allergy-detector`, because other agents share it.
+- **Worktree only.** All work happens in `W = <repo>/.claude/worktrees/issue-429` on branch `agent/issue-429-bundle-fonts`. That branch already exists and is based on `origin/master` @ `7066d05`. Never check out a branch in `<repo>`, because other agents share it.
 - **One shell command per Bash call.** No `&&`, `;`, `||` or pipes. Use absolute paths, `git -C W …` and `env -C W/app flutter …`. CWD resets between calls.
-- `flutter`/`dart` run from `W/app`, as in `env -C /home/maortz/code/allergy-detector/.claude/worktrees/issue-429/app flutter test`.
+- `flutter`/`dart` run from `W/app`, as in `env -C <repo>/.claude/worktrees/issue-429/app flutter test`.
 - Never `pumpAndSettle` in `test/search_scan_screen_test.dart`. This plan does not touch that file.
 - Font files come only from the official repos below: `uswds/public-sans`, the `rsms/inter` release, and `notofonts/notofonts.github.io` plus `google/fonts` for the Noto OFL. Every URL is pinned to a tag or commit SHA. The SIL OFL 1.1 text is committed next to each family. Downloads go to a **new empty** scratch dir and are only copied into the repo after the checksums match.
 - Bundle only the weights `AppTypography` uses. **Public Sans:** 600, 700. **Inter:** 400, 500, 600. **Noto Sans Hebrew:** 400, 500, 600, 700, which covers every weight any style uses.
@@ -93,12 +93,12 @@ Clinical Clarity RTL specifies only Public Sans (headings) and Inter (body/label
 
 **Files:** none changed.
 
-- [ ] **Step 1: Confirm worktree state.** Run `git -C /home/maortz/code/allergy-detector/.claude/worktrees/issue-429 status --short`. Expected: only `?? docs/superpowers/plans/2026-12-03-issue-429-bundle-fonts.md`. Then run `git -C /home/maortz/code/allergy-detector/.claude/worktrees/issue-429 rev-parse --abbrev-ref HEAD`. Expected: `agent/issue-429-bundle-fonts`.
-- [ ] **Step 2: Install dependencies.** Run `env -C /home/maortz/code/allergy-detector/.claude/worktrees/issue-429/app flutter pub get`. Expected: `Got dependencies!`
-- [ ] **Step 3: Build web (before).** Run `env -C /home/maortz/code/allergy-detector/.claude/worktrees/issue-429/app flutter build web --release` (timeout 600000). Expected: `✓ Built build/web`.
-- [ ] **Step 4: Record web size (before).** Run `du -sb /home/maortz/code/allergy-detector/.claude/worktrees/issue-429/app/build/web` and write the bytes down as `WEB_BEFORE`.
-- [ ] **Step 5: Build APK (before).** Run `env -C /home/maortz/code/allergy-detector/.claude/worktrees/issue-429/app flutter build apk --release` with `run_in_background: true`, because it can take more than 10 minutes. Wait for the completion notification. Expected: `✓ Built build/app/outputs/flutter-apk/app-release.apk`. If release fails for an environment reason, use `--debug` for both the before and after builds and say so in the PR.
-- [ ] **Step 6: Record APK size (before).** Run `stat -c %s /home/maortz/code/allergy-detector/.claude/worktrees/issue-429/app/build/app/outputs/flutter-apk/app-release.apk` and write it down as `APK_BEFORE`.
+- [ ] **Step 1: Confirm worktree state.** Run `git -C <repo>/.claude/worktrees/issue-429 status --short`. Expected: only `?? docs/superpowers/plans/2026-12-03-issue-429-bundle-fonts.md`. Then run `git -C <repo>/.claude/worktrees/issue-429 rev-parse --abbrev-ref HEAD`. Expected: `agent/issue-429-bundle-fonts`.
+- [ ] **Step 2: Install dependencies.** Run `env -C <repo>/.claude/worktrees/issue-429/app flutter pub get`. Expected: `Got dependencies!`
+- [ ] **Step 3: Build web (before).** Run `env -C <repo>/.claude/worktrees/issue-429/app flutter build web --release` (timeout 600000). Expected: `✓ Built build/web`.
+- [ ] **Step 4: Record web size (before).** Run `du -sb <repo>/.claude/worktrees/issue-429/app/build/web` and write the bytes down as `WEB_BEFORE`.
+- [ ] **Step 5: Build APK (before).** Run `env -C <repo>/.claude/worktrees/issue-429/app flutter build apk --release` with `run_in_background: true`, because it can take more than 10 minutes. Wait for the completion notification. Expected: `✓ Built build/app/outputs/flutter-apk/app-release.apk`. If release fails for an environment reason, use `--debug` for both the before and after builds and say so in the PR.
+- [ ] **Step 6: Record APK size (before).** Run `stat -c %s <repo>/.claude/worktrees/issue-429/app/build/app/outputs/flutter-apk/app-release.apk` and write it down as `APK_BEFORE`.
 
 ### Task 1: `AppFonts` constants + Hebrew fallback on every `AppTypography` style
 
@@ -152,7 +152,7 @@ void main() {
 
 These use `testWidgets`, not `test`, for the same reason as `app_theme_test.dart`: google_fonts starts async loads, and those must stay inside the test zone.
 
-- [ ] **Step 2: Run it to verify it fails.** Run `env -C /home/maortz/code/allergy-detector/.claude/worktrees/issue-429/app flutter test test/unit/theme/app_fonts_test.dart`. Expected: compile errors saying `app_fonts.dart` and `AppTypography.all` do not exist.
+- [ ] **Step 2: Run it to verify it fails.** Run `env -C <repo>/.claude/worktrees/issue-429/app flutter test test/unit/theme/app_fonts_test.dart`. Expected: compile errors saying `app_fonts.dart` and `AppTypography.all` do not exist.
 
 - [ ] **Step 3: Implement.**
   - Create `lib/theme/app_fonts.dart` with the constants in the Interfaces block. Use a class doc comment that explains why the fallback is needed (Public Sans and Inter have no Hebrew glyphs) and that the family is declared under pubspec `fonts:`. Write `AppTypography` in backticks, not `[AppTypography]`, so there is no import just for the doc.
@@ -164,11 +164,11 @@ These use `testWidgets`, not `test`, for the same reason as `app_theme_test.dart
   - Replace each `GoogleFonts.publicSans(`/`GoogleFonts.inter(` call in the 17 getters with `_publicSans(`/`_inter(`, keeping every existing size, weight, height and comment unchanged.
   - Add the `all` getter after `brandInitial`, with a doc comment saying it is used by theme-wide tests and test-bootstrap font preloading, and that new tokens must be added there too. Add a short comment above the helpers about bundled assets plus the fallback.
 
-- [ ] **Step 4: Run the tests to verify they pass.** Run `env -C /home/maortz/code/allergy-detector/.claude/worktrees/issue-429/app flutter test test/unit/theme/app_fonts_test.dart test/unit/theme/app_typography_test.dart`. Expected: `All tests passed!`
+- [ ] **Step 4: Run the tests to verify they pass.** Run `env -C <repo>/.claude/worktrees/issue-429/app flutter test test/unit/theme/app_fonts_test.dart test/unit/theme/app_typography_test.dart`. Expected: `All tests passed!`
 
 - [ ] **Step 5: Commit.** This commit also carries the plan file.
-  - `git -C /home/maortz/code/allergy-detector/.claude/worktrees/issue-429 add app/lib/theme/app_fonts.dart app/lib/theme/app_typography.dart app/test/unit/theme/app_fonts_test.dart docs/superpowers/plans/2026-12-03-issue-429-bundle-fonts.md`
-  - `git -C /home/maortz/code/allergy-detector/.claude/worktrees/issue-429 commit -m "feat(theme): Hebrew fontFamilyFallback on every AppTypography style (#429)" -m "Adds AppFonts (NotoSansHebrew fallback family) and AppTypography.all; every Public Sans / Inter token now chains to Noto Sans Hebrew." -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"`
+  - `git -C <repo>/.claude/worktrees/issue-429 add app/lib/theme/app_fonts.dart app/lib/theme/app_typography.dart app/test/unit/theme/app_fonts_test.dart docs/superpowers/plans/2026-12-03-issue-429-bundle-fonts.md`
+  - `git -C <repo>/.claude/worktrees/issue-429 commit -m "feat(theme): Hebrew fontFamilyFallback on every AppTypography style (#429)" -m "Adds AppFonts (NotoSansHebrew fallback family) and AppTypography.all; every Public Sans / Inter token now chains to Noto Sans Hebrew." -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"`
 
 ### Task 2: Bundle the font files + test bootstrap that loads them
 
@@ -264,7 +264,7 @@ double _width(String text, TextStyle style) {
 
 The measured values from planning were about 92 px against a 180 px box width at 20 px, so the `0.75` ratio has wide margin. The new tests must not use `pumpAndSettle`.
 
-- [ ] **Step 2: Run it to verify it fails.** Run `env -C /home/maortz/code/allergy-detector/.claude/worktrees/issue-429/app flutter test test/unit/theme/app_fonts_test.dart`. Expected: FAIL. The width tests fail because widths equal the box width, the bootstrap test fails because fetching is still `true`, and the asset tests fail because the files are not in the manifest.
+- [ ] **Step 2: Run it to verify it fails.** Run `env -C <repo>/.claude/worktrees/issue-429/app flutter test test/unit/theme/app_fonts_test.dart`. Expected: FAIL. The width tests fail because widths equal the box width, the bootstrap test fails because fetching is still `true`, and the asset tests fail because the files are not in the manifest.
 
 - [ ] **Step 3: Download the fonts into a new empty scratch dir.** Run each command separately.
   1. `mkdir /tmp/claude-1000/s/190238241564/scratchpad/fonts-429` (it must not exist yet; if it does, pick `fonts-429-b` and use that path below).
@@ -285,12 +285,12 @@ The measured values from planning were about 92 px against a 180 px box width at
   - Then run `file` with the 9 `.ttf` paths. Each must be `TrueType Font data`.
 
 - [ ] **Step 5: Copy into the repo.** Run each command separately.
-  1. `mkdir -p /home/maortz/code/allergy-detector/.claude/worktrees/issue-429/app/assets/fonts/google_fonts`
-  2. `mkdir -p /home/maortz/code/allergy-detector/.claude/worktrees/issue-429/app/assets/fonts/noto_sans_hebrew`
+  1. `mkdir -p <repo>/.claude/worktrees/issue-429/app/assets/fonts/google_fonts`
+  2. `mkdir -p <repo>/.claude/worktrees/issue-429/app/assets/fonts/noto_sans_hebrew`
   3. `cp` the 3 Inter TTFs, the 2 Public Sans TTFs and `PublicSans-OFL.txt` (6 source paths) into `…/app/assets/fonts/google_fonts/`.
-  4. `cp /tmp/claude-1000/s/190238241564/scratchpad/fonts-429/inter/LICENSE.txt /home/maortz/code/allergy-detector/.claude/worktrees/issue-429/app/assets/fonts/google_fonts/Inter-OFL.txt`
+  4. `cp /tmp/claude-1000/s/190238241564/scratchpad/fonts-429/inter/LICENSE.txt <repo>/.claude/worktrees/issue-429/app/assets/fonts/google_fonts/Inter-OFL.txt`
   5. `cp` the 4 `NotoSansHebrew-*.ttf` files into `…/app/assets/fonts/noto_sans_hebrew/`.
-  6. `cp /tmp/claude-1000/s/190238241564/scratchpad/fonts-429/NotoSansHebrew-OFL.txt /home/maortz/code/allergy-detector/.claude/worktrees/issue-429/app/assets/fonts/noto_sans_hebrew/OFL.txt`
+  6. `cp /tmp/claude-1000/s/190238241564/scratchpad/fonts-429/NotoSansHebrew-OFL.txt <repo>/.claude/worktrees/issue-429/app/assets/fonts/noto_sans_hebrew/OFL.txt`
 
   **Do not rename the TTFs.** google_fonts matches on `<Family>-<Weight>` and Flutter `fonts:` refers to the exact paths.
 
@@ -332,16 +332,16 @@ The Noto TTFs are deliberately **not** in the `assets:` dir list. They are decla
   - In `test/flutter_test_config.dart`, write `Future<void> testExecutable(FutureOr<void> Function() testMain) async { await loadBundledFonts(); await testMain(); }`. Import `dart:async` and `helpers/bundled_fonts.dart`, and add a doc comment saying it is the global bootstrap for every file under `test/`.
 
 - [ ] **Step 8: Fetch packages and run the new tests.**
-  1. `env -C /home/maortz/code/allergy-detector/.claude/worktrees/issue-429/app flutter pub get`
-  2. `env -C /home/maortz/code/allergy-detector/.claude/worktrees/issue-429/app flutter test test/unit/theme/app_fonts_test.dart`
+  1. `env -C <repo>/.claude/worktrees/issue-429/app flutter pub get`
+  2. `env -C <repo>/.claude/worktrees/issue-429/app flutter test test/unit/theme/app_fonts_test.dart`
 
   Expected: `All tests passed!` with no `google_fonts was unable to load` lines in the output.
 
-- [ ] **Step 9: Run the full suite** to catch layout changes from real metrics. Run `env -C /home/maortz/code/allergy-detector/.claude/worktrees/issue-429/app flutter test` (timeout 600000). Expected: `All tests passed!` with a count of 727 plus the new tests. Planning probed this exact setup and all 727 existing tests passed. If something does fail, follow superpowers:systematic-debugging. Fix the brittle assertion, and do not weaken the fonts or the bootstrap.
+- [ ] **Step 9: Run the full suite** to catch layout changes from real metrics. Run `env -C <repo>/.claude/worktrees/issue-429/app flutter test` (timeout 600000). Expected: `All tests passed!` with a count of 727 plus the new tests. Planning probed this exact setup and all 727 existing tests passed. If something does fail, follow superpowers:systematic-debugging. Fix the brittle assertion, and do not weaken the fonts or the bootstrap.
 
 - [ ] **Step 10: Commit.**
-  - `git -C /home/maortz/code/allergy-detector/.claude/worktrees/issue-429 add app/assets/fonts app/pubspec.yaml app/test/helpers/bundled_fonts.dart app/test/flutter_test_config.dart app/test/unit/theme/app_fonts_test.dart`
-  - `git -C /home/maortz/code/allergy-detector/.claude/worktrees/issue-429 commit -m "feat(fonts): bundle Public Sans, Inter and Noto Sans Hebrew; load them in test bootstrap (#429)" -m "Static TTFs for only the weights AppTypography uses, with OFL 1.1 licenses, from pinned official sources (uswds/public-sans v2.001, rsms/inter v4.1, notofonts @2a83f65). flutter_test_config.dart preloads every font with google_fonts runtime fetching disabled so tests render real glyphs." -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"`
+  - `git -C <repo>/.claude/worktrees/issue-429 add app/assets/fonts app/pubspec.yaml app/test/helpers/bundled_fonts.dart app/test/flutter_test_config.dart app/test/unit/theme/app_fonts_test.dart`
+  - `git -C <repo>/.claude/worktrees/issue-429 commit -m "feat(fonts): bundle Public Sans, Inter and Noto Sans Hebrew; load them in test bootstrap (#429)" -m "Static TTFs for only the weights AppTypography uses, with OFL 1.1 licenses, from pinned official sources (uswds/public-sans v2.001, rsms/inter v4.1, notofonts @2a83f65). flutter_test_config.dart preloads every font with google_fonts runtime fetching disabled so tests render real glyphs." -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"`
   - If `app/pubspec.lock` changed, check it with `git -C … diff --stat app/pubspec.lock`. It should not change, since no dependency changed. If it did, include it only if the diff is font-unrelated noise from `pub get`; otherwise revert it with `git -C … checkout -- app/pubspec.lock`.
 
 ### Task 3: Production startup: disable fetching, register licenses, theme-wide fallback
@@ -406,34 +406,34 @@ In `app_theme_test.dart`, add this group (it needs `import 'package:app/theme/ap
   });
 ```
 
-- [ ] **Step 2: Run them to verify they fail.** Run `env -C /home/maortz/code/allergy-detector/.claude/worktrees/issue-429/app flutter test test/unit/theme/app_fonts_test.dart test/unit/theme/app_theme_test.dart`. Expected: a compile error, because `AppFonts.configure` is undefined. Once that is added, the theme test still fails on `bodySmall` (its fallback is `null`).
+- [ ] **Step 2: Run them to verify they fail.** Run `env -C <repo>/.claude/worktrees/issue-429/app flutter test test/unit/theme/app_fonts_test.dart test/unit/theme/app_theme_test.dart`. Expected: a compile error, because `AppFonts.configure` is undefined. Once that is added, the theme test still fails on `bodySmall` (its fallback is `null`).
 
 - [ ] **Step 3: Implement.**
   - In `app_fonts.dart`, import `package:flutter/foundation.dart` (`LicenseRegistry`, `LicenseEntryWithLineBreaks`), `package:flutter/services.dart` (`rootBundle`) and `package:google_fonts/google_fonts.dart`. Add `licenseAssets` and `configure()` as described in Interfaces. Doc comment for `configure()`: "call once at startup, before the first frame". Put the license stream in a private `static Stream<LicenseEntry> _fontLicenses() async*` that iterates `licenseAssets.entries`.
   - In `main.dart`, add `import 'theme/app_fonts.dart';` after `import 'theme/app_colors.dart';`. Directly after `WidgetsFlutterBinding.ensureInitialized();`, add the comment `// Fonts ship in the bundle (issue #429): never fetch them over the network.` followed by `AppFonts.configure();`.
   - In `app_theme.dart`, add `import 'app_fonts.dart';` and put `fontFamilyFallback: AppFonts.fallback,` right after `useMaterial3: true,` in **both** `buildAppTheme()` and `buildDarkAppTheme()`. `ThemeData` applies it to the default typography, which is then merged with the existing `textTheme`.
 
-- [ ] **Step 4: Run the tests to verify they pass.** Run `env -C /home/maortz/code/allergy-detector/.claude/worktrees/issue-429/app flutter test test/unit/theme`. Expected: `All tests passed!`
+- [ ] **Step 4: Run the tests to verify they pass.** Run `env -C <repo>/.claude/worktrees/issue-429/app flutter test test/unit/theme`. Expected: `All tests passed!`
 
 - [ ] **Step 5: Commit.**
-  - `git -C /home/maortz/code/allergy-detector/.claude/worktrees/issue-429 add app/lib/theme/app_fonts.dart app/lib/main.dart app/lib/theme/app_theme.dart app/test/unit/theme/app_fonts_test.dart app/test/unit/theme/app_theme_test.dart`
-  - `git -C /home/maortz/code/allergy-detector/.claude/worktrees/issue-429 commit -m "feat(fonts): disable google_fonts runtime fetching at startup, register OFL licenses, theme-wide Hebrew fallback (#429)" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"`
+  - `git -C <repo>/.claude/worktrees/issue-429 add app/lib/theme/app_fonts.dart app/lib/main.dart app/lib/theme/app_theme.dart app/test/unit/theme/app_fonts_test.dart app/test/unit/theme/app_theme_test.dart`
+  - `git -C <repo>/.claude/worktrees/issue-429 commit -m "feat(fonts): disable google_fonts runtime fetching at startup, register OFL licenses, theme-wide Hebrew fallback (#429)" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"`
 
 ### Task 4: Verify, measure, docs check, PR
 
 **Files:** none, beyond what earlier tasks committed. The index.md check below decides whether `docs/superpowers/specs/2026-05-19-stitch-screens/index.md` changes, and the expected answer is no.
 
-- [ ] **Step 1: Analyze.** Run `env -C /home/maortz/code/allergy-detector/.claude/worktrees/issue-429/app flutter analyze lib test`. Expected: `No issues found!` Also run `env -C /home/maortz/code/allergy-detector/.claude/worktrees/issue-429/app flutter analyze --no-fatal-infos`, which is CI's command. Expected: `No issues found!`
-- [ ] **Step 2: Full test suite.** Run `env -C /home/maortz/code/allergy-detector/.claude/worktrees/issue-429/app flutter test` (timeout 600000). Expected: `All tests passed!` Record the final count, N.
-- [ ] **Step 3: Build web (after).** Run `env -C /home/maortz/code/allergy-detector/.claude/worktrees/issue-429/app flutter build web --release`. Then run `du -sb /home/maortz/code/allergy-detector/.claude/worktrees/issue-429/app/build/web` and record `WEB_AFTER`. Also run `grep -c NotoSansHebrew /home/maortz/code/allergy-detector/.claude/worktrees/issue-429/app/build/web/assets/FontManifest.json`. Expected: ≥1.
-- [ ] **Step 4: Build APK (after).** Run `env -C /home/maortz/code/allergy-detector/.claude/worktrees/issue-429/app flutter build apk --release` in the background, using the same mode as Task 0. Then run `stat -c %s /home/maortz/code/allergy-detector/.claude/worktrees/issue-429/app/build/app/outputs/flutter-apk/app-release.apk` and record `APK_AFTER`. Compute the deltas in bytes and KiB. For reference, the raw TTF payload is about 1.49 MB: Inter is about 1.25 MB of it, Public Sans about 169 KB and Noto Sans Hebrew about 68 KB.
+- [ ] **Step 1: Analyze.** Run `env -C <repo>/.claude/worktrees/issue-429/app flutter analyze lib test`. Expected: `No issues found!` Also run `env -C <repo>/.claude/worktrees/issue-429/app flutter analyze --no-fatal-infos`, which is CI's command. Expected: `No issues found!`
+- [ ] **Step 2: Full test suite.** Run `env -C <repo>/.claude/worktrees/issue-429/app flutter test` (timeout 600000). Expected: `All tests passed!` Record the final count, N.
+- [ ] **Step 3: Build web (after).** Run `env -C <repo>/.claude/worktrees/issue-429/app flutter build web --release`. Then run `du -sb <repo>/.claude/worktrees/issue-429/app/build/web` and record `WEB_AFTER`. Also run `grep -c NotoSansHebrew <repo>/.claude/worktrees/issue-429/app/build/web/assets/FontManifest.json`. Expected: ≥1.
+- [ ] **Step 4: Build APK (after).** Run `env -C <repo>/.claude/worktrees/issue-429/app flutter build apk --release` in the background, using the same mode as Task 0. Then run `stat -c %s <repo>/.claude/worktrees/issue-429/app/build/app/outputs/flutter-apk/app-release.apk` and record `APK_AFTER`. Compute the deltas in bytes and KiB. For reference, the raw TTF payload is about 1.49 MB: Inter is about 1.25 MB of it, Public Sans about 169 KB and Noto Sans Hebrew about 68 KB.
 - [ ] **Step 5: Decide on index.md (A6).** No screen's Stitch, Spec, Code, V-Spec or V-Art status changes: the type scale, weights and colors are unchanged, and Hebrew already rendered in Noto Sans Hebrew on Android and web. **Do not edit `index.md`.** Say so in the PR body.
 - [ ] **Step 6: Check for drift (A7).**
-  1. `git -C /home/maortz/code/allergy-detector/.claude/worktrees/issue-429 fetch origin`
-  2. `git -C /home/maortz/code/allergy-detector/.claude/worktrees/issue-429 log origin/master..HEAD --oneline`
+  1. `git -C <repo>/.claude/worktrees/issue-429 fetch origin`
+  2. `git -C <repo>/.claude/worktrees/issue-429 log origin/master..HEAD --oneline`
 
   Expected: exactly this issue's 3 commits, with `(#429)` in each subject. **Any foreign commit → STOP**, and report `STOPPED foreign commits on branch`. If `origin/master` moved but HEAD contains only our commits, that is fine. Do not rebase unless the PR later shows conflicts.
-- [ ] **Step 7: Push.** Run `git -C /home/maortz/code/allergy-detector/.claude/worktrees/issue-429 push -u origin agent/issue-429-bundle-fonts`.
+- [ ] **Step 7: Push.** Run `git -C <repo>/.claude/worktrees/issue-429 push -u origin agent/issue-429-bundle-fonts`.
 - [ ] **Step 8: Write the PR body** to `/tmp/claude-1000/s/190238241564/scratchpad/pr-429-body.md` with the Write tool, filling in the measured numbers. Sections, in order:
   - `Closes #429` and `Part of #425`
   - **Summary:** what is bundled (families, weights, file sizes) and where; `allowRuntimeFetching = false` in `main()` and in the test bootstrap; the Noto Sans Hebrew `fontFamilyFallback` on all 17 `AppTypography` tokens and both `ThemeData`s; the OFL licenses registered in `LicenseRegistry`.

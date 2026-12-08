@@ -12,7 +12,7 @@
 
 ## Global Constraints
 
-- **All work happens in worktree `W=/home/maortz/code/allergy-detector/.claude/worktrees/issue-430` on branch `agent/issue-430-e2e-test-seams`** (already created from `origin/master`). Never check out branches in `/home/maortz/code/allergy-detector`.
+- **All work happens in worktree `W=<repo>/.claude/worktrees/issue-430` on branch `agent/issue-430-e2e-test-seams`** (already created from `origin/master`). Never check out branches in `<repo>`.
 - **ONE shell command per Bash call.** No `&&`, `;`, `||` or pipes. Use `git -C W …` and `env -C W/app flutter …` / `env -C W/app dart …`. CWD resets between calls.
 - Single switch: `--dart-define=E2E=true` → `E2EConfig.enabled` (`static const bool enabled = bool.fromEnvironment('E2E')`).
 - Production builds unaffected: nothing under `app/lib/e2e/` reachable without the flag.
@@ -537,8 +537,8 @@ Only one wizard step renders at a time, so `wizardContinue`/`wizardBack` stay un
 - [ ] **Step 3:** Run `env -C W/app flutter test`. Expected: `All tests passed!` (the `E2E mode guards` group shows as skipped). Record the pass count for the PR.
 - [ ] **Step 4:** Run `env -C W/app flutter test --dart-define=E2E=true test/e2e_mode/e2e_guards_test.dart test/unit/e2e/e2e_fakes_test.dart test/widgets/screens/search_scan_screen_e2e_mode_test.dart`. Expected: all pass, including the 5 guard tests.
 - [ ] **Step 5:** Run `env -C W/app flutter build web --release`. Expected: `✓ Built build/web`. This proves a production build without the flag compiles. It is used instead of an APK build because web is faster on this host and gives an inspectable JS bundle.
-- [ ] **Step 6 (tree-shaking proof):** Run `grep -c e2e-fake-github-token /home/maortz/code/allergy-detector/.claude/worktrees/issue-430/app/build/web/main.dart.js`. Expected output `0` (grep exits 1, which is the expected result here).
-- [ ] **Step 7 (control):** Run `grep -c api.github.com/repos/ /home/maortz/code/allergy-detector/.claude/worktrees/issue-430/app/build/web/main.dart.js`. Expected ≥ `1`. This proves string literals are greppable in the bundle, so Step 6 is meaningful.
+- [ ] **Step 6 (tree-shaking proof):** Run `grep -c e2e-fake-github-token <repo>/.claude/worktrees/issue-430/app/build/web/main.dart.js`. Expected output `0` (grep exits 1, which is the expected result here).
+- [ ] **Step 7 (control):** Run `grep -c api.github.com/repos/ <repo>/.claude/worktrees/issue-430/app/build/web/main.dart.js`. Expected ≥ `1`. This proves string literals are greppable in the bundle, so Step 6 is meaningful.
 - [ ] **Step 8:** Run `git -C W status --short`. Expected: clean (every task committed; `build/` is gitignored).
 
 ### Task 14: Spec index, drift check, PR, issue hand-off

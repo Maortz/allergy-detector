@@ -14,7 +14,7 @@
 
 ## Global Constraints
 
-- All `flutter`/`dart` commands run with cwd `/home/maortz/code/allergy-detector/app` — never prefix `cd app`. Git uses `git -C /home/maortz/code/allergy-detector`.
+- All `flutter`/`dart` commands run with cwd `<repo>/app` — never prefix `cd app`. Git uses `git -C <repo>`.
 - ONE shell command per Bash call. No `&&`, `;`, or pipes chaining commands.
 - Breakpoint: two-column iff body width `>= 600` (issue AC: "< 600 dp unchanged", "≥ 600 dp two-column"). Note: `CommunityScreen` (#324) uses `> 600`; do NOT change that file.
 - Column split per spec §2: product card `col-span-5`, right column `col-span-7` → `Expanded(flex: 7)` / `Expanded(flex: 5)`. Gap between columns and between the two stacked right-column cards: 16 pt = `AppSpacing.md`.
@@ -211,10 +211,10 @@ If a pre-existing test fails because a target is off-screen at 800×600, the fix
 - [ ] **Step 5: Commit**
 
 ```bash
-git -C /home/maortz/code/allergy-detector add app/lib/screens/community_review_screen.dart app/test/widgets/screens/community_review_screen_test.dart
+git -C <repo> add app/lib/screens/community_review_screen.dart app/test/widgets/screens/community_review_screen_test.dart
 ```
 ```bash
-git -C /home/maortz/code/allergy-detector commit -m "feat(community-review): two-column bento layout at >=600dp (CR4, #392)" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+git -C <repo> commit -m "feat(community-review): two-column bento layout at >=600dp (CR4, #392)" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 ```
 
 ---
@@ -245,27 +245,27 @@ If anything fails: fix, re-run the failing command, then re-run Steps 2–3. Use
 - [ ] **Step 4: Commit**
 
 ```bash
-git -C /home/maortz/code/allergy-detector add docs/superpowers/specs/2026-05-19-stitch-screens/index.md docs/superpowers/specs/2026-05-19-stitch-screens/community-review.md
+git -C <repo> add docs/superpowers/specs/2026-05-19-stitch-screens/index.md docs/superpowers/specs/2026-05-19-stitch-screens/community-review.md
 ```
 ```bash
-git -C /home/maortz/code/allergy-detector commit -m "docs(v-spec): mark community-review CR4 resolved (#392)" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+git -C <repo> commit -m "docs(v-spec): mark community-review CR4 resolved (#392)" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 ```
 
 ---
 
 ### Task 4 (A7): Drift check
 
-- [ ] **Step 1:** `git -C /home/maortz/code/allergy-detector fetch origin`
-- [ ] **Step 2:** `git -C /home/maortz/code/allergy-detector log origin/master..HEAD --oneline`
+- [ ] **Step 1:** `git -C <repo> fetch origin`
+- [ ] **Step 2:** `git -C <repo> log origin/master..HEAD --oneline`
   Expected: exactly the commits from this plan — the plan commit (`docs(plan): ... #392`), the Task 1 `feat(community-review)` commit, the Task 3 `docs(v-spec)` commit (plus any fix-up commits you made for #392).
   If ANY commit not belonging to issue #392 appears (concurrent agents share the working copy) → do NOT push; report `STOPPED foreign commits on branch: <hashes>`.
-- [ ] **Step 3:** If `origin/master` moved ahead, check `git -C /home/maortz/code/allergy-detector log HEAD..origin/master --oneline -- app/lib/screens/community_review_screen.dart app/test/widgets/screens/community_review_screen_test.dart docs/superpowers/specs/2026-05-19-stitch-screens/index.md`. Non-empty → rebase is needed: `git -C /home/maortz/code/allergy-detector rebase origin/master`, resolve, re-run Task 2. (Never force-push a shared branch; this branch is unpushed at this point so a rebase is safe.)
+- [ ] **Step 3:** If `origin/master` moved ahead, check `git -C <repo> log HEAD..origin/master --oneline -- app/lib/screens/community_review_screen.dart app/test/widgets/screens/community_review_screen_test.dart docs/superpowers/specs/2026-05-19-stitch-screens/index.md`. Non-empty → rebase is needed: `git -C <repo> rebase origin/master`, resolve, re-run Task 2. (Never force-push a shared branch; this branch is unpushed at this point so a rebase is safe.)
 
 ---
 
 ### Task 5 (A8): Push and open the PR
 
-- [ ] **Step 1:** `git -C /home/maortz/code/allergy-detector push -u origin agent/issue-392-community-review-bento`
+- [ ] **Step 1:** `git -C <repo> push -u origin agent/issue-392-community-review-bento`
 - [ ] **Step 2:** Create the PR (single command, body via `--body`):
 
 ```bash

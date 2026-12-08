@@ -14,13 +14,13 @@
 - Web: `flutter drive … -d web-server` with CfT Chrome and chromedriver 158.0.8127.107 printed `All tests passed.` It wrote `app/build/e2e_screenshots/onboarding_web.png` (412×915). Hebrew renders correctly.
 - Android: `flutter drive … -d emulator-5584` (pixel AVD, `-read-only`) printed `All tests passed.` `assembleDebug` took 46.9s and the test 4s. It wrote `app/build/e2e_screenshots/onboarding_android.png` (1080×2400).
 - `flutter analyze integration_test/e2e_poc_test.dart test_driver` reported `No issues found!`. On untouched origin/master, `flutter test` reported `+727: All tests passed!`.
-- Chrome for Testing 158.0.8127.107 and its chromedriver are **already downloaded** to `/home/maortz/.cache/chrome-for-testing/158.0.8127.107/`. Task 2 reuses them.
+- Chrome for Testing 158.0.8127.107 and its chromedriver are **already downloaded** to `$HOME/.cache/chrome-for-testing/158.0.8127.107/`. Task 2 reuses them.
 
 ## Global Constraints
 
-- **All work happens in worktree `W=/home/maortz/code/allergy-detector/.claude/worktrees/issue-426`, on branch `agent/issue-426-e2e-framework-spike`.** Never check out branches in `/home/maortz/code/allergy-detector`.
+- **All work happens in worktree `W=<repo>/.claude/worktrees/issue-426`, on branch `agent/issue-426-e2e-framework-spike`.** Never check out branches in `<repo>`.
 - **ONE shell command per Bash call.** No `&&`, `;`, `||` or pipes. Use `git -C <W>`, `env -C <W>/app flutter …` and absolute paths, because CWD resets between calls.
-- `flutter`/`dart` run from `W/app` (`env -C /home/maortz/code/allergy-detector/.claude/worktrees/issue-426/app flutter …`).
+- `flutter`/`dart` run from `W/app` (`env -C <repo>/.claude/worktrees/issue-426/app flutter …`).
 - Never `pumpAndSettle` in E2E/PoC code. `SearchScanScreen`'s laser `AnimationController.repeat` hangs it. Use bounded `pump(Duration)` loops.
 - Do not refactor app code (`app/lib/**` is untouched). Do not commit screenshots or binaries. Do not add Patrol or Maestro anywhere.
 - No `sudo` and no system package installs. Chrome and chromedriver live only in `$HOME/.cache/chrome-for-testing/`.
@@ -209,11 +209,11 @@ Future<void> main() async {
 }
 ```
 
-- [ ] **Step 4: Resolve deps.** Run `env -C /home/maortz/code/allergy-detector/.claude/worktrees/issue-426/app flutter pub get`. Expected output: `Got dependencies!` (or `Changed N dependencies!`), with no errors.
+- [ ] **Step 4: Resolve deps.** Run `env -C <repo>/.claude/worktrees/issue-426/app flutter pub get`. Expected output: `Got dependencies!` (or `Changed N dependencies!`), with no errors.
 
-- [ ] **Step 5: Analyze.** Run `env -C /home/maortz/code/allergy-detector/.claude/worktrees/issue-426/app flutter analyze --no-fatal-infos`, which matches CI. Expected: `No issues found!`.
+- [ ] **Step 5: Analyze.** Run `env -C <repo>/.claude/worktrees/issue-426/app flutter analyze --no-fatal-infos`, which matches CI. Expected: `No issues found!`.
 
-- [ ] **Step 6: Confirm gitignore of output.** Run `git -C /home/maortz/code/allergy-detector/.claude/worktrees/issue-426 check-ignore -v app/build/e2e_screenshots/onboarding_web.png`. Expected: a match on `app/.gitignore` `/build/`.
+- [ ] **Step 6: Confirm gitignore of output.** Run `git -C <repo>/.claude/worktrees/issue-426 check-ignore -v app/build/e2e_screenshots/onboarding_web.png`. Expected: a match on `app/.gitignore` `/build/`.
 
 - [ ] **Step 7: Commit**
 
@@ -231,8 +231,8 @@ Refs #426
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
 Then run, one command per call:
-1. `git -C /home/maortz/code/allergy-detector/.claude/worktrees/issue-426 add app/pubspec.yaml app/integration_test/e2e_poc_test.dart app/test_driver/integration_test.dart`
-2. `git -C /home/maortz/code/allergy-detector/.claude/worktrees/issue-426 commit -F /tmp/claude-1000/s/190238241564/scratchpad/commit-426-poc.txt`
+1. `git -C <repo>/.claude/worktrees/issue-426 add app/pubspec.yaml app/integration_test/e2e_poc_test.dart app/test_driver/integration_test.dart`
+2. `git -C <repo>/.claude/worktrees/issue-426 commit -F /tmp/claude-1000/s/190238241564/scratchpad/commit-426-poc.txt`
 
 ---
 
@@ -243,16 +243,16 @@ Then run, one command per call:
 - Produces: `app/build/e2e_screenshots/onboarding_web.png`, plus the recorded result line for the doc and PR.
 
 - [ ] **Step 1: Verify the prerequisites exist.**
-  - `/home/maortz/.cache/chrome-for-testing/158.0.8127.107/chrome-linux64/chrome --version` → `Google Chrome for Testing 158.0.8127.107`
-  - `/home/maortz/.cache/chrome-for-testing/158.0.8127.107/chromedriver-linux64/chromedriver --version` → `ChromeDriver 158.0.8127.107 (…)`
+  - `$HOME/.cache/chrome-for-testing/158.0.8127.107/chrome-linux64/chrome --version` → `Google Chrome for Testing 158.0.8127.107`
+  - `$HOME/.cache/chrome-for-testing/158.0.8127.107/chromedriver-linux64/chromedriver --version` → `ChromeDriver 158.0.8127.107 (…)`
 
   If either is missing, run the doc's "Host prerequisites → Chrome" commands (Task 4), one per call.
 - [ ] **Step 2: Check that port 4444 is free.** Run `ss -ltn`. No `:4444` listener should appear. If one does, pick 4445 and use it in both commands below.
-- [ ] **Step 3: Start chromedriver in the background** (`run_in_background: true`): `/home/maortz/.cache/chrome-for-testing/158.0.8127.107/chromedriver-linux64/chromedriver --port=4444`
+- [ ] **Step 3: Start chromedriver in the background** (`run_in_background: true`): `$HOME/.cache/chrome-for-testing/158.0.8127.107/chromedriver-linux64/chromedriver --port=4444`
 - [ ] **Step 4: Run the web PoC** (foreground, timeout 600000):
-  `env -C /home/maortz/code/allergy-detector/.claude/worktrees/issue-426/app flutter drive --driver=test_driver/integration_test.dart --target=integration_test/e2e_poc_test.dart -d web-server --browser-name=chrome --chrome-binary=/home/maortz/.cache/chrome-for-testing/158.0.8127.107/chrome-linux64/chrome --headless --browser-dimension=412x915 --driver-port=4444`
+  `env -C <repo>/.claude/worktrees/issue-426/app flutter drive --driver=test_driver/integration_test.dart --target=integration_test/e2e_poc_test.dart -d web-server --browser-name=chrome --chrome-binary=$HOME/.cache/chrome-for-testing/158.0.8127.107/chrome-linux64/chrome --headless --browser-dimension=412x915 --driver-port=4444`
   Expected: `E2E screenshot written: …/app/build/e2e_screenshots/onboarding_web.png`, a result line `{"result":"true",…}` and `All tests passed.` Record the exact final lines for the PR.
-- [ ] **Step 5: Look at the screenshot** with the Read tool on `/home/maortz/code/allergy-detector/.claude/worktrees/issue-426/app/build/e2e_screenshots/onboarding_web.png`. Expected: the onboarding screen with readable Hebrew ("ברוכים הבאים ל-SafeBite", three allergen cards). The black band in the middle is expected: it is the app's own 1×1 black `assets/images/onboarding_hero.jpg` placeholder, not a PoC defect.
+- [ ] **Step 5: Look at the screenshot** with the Read tool on `<repo>/.claude/worktrees/issue-426/app/build/e2e_screenshots/onboarding_web.png`. Expected: the onboarding screen with readable Hebrew ("ברוכים הבאים ל-SafeBite", three allergen cards). The black band in the middle is expected: it is the app's own 1×1 black `assets/images/onboarding_hero.jpg` placeholder, not a PoC defect.
 - [ ] **Step 6: Stop chromedriver** with TaskStop on the background task from Step 3.
 
 ---
@@ -267,15 +267,15 @@ Then run, one command per call:
   - If an `emulator-NNNN  device` line already exists, set `SERIAL=emulator-NNNN`, **skip Steps 2–3 and Step 6** (you must not kill it), and go to Step 4.
   - Otherwise `SERIAL=emulator-5584`.
 - [ ] **Step 2: Boot headless** (`run_in_background: true`):
-  `/home/maortz/Android/Sdk/emulator/emulator -avd pixel -read-only -no-window -no-audio -no-boot-anim -no-snapshot-save -gpu swiftshader_indirect -port 5584`
+  `$HOME/Android/Sdk/emulator/emulator -avd pixel -read-only -no-window -no-audio -no-boot-anim -no-snapshot-save -gpu swiftshader_indirect -port 5584`
   (`-read-only` is required. A stale `multiinstance.lock` makes a normal boot fail with "Running multiple emulators with the same AVD is an experimental feature". Do not delete lock files.)
 - [ ] **Step 3: Wait for boot** (`run_in_background: true`, then wait for its completion notification):
   `timeout 420 adb -s emulator-5584 wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != "1" ]; do sleep 2; done; echo booted'`
   Expected: `booted`. The quoted script runs on the device as one adb argument, so it is a single host command.
 - [ ] **Step 4: Run the Android PoC** (`run_in_background: true`; timeout 600000; wait for the notification, then Read its output file):
-  `env -C /home/maortz/code/allergy-detector/.claude/worktrees/issue-426/app flutter drive --driver=test_driver/integration_test.dart --target=integration_test/e2e_poc_test.dart -d <SERIAL>`
+  `env -C <repo>/.claude/worktrees/issue-426/app flutter drive --driver=test_driver/integration_test.dart --target=integration_test/e2e_poc_test.dart -d <SERIAL>`
   Expected: `✓ Built build/app/outputs/flutter-apk/app-debug.apk`, `I/flutter (…): … All tests passed!`, `E2E screenshot written: …/app/build/e2e_screenshots/onboarding_android.png`, `All tests passed.` The Gradle/AGP/KGP "support will soon be dropped" warnings are pre-existing and expected. Record the assembleDebug time and the final lines.
-- [ ] **Step 5: Look at the screenshot** with Read on `/home/maortz/code/allergy-detector/.claude/worktrees/issue-426/app/build/e2e_screenshots/onboarding_android.png`. Expected: the onboarding screen at 1080×2400 with readable Hebrew.
+- [ ] **Step 5: Look at the screenshot** with Read on `<repo>/.claude/worktrees/issue-426/app/build/e2e_screenshots/onboarding_android.png`. Expected: the onboarding screen at 1080×2400 with readable Hebrew.
 - [ ] **Step 6: Shut down only the emulator you started:** `adb -s emulator-5584 emu kill`. Expected: `OK: killing emulator, bye bye`. Skip this step if you reused an existing emulator.
 
 ---
@@ -364,7 +364,7 @@ Corrections to the issue's draft table:
 
 ## Host prerequisites (dev box, Ubuntu, no sudo)
 
-Already present: Flutter 3.47.7, Android SDK at `/home/maortz/Android/Sdk` (emulator 37.2.12, `adb`), AVD `pixel` (android-37 google_apis x86_64), `/dev/kvm` (user in `kvm` group), Java.
+Already present: Flutter 3.47.7, Android SDK at `$HOME/Android/Sdk` (emulator 37.2.12, `adb`), AVD `pixel` (android-37 google_apis x86_64), `/dev/kvm` (user in `kvm` group), Java.
 
 **Chrome + matching chromedriver** (missing system-wide). Install Chrome for Testing into a user-local cache, one command at a time:
 
@@ -429,20 +429,20 @@ The black band in both screenshots is the app's 1×1 black placeholder `assets/i
 ````
 
 - [ ] **Step 2: Sanity-check the doc.**
-  - Run `grep -n '‹' /home/maortz/code/allergy-detector/.claude/worktrees/issue-426/docs/testing/e2e-framework-decision.md`. Expected: no output (exit 1), meaning every `‹…›` cell is filled.
-  - Run `grep -c 'Closes #426' /home/maortz/code/allergy-detector/.claude/worktrees/issue-426/docs/testing/e2e-framework-decision.md`. Expected: `0`.
+  - Run `grep -n '‹' <repo>/.claude/worktrees/issue-426/docs/testing/e2e-framework-decision.md`. Expected: no output (exit 1), meaning every `‹…›` cell is filled.
+  - Run `grep -c 'Closes #426' <repo>/.claude/worktrees/issue-426/docs/testing/e2e-framework-decision.md`. Expected: `0`.
 
 ---
 
 ### Task 5: Full verification, index check, drift check, commit, PR, issue comment
 
-- [ ] **Step 1: Analyze (CI parity).** Run `env -C /home/maortz/code/allergy-detector/.claude/worktrees/issue-426/app flutter analyze --no-fatal-infos`. Expected: `No issues found!`
-- [ ] **Step 2: Analyze the PoC dirs explicitly.** Run `env -C /home/maortz/code/allergy-detector/.claude/worktrees/issue-426/app flutter analyze lib test integration_test test_driver`. Expected: `No issues found!`
-- [ ] **Step 3: Unit/widget tests** (`run_in_background: true`, then wait). Run `env -C /home/maortz/code/allergy-detector/.claude/worktrees/issue-426/app flutter test --reporter=failures-only`. Expected: `+727: All tests passed!`, or the count origin/master currently has. The PoC must not appear in it.
+- [ ] **Step 1: Analyze (CI parity).** Run `env -C <repo>/.claude/worktrees/issue-426/app flutter analyze --no-fatal-infos`. Expected: `No issues found!`
+- [ ] **Step 2: Analyze the PoC dirs explicitly.** Run `env -C <repo>/.claude/worktrees/issue-426/app flutter analyze lib test integration_test test_driver`. Expected: `No issues found!`
+- [ ] **Step 3: Unit/widget tests** (`run_in_background: true`, then wait). Run `env -C <repo>/.claude/worktrees/issue-426/app flutter test --reporter=failures-only`. Expected: `+727: All tests passed!`, or the count origin/master currently has. The PoC must not appear in it.
 - [ ] **Step 4: A6 spec index.** Make no change to `docs/superpowers/specs/2026-05-19-stitch-screens/index.md`. This spike adds tests and docs only, and no screen's Stitch/Spec/Code/V-Spec/V-Art status changes.
 - [ ] **Step 5: A7 drift check.**
-  1. `git -C /home/maortz/code/allergy-detector/.claude/worktrees/issue-426 fetch origin`
-  2. `git -C /home/maortz/code/allergy-detector/.claude/worktrees/issue-426 log origin/master..HEAD --oneline`
+  1. `git -C <repo>/.claude/worktrees/issue-426 fetch origin`
+  2. `git -C <repo>/.claude/worktrees/issue-426 log origin/master..HEAD --oneline`
 
   Expected: only this issue's commit(s), which mention #426. If any foreign commit appears, STOP and report `STOPPED foreign commits on branch`. Do not push.
 - [ ] **Step 6: Commit the doc + this plan.** Use Write to create `/tmp/claude-1000/s/190238241564/scratchpad/commit-426-doc.txt`:
@@ -460,10 +460,10 @@ Refs #426
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
   Then:
-  1. `git -C /home/maortz/code/allergy-detector/.claude/worktrees/issue-426 add docs/testing/e2e-framework-decision.md docs/superpowers/plans/2026-12-03-issue-426-e2e-framework-spike.md`
-  2. `git -C /home/maortz/code/allergy-detector/.claude/worktrees/issue-426 commit -F /tmp/claude-1000/s/190238241564/scratchpad/commit-426-doc.txt`
-  3. `git -C /home/maortz/code/allergy-detector/.claude/worktrees/issue-426 status --short`. Expected: empty (no stray screenshots or binaries).
-- [ ] **Step 7: Push.** Run `git -C /home/maortz/code/allergy-detector/.claude/worktrees/issue-426 push -u origin agent/issue-426-e2e-framework-spike`. Never use `--force`.
+  1. `git -C <repo>/.claude/worktrees/issue-426 add docs/testing/e2e-framework-decision.md docs/superpowers/plans/2026-12-03-issue-426-e2e-framework-spike.md`
+  2. `git -C <repo>/.claude/worktrees/issue-426 commit -F /tmp/claude-1000/s/190238241564/scratchpad/commit-426-doc.txt`
+  3. `git -C <repo>/.claude/worktrees/issue-426 status --short`. Expected: empty (no stray screenshots or binaries).
+- [ ] **Step 7: Push.** Run `git -C <repo>/.claude/worktrees/issue-426 push -u origin agent/issue-426-e2e-framework-spike`. Never use `--force`.
 - [ ] **Step 8: PR body.** Use Write to create `/tmp/claude-1000/s/190238241564/scratchpad/pr-426-body.md`. Fill the results with the actual values recorded in Tasks 2, 3 and 5:
 ```markdown
 Refs #426

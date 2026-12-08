@@ -16,8 +16,8 @@
 
 ## Global Constraints
 
-- ONE shell command per Bash tool call — no `&&`, `;`, or `|` chaining. Use absolute paths or `git -C /home/maortz/code/allergy-detector`.
-- `flutter`/`dart` commands run with CWD `/home/maortz/code/allergy-detector/app` (do not prefix `cd app` if already there).
+- ONE shell command per Bash tool call — no `&&`, `;`, or `|` chaining. Use absolute paths or `git -C <repo>`.
+- `flutter`/`dart` commands run with CWD `<repo>/app` (do not prefix `cd app` if already there).
 - Only file changed besides this plan: `.github/workflows/android-build.yml`. Do not touch `ci.yml`, `ios-build.yml`, Dart code, or Gradle files.
 - Do not modify any existing step in `android-build.yml` (Setup Flutter keeps its `flutter-version: ${{ inputs.flutter_version || '' }}` input; Gradle restore/save steps, Build APK, Upload, Build summary unchanged). Additions only.
 - Step names and bodies must be byte-identical to `ci.yml`'s `apk` job (names `Set up Java 17 (Temurin)` and `Cache pub`).
@@ -43,8 +43,8 @@
 ### Task 1: Add Java 17 and pub-cache steps to android-build.yml
 
 **Files:**
-- Modify: `/home/maortz/code/allergy-detector/.github/workflows/android-build.yml` (insert after line 31 and after line 38)
-- Commit also: `/home/maortz/code/allergy-detector/docs/superpowers/plans/2026-10-26-issue-414-android-build-pub-cache-java17.md`
+- Modify: `<repo>/.github/workflows/android-build.yml` (insert after line 31 and after line 38)
+- Commit also: `<repo>/docs/superpowers/plans/2026-10-26-issue-414-android-build-pub-cache-java17.md`
 
 **Interfaces:** none (CI config only).
 
@@ -95,30 +95,30 @@ Edit 2 — insert the pub-cache step between "Setup Flutter" and "Restore Gradle
 
 - [ ] **Step 2: YAML validity**
 
-Run: `python3 -c "import yaml,sys; yaml.safe_load(open(sys.argv[1])); print('OK')" /home/maortz/code/allergy-detector/.github/workflows/android-build.yml`
+Run: `python3 -c "import yaml,sys; yaml.safe_load(open(sys.argv[1])); print('OK')" <repo>/.github/workflows/android-build.yml`
 Expected: `OK`
 
 - [ ] **Step 3: Step order**
 
-Run: `python3 -c "import yaml,sys; print([s['name'] for s in yaml.safe_load(open(sys.argv[1]))['jobs']['build']['steps']])" /home/maortz/code/allergy-detector/.github/workflows/android-build.yml`
+Run: `python3 -c "import yaml,sys; print([s['name'] for s in yaml.safe_load(open(sys.argv[1]))['jobs']['build']['steps']])" <repo>/.github/workflows/android-build.yml`
 Expected exactly:
 `['Checkout repository', 'Set up Java 17 (Temurin)', 'Setup Flutter', 'Cache pub', 'Restore Gradle cache', 'Flutter pub get', 'Build APK', 'Upload APK artifact', 'Save Gradle cache', 'Build summary']`
 
 - [ ] **Step 4: Verbatim match with ci.yml**
 
-Run: `python3 -c "import yaml,sys; a={s['name']:s for s in yaml.safe_load(open(sys.argv[1]))['jobs']['build']['steps']}; c={s['name']:s for s in yaml.safe_load(open(sys.argv[2]))['jobs']['apk']['steps']}; print(all(a[n]==c[n] for n in ['Set up Java 17 (Temurin)','Cache pub']))" /home/maortz/code/allergy-detector/.github/workflows/android-build.yml /home/maortz/code/allergy-detector/.github/workflows/ci.yml`
+Run: `python3 -c "import yaml,sys; a={s['name']:s for s in yaml.safe_load(open(sys.argv[1]))['jobs']['build']['steps']}; c={s['name']:s for s in yaml.safe_load(open(sys.argv[2]))['jobs']['apk']['steps']}; print(all(a[n]==c[n] for n in ['Set up Java 17 (Temurin)','Cache pub']))" <repo>/.github/workflows/android-build.yml <repo>/.github/workflows/ci.yml`
 Expected: `True`
 
 - [ ] **Step 5: Diff scope check**
 
-Run: `git -C /home/maortz/code/allergy-detector diff --stat`
+Run: `git -C <repo> diff --stat`
 Expected: only `.github/workflows/android-build.yml | 12 ++++++++++++` (1 file, 12 insertions, 0 deletions). The plan file is untracked (shown by `git status`, not `diff`).
 
 - [ ] **Step 6: Commit**
 
 Run (each a separate call):
-- `git -C /home/maortz/code/allergy-detector add .github/workflows/android-build.yml docs/superpowers/plans/2026-10-26-issue-414-android-build-pub-cache-java17.md`
-- `git -C /home/maortz/code/allergy-detector commit -m "fix(ci): add pub cache and pinned Java 17 to android-build.yml (#414)" -m "Mirror ci.yml's apk job: set up Temurin JDK 17 before Flutter so the manual Android Build compiles against the same JDK as CI instead of the runner-image default, and cache ~/.pub-cache keyed on app/pubspec.lock before flutter pub get." -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"`
+- `git -C <repo> add .github/workflows/android-build.yml docs/superpowers/plans/2026-10-26-issue-414-android-build-pub-cache-java17.md`
+- `git -C <repo> commit -m "fix(ci): add pub cache and pinned Java 17 to android-build.yml (#414)" -m "Mirror ci.yml's apk job: set up Temurin JDK 17 before Flutter so the manual Android Build compiles against the same JDK as CI instead of the runner-image default, and cache ~/.pub-cache keyed on app/pubspec.lock before flutter pub get." -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"`
 
 Expected: 1 commit, 2 files changed.
 
@@ -126,9 +126,9 @@ Expected: 1 commit, 2 files changed.
 
 ### Task 2: Regression sanity (app unaffected)
 
-**Files:** none modified. CWD `/home/maortz/code/allergy-detector/app`, one command per call.
+**Files:** none modified. CWD `<repo>/app`, one command per call.
 
-- [ ] **Step 1:** `flutter pub get` — Expected: `Got dependencies!` (or `Resolving dependencies...` with no errors). `pubspec.lock` must not change (`git -C /home/maortz/code/allergy-detector status --short` shows nothing new under `app/`).
+- [ ] **Step 1:** `flutter pub get` — Expected: `Got dependencies!` (or `Resolving dependencies...` with no errors). `pubspec.lock` must not change (`git -C <repo> status --short` shows nothing new under `app/`).
 - [ ] **Step 2:** `flutter analyze lib test` — Expected: `No issues found!`
 - [ ] **Step 3:** `flutter test` — Expected: `All tests passed!` (record the pass count for the PR body). If a test fails, check whether it also fails on `master` — a CI-YAML change cannot cause Dart test failures; note pre-existing failures in the PR body rather than fixing them.
 
@@ -142,15 +142,15 @@ No screen is affected by this CI-only change — **no change warranted**; do not
 
 ### Task 4 (A7): Drift check
 
-- [ ] **Step 1:** `git -C /home/maortz/code/allergy-detector fetch origin`
-- [ ] **Step 2:** `git -C /home/maortz/code/allergy-detector log origin/master..HEAD --oneline`
+- [ ] **Step 1:** `git -C <repo> fetch origin`
+- [ ] **Step 2:** `git -C <repo> log origin/master..HEAD --oneline`
 Expected: exactly ONE commit — the Task 1 commit. If any foreign commit appears (concurrent agents share the working copy), STOP: comment on #414, release the claim (Task 6 Step 2), and return `STOPPED foreign commits on branch`.
 
 ---
 
 ### Task 5 (A8): Push and open PR
 
-- [ ] **Step 1:** `git -C /home/maortz/code/allergy-detector push -u origin agent/issue-414-android-build-pub-cache-java17`
+- [ ] **Step 1:** `git -C <repo> push -u origin agent/issue-414-android-build-pub-cache-java17`
 - [ ] **Step 2:** `gh pr create --repo Maortz/allergy-detector --base master --head agent/issue-414-android-build-pub-cache-java17 --title "fix(ci): add pub cache and pinned Java 17 to android-build.yml (#414)" --body-file <tmpfile>` where `<tmpfile>` (written to the scratchpad) contains:
 
 ```markdown
@@ -180,4 +180,4 @@ Fill `<result>` placeholders with the actual Task 1/Task 2 output before running
 
 - [ ] **Step 1:** `gh issue comment 414 --repo Maortz/allergy-detector --body "Fix opened in <PR URL> — android-build.yml now sets up Temurin Java 17 and caches ~/.pub-cache, matching ci.yml's apk job."`
 - [ ] **Step 2:** `gh issue edit 414 --repo Maortz/allergy-detector --remove-label agent-in-progress`
-- [ ] **Step 3:** `git -C /home/maortz/code/allergy-detector checkout master`
+- [ ] **Step 3:** `git -C <repo> checkout master`

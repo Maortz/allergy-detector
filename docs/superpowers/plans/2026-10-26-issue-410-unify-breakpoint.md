@@ -10,7 +10,7 @@
 
 **Spec:** GitHub issue #410 (Maortz/allergy-detector); related spec rows `community-hub` (#11) and `community-review` (#12) in `docs/superpowers/specs/2026-05-19-stitch-screens/index.md`.
 
-**Branch:** `agent/issue-410-unify-breakpoint` is already created off up-to-date `master`. Execution starts at Task 1. All `flutter` commands run from `/home/maortz/code/allergy-detector/app` — ONE command per tool call, no `&&`/`;`/pipe chaining.
+**Branch:** `agent/issue-410-unify-breakpoint` is already created off up-to-date `master`. Execution starts at Task 1. All `flutter` commands run from `<repo>/app` — ONE command per tool call, no `&&`/`;`/pipe chaining.
 
 ## Global Constraints
 
@@ -99,10 +99,10 @@ Expected: all pass, including `boundary: 600 is two-column, 599 is stacked`.
 - [ ] **Step 7: Commit**
 
 ```bash
-git -C /home/maortz/code/allergy-detector add app/lib/theme/app_breakpoints.dart app/test/unit/theme/app_breakpoints_test.dart app/lib/screens/community_review_screen.dart
+git -C <repo> add app/lib/theme/app_breakpoints.dart app/test/unit/theme/app_breakpoints_test.dart app/lib/screens/community_review_screen.dart
 ```
 ```bash
-git -C /home/maortz/code/allergy-detector commit -m "refactor(theme): add AppBreakpoints.twoColumn shared breakpoint (#410)" -m "Co-Authored-By: Claude Opus 4.8 <noreply@anthropic.com>"
+git -C <repo> commit -m "refactor(theme): add AppBreakpoints.twoColumn shared breakpoint (#410)" -m "Co-Authored-By: Claude Opus 4.8 <noreply@anthropic.com>"
 ```
 
 ### Task 2: `CommunityScreen` uses the shared breakpoint on full body width
@@ -168,16 +168,16 @@ Contingency: if the 600 case fails with a `RenderFlex overflowed` exception insi
 
 - [ ] **Step 5: Confirm a single breakpoint definition**
 
-Run: `grep -rn "_twoColumnBreakpoint\|>= 600\|> 600" /home/maortz/code/allergy-detector/app/lib`
+Run: `grep -rn "_twoColumnBreakpoint\|>= 600\|> 600" <repo>/app/lib`
 Expected: no output.
 
 - [ ] **Step 6: Commit**
 
 ```bash
-git -C /home/maortz/code/allergy-detector add app/lib/screens/community_screen.dart app/test/widgets/screens/community_screen_test.dart
+git -C <repo> add app/lib/screens/community_screen.dart app/test/widgets/screens/community_screen_test.dart
 ```
 ```bash
-git -C /home/maortz/code/allergy-detector commit -m "fix(community): switch to two-column at >= 600 viewport like review screen (#410)" -m "Co-Authored-By: Claude Opus 4.8 <noreply@anthropic.com>"
+git -C <repo> commit -m "fix(community): switch to two-column at >= 600 viewport like review screen (#410)" -m "Co-Authored-By: Claude Opus 4.8 <noreply@anthropic.com>"
 ```
 
 ### Task 3: Full verification (from `app/`, one command per call)
@@ -195,20 +195,20 @@ File: `docs/superpowers/specs/2026-05-19-stitch-screens/index.md`. No ✓/⚠/�
 - Row 12 `community-review` (line 36), V-Spec cell: after `…at 390/599/600/1024/1920`, append `; #410 moved the threshold to the shared \`AppBreakpoints.twoColumn\` token (no behavior change)`.
 - Commit:
 ```bash
-git -C /home/maortz/code/allergy-detector add docs/superpowers/specs/2026-05-19-stitch-screens/index.md docs/superpowers/plans/2026-10-26-issue-410-unify-breakpoint.md
+git -C <repo> add docs/superpowers/specs/2026-05-19-stitch-screens/index.md docs/superpowers/plans/2026-10-26-issue-410-unify-breakpoint.md
 ```
 ```bash
-git -C /home/maortz/code/allergy-detector commit -m "docs(spec-index): note shared community breakpoint (#410)" -m "Co-Authored-By: Claude Opus 4.8 <noreply@anthropic.com>"
+git -C <repo> commit -m "docs(spec-index): note shared community breakpoint (#410)" -m "Co-Authored-By: Claude Opus 4.8 <noreply@anthropic.com>"
 ```
 
 ### A7: Drift check
 
-- [ ] `git -C /home/maortz/code/allergy-detector fetch origin`
-- [ ] `git -C /home/maortz/code/allergy-detector log origin/master..HEAD --oneline` — expect exactly the 3 commits from Task 1, Task 2, A6. If any foreign commit appears → STOP, report `STOPPED foreign commits on branch`, do not push.
+- [ ] `git -C <repo> fetch origin`
+- [ ] `git -C <repo> log origin/master..HEAD --oneline` — expect exactly the 3 commits from Task 1, Task 2, A6. If any foreign commit appears → STOP, report `STOPPED foreign commits on branch`, do not push.
 
 ### A8: Push + PR
 
-- [ ] `git -C /home/maortz/code/allergy-detector push -u origin agent/issue-410-unify-breakpoint`
+- [ ] `git -C <repo> push -u origin agent/issue-410-unify-breakpoint`
 - [ ] `gh pr create --repo Maortz/allergy-detector --base master --head agent/issue-410-unify-breakpoint --title "fix(community): unify two-column breakpoint at >= 600 (#410)" --body "<body>"` with body:
 
 ```
