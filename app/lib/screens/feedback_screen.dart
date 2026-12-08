@@ -325,18 +325,23 @@ class _IssueChipGrid extends StatelessWidget {
     final row1 = [_kIssueTypes[0], _kIssueTypes[1]];
     final row2 = [_kIssueTypes[3], _kIssueTypes[2]];
 
-    Widget buildRow(List<_IssueType> types) => Row(
-      children: [
-        for (int i = 0; i < types.length; i++) ...[
-          if (i > 0) const SizedBox(width: AppSpacing.sm),
-          _IssueChip(
-            type: types[i],
-            isSelected: selected == types[i].key,
-            width: chipWidth,
-            onTap: () => onSelect(types[i].key),
-          ),
+    // IntrinsicHeight + stretch: both chips of a row share the taller chip's
+    // height when large text scales grow one of them (#454).
+    Widget buildRow(List<_IssueType> types) => IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (int i = 0; i < types.length; i++) ...[
+            if (i > 0) const SizedBox(width: AppSpacing.sm),
+            _IssueChip(
+              type: types[i],
+              isSelected: selected == types[i].key,
+              width: chipWidth,
+              onTap: () => onSelect(types[i].key),
+            ),
+          ],
         ],
-      ],
+      ),
     );
 
     return Column(
@@ -371,7 +376,13 @@ class _IssueChip extends StatelessWidget {
       onTap: onTap,
       child: Container(
         width: width,
-        height: 56,
+        // Min, not fixed, height: grows with text scale (#454); 56 pt at
+        // 1.0x per spec §4.4.
+        constraints: const BoxConstraints(minHeight: 56),
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.xs,
+          vertical: AppSpacing.xs,
+        ),
         decoration: BoxDecoration(
           color: isSelected
               ? appColors.primaryTint
@@ -395,6 +406,7 @@ class _IssueChip extends StatelessWidget {
             const SizedBox(height: 4),
             Text(
               type.label,
+              textAlign: TextAlign.center,
               style: AppTypography.bodyXs.copyWith(
                 fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
                 color: isSelected ? colorScheme.primary : colorScheme.onSurface,
@@ -466,7 +478,13 @@ class _PhotoUploadZone extends StatelessWidget {
     return GestureDetector(
       onTap: onTap,
       child: Container(
-        height: 88,
+        // Min, not fixed, height: grows with text scale (#454); 88 pt at
+        // 1.0x per spec §4.6.
+        constraints: const BoxConstraints(minHeight: 88),
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.md,
+          vertical: AppSpacing.sm,
+        ),
         decoration: BoxDecoration(
           color: colorScheme.surfaceContainerLow,
           borderRadius: BorderRadius.circular(12),
@@ -490,6 +508,7 @@ class _PhotoUploadZone extends StatelessWidget {
             const SizedBox(height: 6),
             Text(
               'צלם תמונה של תווית המוצר',
+              textAlign: TextAlign.center,
               style: AppTypography.bodyXs.copyWith(
                 fontWeight: FontWeight.w600,
                 color: colorScheme.onSurface,

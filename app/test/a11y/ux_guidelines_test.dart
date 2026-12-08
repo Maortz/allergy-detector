@@ -269,7 +269,6 @@ final List<UxScreen> _screens = <UxScreen>[
       productImageUrl: null,
       onSubmit: (_, _, _) async {},
     ),
-    skips: const [uxTextScale130, uxTextScale200],
   ),
   UxScreen(
     'report-success',
