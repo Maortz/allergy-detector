@@ -46,6 +46,12 @@ class GoldenVariant {
     GoldenVariant(theme: GoldenTheme.dark, size: GoldenSize.wide),
   ];
 
+  /// Secondary states: light + dark on phone only (matrix rule, #437).
+  static const List<GoldenVariant> phoneThemes = <GoldenVariant>[
+    GoldenVariant(theme: GoldenTheme.light, size: GoldenSize.phone),
+    GoldenVariant(theme: GoldenTheme.dark, size: GoldenSize.phone),
+  ];
+
   /// `<theme>__<size>`.
   String get suffix => '${theme.name}__${size.name}';
 }
@@ -80,16 +86,22 @@ void goldenTest(
   });
 }
 
+/// Fixed frame advance for states that never settle (shimmer, spinners).
+const Duration goldenFrameStep = Duration(milliseconds: 300);
+
 /// Pumps [child] inside the production theme + Hebrew localizations, under
 /// hermetic [E2EAppServices] (no camera, frozen laser, fixed clock), at the
 /// variant's viewport, then waits for images and settles.
 ///
-/// `pumpAndSettle` is safe here ONLY because [E2EAppServices.freezeAnimations]
-/// stops the Scan-tab laser (`SearchScanScreen`) from repeating.
+/// Settling is safe ONLY because [E2EAppServices.freezeAnimations] stops the
+/// Scan-tab laser (`SearchScanScreen`) from repeating. Loading states (shimmer
+/// `SkeletonBox`, indeterminate spinners) never settle: they pass
+/// `settle: false`, which renders one fixed frame via [pumpGoldenFrame].
 Future<void> pumpGolden(
   WidgetTester tester,
   Widget child, {
   required GoldenVariant variant,
+  bool settle = true,
 }) async {
   tester.view.physicalSize = variant.size.logicalSize;
   tester.view.devicePixelRatio = 1.0;
@@ -115,9 +127,26 @@ Future<void> pumpGolden(
       ),
     ),
   );
+  if (settle) {
+    await settleGolden(tester);
+  } else {
+    await pumpGoldenFrame(tester);
+  }
+}
+
+/// Settles, resolves images, settles again (the default [pumpGolden] path).
+Future<void> settleGolden(WidgetTester tester) async {
   await tester.pumpAndSettle();
   await _precacheImages(tester);
   await tester.pumpAndSettle();
+}
+
+/// One fixed frame for states that never settle: pump, resolve images, then
+/// advance [goldenFrameStep].
+Future<void> pumpGoldenFrame(WidgetTester tester) async {
+  await tester.pump();
+  await _precacheImages(tester);
+  await tester.pump(goldenFrameStep);
 }
 
 /// Asset images decode on real I/O, which never completes inside the test's
@@ -143,4 +172,52 @@ Future<void> expectGolden(
     find.byKey(_goldenBoundaryKey),
     matchesGoldenFile(goldenPath(screen, state, variant)),
   );
+}
+
+/// One declarative golden state of a screen (issue #437).
+@immutable
+class GoldenCase {
+  const GoldenCase(
+    this.state,
+    this.build, {
+    this.variants = GoldenVariant.matrix,
+    this.prepare,
+    this.arrange,
+    this.settle = true,
+  });
+
+  /// `<state>` segment of the PNG name.
+  final String state;
+
+  /// Builds the widget under test (a fresh instance per variant).
+  final Widget Function() build;
+
+  /// Primary states use the full [GoldenVariant.matrix]; secondary states use
+  /// [GoldenVariant.phoneThemes].
+  final List<GoldenVariant> variants;
+
+  /// Runs before pumping (e.g. seeding SharedPreferences).
+  final Future<void> Function()? prepare;
+
+  /// Runs after pumping; must leave the tree settled or on a fixed frame.
+  final Future<void> Function(WidgetTester tester)? arrange;
+
+  /// False for states that never settle: [pumpGolden] uses [pumpGoldenFrame].
+  final bool settle;
+}
+
+/// One [goldenTest] per case × variant, named
+/// `'<screen> <state> <theme>__<size>'`, compared against
+/// `images/<screen>__<state>__<theme>__<size>.png`.
+void goldenCases(String screen, List<GoldenCase> cases) {
+  for (final c in cases) {
+    for (final v in c.variants) {
+      goldenTest('$screen ${c.state} ${v.suffix}', (tester) async {
+        await c.prepare?.call();
+        await pumpGolden(tester, c.build(), variant: v, settle: c.settle);
+        await c.arrange?.call(tester);
+        await expectGolden(screen, c.state, v);
+      });
+    }
+  }
 }
