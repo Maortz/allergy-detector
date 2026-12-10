@@ -201,7 +201,7 @@ git fetch origin
 git merge origin/master --no-edit
 ```
 
-If the merge exits cleanly → continue.
+If the merge exits cleanly → continue. Exception: if the PR has golden images and the merge brought in changes to `app/lib/`, run `flutter test --tags golden` (from `app/`); if it fails, regenerate with `--update-goldens` and commit, because master's UI changes make the PR's images stale even without a textual conflict.
 
 If there are conflicts:
 1. List conflicted files: `git diff --name-only --diff-filter=U`
@@ -210,6 +210,8 @@ If there are conflicts:
    - For Dart/Flutter files: keep the PR's feature changes; accept master's surrounding changes.
    - For `pubspec.yaml` / `pubspec.lock`: keep all dependencies from both sides; run `/sdks/flutter/bin/flutter pub get` after.
    - For `index.md` spec tables: merge both rows/columns; neither side's content should be lost.
+   - For the UX skip lists (`app/test/a11y/ux_guidelines_test.dart` `skips:` and `app/test/a11y/ux_known_issues.dart`): keep a skip unless master or this PR fixed that screen; then drop it, and drop any constant no screen references any more. Run `flutter test test/a11y` to prove each removed skip now passes.
+   - For golden images (`app/test/goldens/images/*.png`): never pick a side of a binary conflict. Take either side to finish the merge, then regenerate with `flutter test --tags golden --update-goldens` (from `app/`) and commit the result.
 3. After resolving each file: `git add <file>`
 4. Complete the merge: `git commit --no-edit` (uses the auto-generated merge commit message)
 5. Run the verify gate (A5) before pushing — merge commits must also be green.

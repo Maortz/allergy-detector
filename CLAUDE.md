@@ -70,6 +70,8 @@ make pipeline-status   # PAUSED or RUNNING
 make pipeline-log      # tail /tmp/agent-pipeline.log
 ```
 
+The pipeline auto-merges at most one `agent/` PR per cycle after it has stayed READY for a 60-minute quiet window (see `.claude/skills/merge-verdict/SKILL.md`, Phase D). `touch /tmp/automerge-off` stops merging only; the pause file stops everything.
+
 **Remote SSH access:** container exposes port 2222. Set `SSH_PUBKEY` in `.env` — entrypoint seeds it into `~/.ssh/authorized_keys`. Connect with: `ssh -p 2222 dev@localhost`.
 
 **Key facts:**
