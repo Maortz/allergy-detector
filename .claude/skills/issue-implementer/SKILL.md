@@ -124,6 +124,7 @@ Use the **superpowers:writing-plans** skill to produce a complete implementation
 - Include A8 commit + PR (body: `Closes #N`, change summary, analyze/test/build results; commit footer: `Co-Authored-By: Claude Opus 4.8 <noreply@anthropic.com>`)
 - Include A9: comment on issue N linking PR; release claim: `gh issue edit N --repo Maortz/allergy-detector --remove-label agent-in-progress`
 - Note staff-level standards throughout: business logic OUT of widgets, idiomatic Dart, `const` constructors, correct disposal, theme tokens (`AppColors`/`AppTypography`/`AppSpacing`), Hebrew RTL-first
+- Write `<repo>` for the repository root in every path and command (e.g. `git -C <repo> status`, `env -C <repo>/app flutter test`, `<repo>/.claude/worktrees/issue-N` for a worktree). Never write an absolute local path: not the checkout location, not anything under your home directory (write home-relative tool paths such as an SDK as `$HOME/...`). The same rule covers every text you commit or publish: plans, specs, PR bodies, issue comments. Before returning, `git grep -n --untracked -e "/hom[e]/" -- docs` must print nothing. The `[e]` spelling lets a plan quote this check without matching its own text. Elsewhere in prose, describe home paths without writing them out
 
 Save to: `docs/superpowers/plans/YYYY-MM-DD-issue-N-<short-slug>.md`
 
@@ -160,6 +161,8 @@ gh issue edit N --repo Maortz/allergy-detector --remove-label agent-in-progress
 ### E2 — Execute plan
 
 Read plan P. Execute all tasks task-by-task inline in this session. Follow the plan exactly — no improvisation, no scope creep. Do not spawn sub-agents.
+
+`<repo>` in the plan stands for the repository root (your checkout or worktree): substitute your actual path when you run a command. In anything you commit or publish (docs, code comments, commit messages, PR body, issue comments) keep writing `<repo>`, never an absolute local path.
 
 If you hit a blocker that cannot be resolved without human input → release claim → return `STOPPED <reason>`.
 

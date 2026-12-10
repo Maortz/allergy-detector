@@ -12,7 +12,7 @@
 
 ## Global Constraints
 
-- **Worktree:** all work happens in `W = /home/maortz/code/allergy-detector/.claude/worktrees/issue-421` on branch `agent/issue-421-pending-reviews-migration` (already created from `origin/master`). Never check out branches in `/home/maortz/code/allergy-detector`. Execution starts at Task 1.
+- **Worktree:** all work happens in `W = <repo>/.claude/worktrees/issue-421` on branch `agent/issue-421-pending-reviews-migration` (already created from `origin/master`). Never check out branches in `<repo>`. Execution starts at Task 1.
 - **ONE shell command per Bash call.** No `&&`, `;`, `||`, or pipes. Use absolute paths, `git -C W …`, `env -C W/app flutter …`. CWD resets between calls.
 - **Shared Supabase stack:** containers named `supabase_*_allergy-detector` (db on host port 54322) are in use by other agents. **Never** run `supabase start/stop/db reset`, never `docker stop/rm` those containers, never connect to port 54322 or any remote Supabase. The only container this plan creates/stops is `issue421-verify-pg`.
 - **Scratch dir:** `S = /tmp/claude-1000/s/190238241564/scratchpad`. Verification helpers live in `S/issue421/` and are **not** committed.
@@ -209,7 +209,7 @@ $$;
 One command per call, in order:
 
 1. `docker rm -f issue421-verify-pg` — clears a stale container from an earlier attempt (an "No such container" error is fine). This name is unique to this issue; never use any `supabase_*` name.
-2. `docker run -d --rm --name issue421-verify-pg -e POSTGRES_PASSWORD=verify421 -v /home/maortz/code/allergy-detector/.claude/worktrees/issue-421/supabase:/repo:ro -v /tmp/claude-1000/s/190238241564/scratchpad/issue421:/checks:ro public.ecr.aws/supabase/postgres:17.11.0.004`
+2. `docker run -d --rm --name issue421-verify-pg -e POSTGRES_PASSWORD=verify421 -v <repo>/.claude/worktrees/issue-421/supabase:/repo:ro -v /tmp/claude-1000/s/190238241564/scratchpad/issue421:/checks:ro public.ecr.aws/supabase/postgres:17.11.0.004`
    (No `-p`: nothing is published to the host, so it cannot collide with the shared stack on 54322.)
 3. `docker exec issue421-verify-pg pg_isready -U postgres -h localhost` — repeat this exact command (separate calls) until it prints `accepting connections` (exit 0). The image runs an init phase first (~5-15 s); `-h localhost` matters because TCP only opens after init completes. If not ready after ~10 attempts, run `docker logs --tail 30 issue421-verify-pg` and report FAILED.
 4. `docker exec issue421-verify-pg psql -U supabase_admin -d postgres -v ON_ERROR_STOP=1 -f /checks/00_test_shim.sql` → expect `ALTER TABLE`.
@@ -226,7 +226,7 @@ Expected: exit code 3 with `ERROR:  FAIL enum public.pending_review_status: got 
 
 - [ ] **Step 5: Create the migration**
 
-Create `/home/maortz/code/allergy-detector/.claude/worktrees/issue-421/supabase/migrations/20261203000000_add_pending_reviews.sql` with exactly this content (it was dry-run verified against the same image during planning):
+Create `<repo>/.claude/worktrees/issue-421/supabase/migrations/20261203000000_add_pending_reviews.sql` with exactly this content (it was dry-run verified against the same image during planning):
 
 ```sql
 -- Issue #421 — bring `migrations/` in line with `schema.sql` for the community
@@ -358,10 +358,10 @@ Comment-only change: no DDL in `schema.sql` changes.
 
 - [ ] **Step 11: Static parity check (schema.sql vs migration)**
 
-Run: `grep -c -E "pending_review_status|idx_pending_reviews_status|idx_pending_reviews_contributor|\"pending_reviews readable\"|\"pending_reviews insertable\"|\"pending_reviews updatable\"|create table if not exists pending_reviews" /home/maortz/code/allergy-detector/.claude/worktrees/issue-421/supabase/migrations/20261203000000_add_pending_reviews.sql`
+Run: `grep -c -E "pending_review_status|idx_pending_reviews_status|idx_pending_reviews_contributor|\"pending_reviews readable\"|\"pending_reviews insertable\"|\"pending_reviews updatable\"|create table if not exists pending_reviews" <repo>/.claude/worktrees/issue-421/supabase/migrations/20261203000000_add_pending_reviews.sql`
 Expected: a count ≥ 7 (every object name present).
 
-Run: `git -C /home/maortz/code/allergy-detector/.claude/worktrees/issue-421 diff --stat`
+Run: `git -C <repo>/.claude/worktrees/issue-421 diff --stat`
 Expected: only `supabase/schema.sql` modified (2 insertions); the new migration shows under `git status` as untracked. No other files.
 
 (Commit happens in A8 together with the plan file.)
@@ -372,9 +372,9 @@ Expected: only `supabase/schema.sql` modified (2 insertions); the new migration 
 
 **Files:** none modified.
 
-- [ ] **Step 1:** `env -C /home/maortz/code/allergy-detector/.claude/worktrees/issue-421/app flutter pub get` → exit 0.
-- [ ] **Step 2:** `env -C /home/maortz/code/allergy-detector/.claude/worktrees/issue-421/app flutter analyze lib test` → `No issues found!`
-- [ ] **Step 3:** `env -C /home/maortz/code/allergy-detector/.claude/worktrees/issue-421/app flutter test` → ends with `All tests passed!`. Record the pass count for the PR body. (Do not add `pumpAndSettle` anywhere in `search_scan_screen_test.dart`.) If any test fails, check whether it also fails on `origin/master` (pre-existing) before touching anything; this change has no Dart surface, so a failure is almost certainly unrelated — report it, do not "fix" unrelated tests.
+- [ ] **Step 1:** `env -C <repo>/.claude/worktrees/issue-421/app flutter pub get` → exit 0.
+- [ ] **Step 2:** `env -C <repo>/.claude/worktrees/issue-421/app flutter analyze lib test` → `No issues found!`
+- [ ] **Step 3:** `env -C <repo>/.claude/worktrees/issue-421/app flutter test` → ends with `All tests passed!`. Record the pass count for the PR body. (Do not add `pumpAndSettle` anywhere in `search_scan_screen_test.dart`.) If any test fails, check whether it also fails on `origin/master` (pre-existing) before touching anything; this change has no Dart surface, so a failure is almost certainly unrelated — report it, do not "fix" unrelated tests.
 
 ---
 
@@ -386,8 +386,8 @@ Expected: only `supabase/schema.sql` modified (2 insertions); the new migration 
 
 ### A7: Drift check
 
-1. `git -C /home/maortz/code/allergy-detector/.claude/worktrees/issue-421 fetch origin`
-2. `git -C /home/maortz/code/allergy-detector/.claude/worktrees/issue-421 log origin/master..HEAD --oneline`
+1. `git -C <repo>/.claude/worktrees/issue-421 fetch origin`
+2. `git -C <repo>/.claude/worktrees/issue-421 log origin/master..HEAD --oneline`
 
 Before the A8 commit this should print nothing; after it, exactly the one commit from A8. Any other (foreign) commit → stop and return `STOPPED foreign commits on branch`. If `origin/master` moved and touched `supabase/migrations/` (e.g. someone else added a `pending_reviews` migration), stop and report rather than rebasing blindly; otherwise moving master is fine (no rebase needed — the PR will be checked by CI).
 
@@ -395,12 +395,12 @@ Before the A8 commit this should print nothing; after it, exactly the one commit
 
 ### A8: Commit, push, PR
 
-1. `git -C /home/maortz/code/allergy-detector/.claude/worktrees/issue-421 add supabase/migrations/20261203000000_add_pending_reviews.sql supabase/schema.sql docs/superpowers/plans/2026-12-03-issue-421-pending-reviews-migration.md`
-2. `git -C /home/maortz/code/allergy-detector/.claude/worktrees/issue-421 status --short` → exactly those 3 paths staged (`A`, `M`, `A`), nothing else.
+1. `git -C <repo>/.claude/worktrees/issue-421 add supabase/migrations/20261203000000_add_pending_reviews.sql supabase/schema.sql docs/superpowers/plans/2026-12-03-issue-421-pending-reviews-migration.md`
+2. `git -C <repo>/.claude/worktrees/issue-421 status --short` → exactly those 3 paths staged (`A`, `M`, `A`), nothing else.
 3. Commit (single command; message via multiple `-m`):
-   `git -C /home/maortz/code/allergy-detector/.claude/worktrees/issue-421 commit -m "fix(db): add pending_reviews migration so supabase start has the table (#421)" -m "schema.sql declared the pending_review_status enum, pending_reviews table, its 2 indexes and 3 RLS policies, but no migration created them, so a DB built from supabase/migrations alone returned PGRST205 on every Community-tab read. Add an idempotent migration (20261203000000_add_pending_reviews.sql) mirroring schema.sql:194-229 and cross-reference it from schema.sql." -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"`
+   `git -C <repo>/.claude/worktrees/issue-421 commit -m "fix(db): add pending_reviews migration so supabase start has the table (#421)" -m "schema.sql declared the pending_review_status enum, pending_reviews table, its 2 indexes and 3 RLS policies, but no migration created them, so a DB built from supabase/migrations alone returned PGRST205 on every Community-tab read. Add an idempotent migration (20261203000000_add_pending_reviews.sql) mirroring schema.sql:194-229 and cross-reference it from schema.sql." -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"`
 4. Re-run A7 step 2 → exactly this one commit.
-5. `git -C /home/maortz/code/allergy-detector/.claude/worktrees/issue-421 push -u origin agent/issue-421-pending-reviews-migration` (never `--force`).
+5. `git -C <repo>/.claude/worktrees/issue-421 push -u origin agent/issue-421-pending-reviews-migration` (never `--force`).
 6. Write the PR body with the Write tool to `/tmp/claude-1000/s/190238241564/scratchpad/issue421/pr-body.md`, filling the bracketed counts from the actual run output:
 
 ```markdown

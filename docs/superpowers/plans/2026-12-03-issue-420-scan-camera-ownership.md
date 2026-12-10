@@ -12,11 +12,11 @@
 
 ## Workspace
 
-- All work happens in the isolated worktree **W = `/home/maortz/code/allergy-detector/.claude/worktrees/issue-420`** on branch **`agent/issue-420-scan-camera-ownership`** (already created from `origin/master`). Do NOT touch the main checkout at `/home/maortz/code/allergy-detector`.
+- All work happens in the isolated worktree **W = `<repo>/.claude/worktrees/issue-420`** on branch **`agent/issue-420-scan-camera-ownership`** (already created from `origin/master`). Do NOT touch the main checkout at `<repo>`.
 - Execution starts at **Task 1**.
 - **One shell command per Bash call.** No `&&`, `;`, `||`, pipes. Use `git -C <W>` and `env -C <W>/app flutter ...`.
 - Never `pumpAndSettle` in any test that mounts `SearchScanScreen` (its laser `AnimationController` repeats forever). Use `tester.pump()` / `tester.pump(Duration)`.
-- Before the first test run: `env -C /home/maortz/code/allergy-detector/.claude/worktrees/issue-420/app flutter pub get` (expect "Got dependencies!" or "Changed N dependencies!").
+- Before the first test run: `env -C <repo>/.claude/worktrees/issue-420/app flutter pub get` (expect "Got dependencies!" or "Changed N dependencies!").
 
 ## Root cause (verified against mobile_scanner 7.5.0 sources)
 
@@ -220,7 +220,7 @@ void main() {
 
 - [ ] **Step 3: Run test to verify it fails**
 
-Run: `env -C /home/maortz/code/allergy-detector/.claude/worktrees/issue-420/app flutter test test/services/camera_session_coordinator_test.dart`
+Run: `env -C <repo>/.claude/worktrees/issue-420/app flutter test test/services/camera_session_coordinator_test.dart`
 Expected: FAIL — compilation error, `camera_session_coordinator.dart` not found / `CameraSessionCoordinator` isn't defined.
 
 - [ ] **Step 4: Implement `app/lib/services/camera_session_coordinator.dart`**
@@ -251,16 +251,16 @@ Imports: `dart:async` (for `unawaited`), `package:flutter/foundation.dart` (for 
 
 - [ ] **Step 5: Run test to verify it passes**
 
-Run: `env -C /home/maortz/code/allergy-detector/.claude/worktrees/issue-420/app flutter test test/services/camera_session_coordinator_test.dart`
+Run: `env -C <repo>/.claude/worktrees/issue-420/app flutter test test/services/camera_session_coordinator_test.dart`
 Expected: PASS — `All tests passed!` (7 tests).
 
 - [ ] **Step 6: Stage**
 
-Run: `git -C /home/maortz/code/allergy-detector/.claude/worktrees/issue-420 add app/lib/services/camera_session_coordinator.dart app/test/services/camera_session_coordinator_test.dart app/test/helpers/fake_scanner_controller.dart`
+Run: `git -C <repo>/.claude/worktrees/issue-420 add app/lib/services/camera_session_coordinator.dart app/test/services/camera_session_coordinator_test.dart app/test/helpers/fake_scanner_controller.dart`
 
 - [ ] **Step 7: Commit**
 
-Run: `git -C /home/maortz/code/allergy-detector/.claude/worktrees/issue-420 commit -m "feat(scanner): add CameraSessionCoordinator for single-camera ownership (#420)" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"`
+Run: `git -C <repo>/.claude/worktrees/issue-420 commit -m "feat(scanner): add CameraSessionCoordinator for single-camera ownership (#420)" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"`
 
 ---
 
@@ -518,10 +518,10 @@ void main() {
 
 - [ ] **Step 3: Run both tests to verify they fail**
 
-Run: `env -C /home/maortz/code/allergy-detector/.claude/worktrees/issue-420/app flutter test test/services/scanner_service_camera_session_test.dart`
+Run: `env -C <repo>/.claude/worktrees/issue-420/app flutter test test/services/scanner_service_camera_session_test.dart`
 Expected: FAIL — compilation error "No named parameter with the name 'coordinator'".
 
-Run: `env -C /home/maortz/code/allergy-detector/.claude/worktrees/issue-420/app flutter test test/widgets/screens/scan_camera_handoff_test.dart`
+Run: `env -C <repo>/.claude/worktrees/issue-420/app flutter test test/widgets/screens/scan_camera_handoff_test.dart`
 Expected: FAIL — same compilation error.
 
 - [ ] **Step 4: Implement the `ScannerService` changes in `app/lib/services/scanner_service.dart`**
@@ -573,24 +573,24 @@ void _enforceSuspension() {
 
 - [ ] **Step 5: Run both tests to verify they pass**
 
-Run: `env -C /home/maortz/code/allergy-detector/.claude/worktrees/issue-420/app flutter test test/services/scanner_service_camera_session_test.dart`
+Run: `env -C <repo>/.claude/worktrees/issue-420/app flutter test test/services/scanner_service_camera_session_test.dart`
 Expected: PASS (6 tests).
 
-Run: `env -C /home/maortz/code/allergy-detector/.claude/worktrees/issue-420/app flutter test test/widgets/screens/scan_camera_handoff_test.dart`
+Run: `env -C <repo>/.claude/worktrees/issue-420/app flutter test test/widgets/screens/scan_camera_handoff_test.dart`
 Expected: PASS (1 test).
 
 - [ ] **Step 6: Run the existing scanner-adjacent suites (regression)**
 
-Run: `env -C /home/maortz/code/allergy-detector/.claude/worktrees/issue-420/app flutter test test/widgets/screens/search_scan_screen_test.dart test/add_product_test.dart test/native_features_test.dart test/widgets/screens/main_container_switch_to_tab_test.dart`
+Run: `env -C <repo>/.claude/worktrees/issue-420/app flutter test test/widgets/screens/search_scan_screen_test.dart test/add_product_test.dart test/native_features_test.dart test/widgets/screens/main_container_switch_to_tab_test.dart`
 Expected: PASS — `All tests passed!`.
 
 - [ ] **Step 7: Stage**
 
-Run: `git -C /home/maortz/code/allergy-detector/.claude/worktrees/issue-420 add app/lib/services/scanner_service.dart app/test/services/scanner_service_camera_session_test.dart app/test/widgets/screens/scan_camera_handoff_test.dart`
+Run: `git -C <repo>/.claude/worktrees/issue-420 add app/lib/services/scanner_service.dart app/test/services/scanner_service_camera_session_test.dart app/test/widgets/screens/scan_camera_handoff_test.dart`
 
 - [ ] **Step 8: Commit**
 
-Run: `git -C /home/maortz/code/allergy-detector/.claude/worktrees/issue-420 commit -m "fix(scanner): hand the camera back to the Scan tab after Add Product (#420)" -m "ScannerService now claims the single camera via CameraSessionCoordinator: a new scanner suspends (stops) the previous owner, and disposing the owner restarts the one below it." -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"`
+Run: `git -C <repo>/.claude/worktrees/issue-420 commit -m "fix(scanner): hand the camera back to the Scan tab after Add Product (#420)" -m "ScannerService now claims the single camera via CameraSessionCoordinator: a new scanner suspends (stops) the previous owner, and disposing the owner restarts the one below it." -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"`
 
 ---
 
@@ -639,7 +639,7 @@ testWidgets('retrying camera permission in Add Product does not hand the '
 
 - [ ] **Step 2: Run test to verify it fails**
 
-Run: `env -C /home/maortz/code/allergy-detector/.claude/worktrees/issue-420/app flutter test test/widgets/screens/scan_camera_handoff_test.dart`
+Run: `env -C <repo>/.claude/worktrees/issue-420/app flutter test test/widgets/screens/scan_camera_handoff_test.dart`
 Expected: FAIL on the new test — `Expected: <1> Actual: <2>` for `scanController.startCalls` (old retry disposes the service → releases the claim → Scan tab restarts → re-acquire stops it again).
 
 - [ ] **Step 3: Implement** — in both screens replace the body's
@@ -648,28 +648,28 @@ with `_scannerService?.restart();` (keep `if (kIsWeb) return;` in `SearchScanScr
 
 - [ ] **Step 4: Run tests to verify they pass**
 
-Run: `env -C /home/maortz/code/allergy-detector/.claude/worktrees/issue-420/app flutter test test/widgets/screens/scan_camera_handoff_test.dart`
+Run: `env -C <repo>/.claude/worktrees/issue-420/app flutter test test/widgets/screens/scan_camera_handoff_test.dart`
 Expected: PASS (2 tests).
 
-Run: `env -C /home/maortz/code/allergy-detector/.claude/worktrees/issue-420/app flutter test test/widgets/screens/search_scan_screen_test.dart test/add_product_test.dart`
+Run: `env -C <repo>/.claude/worktrees/issue-420/app flutter test test/widgets/screens/search_scan_screen_test.dart test/add_product_test.dart`
 Expected: PASS (existing retry tests, e.g. `retry button clears the denied state and restores viewfinder`, still green).
 
 - [ ] **Step 5: Stage**
 
-Run: `git -C /home/maortz/code/allergy-detector/.claude/worktrees/issue-420 add app/lib/screens/add_product_screen.dart app/lib/screens/search_scan_screen.dart app/test/widgets/screens/scan_camera_handoff_test.dart`
+Run: `git -C <repo>/.claude/worktrees/issue-420 add app/lib/screens/add_product_screen.dart app/lib/screens/search_scan_screen.dart app/test/widgets/screens/scan_camera_handoff_test.dart`
 
 - [ ] **Step 6: Commit**
 
-Run: `git -C /home/maortz/code/allergy-detector/.claude/worktrees/issue-420 commit -m "fix(scanner): keep the camera claim when retrying permission (#420)" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"`
+Run: `git -C <repo>/.claude/worktrees/issue-420 commit -m "fix(scanner): keep the camera claim when retrying permission (#420)" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"`
 
 ---
 
 ### Task 4: Full verification
 
-- [ ] **Step 1:** `env -C /home/maortz/code/allergy-detector/.claude/worktrees/issue-420/app flutter pub get` → "Got dependencies!" (or "Changed N dependencies!").
-- [ ] **Step 2:** `env -C /home/maortz/code/allergy-detector/.claude/worktrees/issue-420/app flutter analyze lib test` → `No issues found!`. Fix any issue (e.g. unused import) and re-run until clean; commit fixes with the same footer.
-- [ ] **Step 3:** `env -C /home/maortz/code/allergy-detector/.claude/worktrees/issue-420/app flutter test` → `All tests passed!`. Record the final pass count for the PR body.
-- [ ] (Mocks: no mockito-generated mocks are touched by this change; only if a `*.mocks.dart` file fails to compile run `env -C /home/maortz/code/allergy-detector/.claude/worktrees/issue-420/app dart run build_runner build --delete-conflicting-outputs`.)
+- [ ] **Step 1:** `env -C <repo>/.claude/worktrees/issue-420/app flutter pub get` → "Got dependencies!" (or "Changed N dependencies!").
+- [ ] **Step 2:** `env -C <repo>/.claude/worktrees/issue-420/app flutter analyze lib test` → `No issues found!`. Fix any issue (e.g. unused import) and re-run until clean; commit fixes with the same footer.
+- [ ] **Step 3:** `env -C <repo>/.claude/worktrees/issue-420/app flutter test` → `All tests passed!`. Record the final pass count for the PR body.
+- [ ] (Mocks: no mockito-generated mocks are touched by this change; only if a `*.mocks.dart` file fails to compile run `env -C <repo>/.claude/worktrees/issue-420/app dart run build_runner build --delete-conflicting-outputs`.)
 
 ---
 
@@ -679,23 +679,23 @@ Run: `git -C /home/maortz/code/allergy-detector/.claude/worktrees/issue-420 comm
 
 - [ ] **Step 1:** Edit tool — replace `#322, #323; V-Art ✓ 2026-06-14 independently confirmed)` with `#322, #323; V-Art ✓ 2026-06-14 independently confirmed; 2026-12-03 #420: scanner yields the camera while Add Product owns it and restarts on return via CameraSessionCoordinator — "viewfinder pauses" when covered by Add Product)`.
 - [ ] **Step 2:** Edit tool — replace `#329, #347; V-Art ✓ 2026-06-15 independently confirmed)` with `#329, #347; V-Art ✓ 2026-06-15 independently confirmed; 2026-12-03 #420: step-1 scanner claims the camera via CameraSessionCoordinator in initState and hands it back on dispose — §6 camera lifecycle)`.
-- [ ] **Step 3:** `git -C /home/maortz/code/allergy-detector/.claude/worktrees/issue-420 add docs/superpowers/specs/2026-05-19-stitch-screens/index.md docs/superpowers/plans/2026-12-03-issue-420-scan-camera-ownership.md`
-- [ ] **Step 4:** `git -C /home/maortz/code/allergy-detector/.claude/worktrees/issue-420 commit -m "docs: record #420 camera hand-off in spec index; add plan" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"`
+- [ ] **Step 3:** `git -C <repo>/.claude/worktrees/issue-420 add docs/superpowers/specs/2026-05-19-stitch-screens/index.md docs/superpowers/plans/2026-12-03-issue-420-scan-camera-ownership.md`
+- [ ] **Step 4:** `git -C <repo>/.claude/worktrees/issue-420 commit -m "docs: record #420 camera hand-off in spec index; add plan" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"`
 
 ---
 
 ### Task 6 (A7): Drift check
 
-- [ ] **Step 1:** `git -C /home/maortz/code/allergy-detector/.claude/worktrees/issue-420 fetch origin`
-- [ ] **Step 2:** `git -C /home/maortz/code/allergy-detector/.claude/worktrees/issue-420 log origin/master..HEAD --oneline`
+- [ ] **Step 1:** `git -C <repo>/.claude/worktrees/issue-420 fetch origin`
+- [ ] **Step 2:** `git -C <repo>/.claude/worktrees/issue-420 log origin/master..HEAD --oneline`
 Expected: only the 4 (or 5 with an analyze-fix commit) commits from Tasks 1-5, all mentioning #420 / this plan. Any foreign commit → STOP, report `STOPPED foreign commits on branch`, do not push.
-- [ ] **Step 3:** `git -C /home/maortz/code/allergy-detector/.claude/worktrees/issue-420 status --short` → empty (nothing uncommitted besides ignored files).
+- [ ] **Step 3:** `git -C <repo>/.claude/worktrees/issue-420 status --short` → empty (nothing uncommitted besides ignored files).
 
 ---
 
 ### Task 7 (A8): Push + PR
 
-- [ ] **Step 1:** `git -C /home/maortz/code/allergy-detector/.claude/worktrees/issue-420 push -u origin agent/issue-420-scan-camera-ownership` (never force-push).
+- [ ] **Step 1:** `git -C <repo>/.claude/worktrees/issue-420 push -u origin agent/issue-420-scan-camera-ownership` (never force-push).
 - [ ] **Step 2:** Write `/tmp/claude-1000/s/190238241564/scratchpad/pr-420-body.md` (Write tool) containing:
   - `Closes #420`
   - **Summary:** root cause (two controllers, wizard disposal tears down the native session, Scan tab controller still `isRunning` so never restarts); fix (`CameraSessionCoordinator` claim stack; `ScannerService` claims in `initialize`, suspends/resumes, disposes controller then releases; retry paths use `restart()` to keep the claim); also covers Add Product opened from the Community tab.

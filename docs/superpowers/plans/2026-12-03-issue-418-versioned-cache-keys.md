@@ -12,9 +12,9 @@
 
 ## Execution context (read first)
 
-- **Worktree (W):** `/home/maortz/code/allergy-detector/.claude/worktrees/issue-418`
+- **Worktree (W):** `<repo>/.claude/worktrees/issue-418`
 - **Branch:** `agent/issue-418-versioned-cache-keys` — already created from `origin/master` (7066d05) and checked out in W. Do not create it again. Execution starts at Task 1.
-- **Never** check out branches or edit files in the main working copy `/home/maortz/code/allergy-detector` (other agents share it).
+- **Never** check out branches or edit files in the main working copy `<repo>` (other agents share it).
 - **One shell command per Bash call.** No `&&`, `;`, `||`, or pipes. Use `git -C W ...` and absolute paths. `flutter` commands run with CWD `W/app` (no `cd app` prefix if the CWD is already `W/app`).
 - **SCRATCH** below means your session's scratchpad directory (shown in your environment block). Files there are never committed.
 - Never merge PRs. Never force-push.
@@ -40,7 +40,7 @@
 ### Task 1: Version-scope the cache keys in android-build.yml
 
 **Files:**
-- Modify: `/home/maortz/code/allergy-detector/.claude/worktrees/issue-418/.github/workflows/android-build.yml` (steps `Setup Flutter` ~L39-44, `Cache pub` ~L46-51, `Restore Gradle cache` ~L53-62, `Save Gradle cache` ~L92-99)
+- Modify: `<repo>/.claude/worktrees/issue-418/.github/workflows/android-build.yml` (steps `Setup Flutter` ~L39-44, `Cache pub` ~L46-51, `Restore Gradle cache` ~L53-62, `Save Gradle cache` ~L92-99)
 - Test (not committed): `SCRATCH/verify_418.py`
 - Commit with it: this plan file `W/docs/superpowers/plans/2026-12-03-issue-418-versioned-cache-keys.md`
 
@@ -110,7 +110,7 @@ print("OK: android-build.yml cache keys are Flutter-version-scoped")
 
 - [ ] **Step 2: Run the verifier against the unmodified file — expect FAIL**
 
-Run: `python3 SCRATCH/verify_418.py /home/maortz/code/allergy-detector/.claude/worktrees/issue-418/.github/workflows/android-build.yml`
+Run: `python3 SCRATCH/verify_418.py <repo>/.claude/worktrees/issue-418/.github/workflows/android-build.yml`
 Expected: exit 1, with `FAIL:` lines including `Setup Flutter must have id: setup-flutter`, `Cache pub key: ...`, and `... is prefix-matched by ci.yml restore-keys`.
 
 - [ ] **Step 3: Edit `android-build.yml`** (Edit tool, four hunks; everything else byte-for-byte unchanged)
@@ -144,39 +144,39 @@ Expected: exit 1, with `FAIL:` lines including `Setup Flutter must have id: setu
 
 - [ ] **Step 4: Run the verifier — expect PASS**
 
-Run: `python3 SCRATCH/verify_418.py /home/maortz/code/allergy-detector/.claude/worktrees/issue-418/.github/workflows/android-build.yml`
+Run: `python3 SCRATCH/verify_418.py <repo>/.claude/worktrees/issue-418/.github/workflows/android-build.yml`
 Expected: exit 0, prints `OK: android-build.yml cache keys are Flutter-version-scoped`.
 
 - [ ] **Step 5: Confirm ci.yml still parses and is untouched, and the diff is confined**
 
-Run: `git -C /home/maortz/code/allergy-detector/.claude/worktrees/issue-418 diff --stat`
+Run: `git -C <repo>/.claude/worktrees/issue-418 diff --stat`
 Expected: exactly one file listed, `.github/workflows/android-build.yml` (roughly 13 insertions, 5 deletions). Nothing under `app/`, nothing in `ci.yml`.
 
-Run: `git -C /home/maortz/code/allergy-detector/.claude/worktrees/issue-418 diff .github/workflows/android-build.yml`
+Run: `git -C <repo>/.claude/worktrees/issue-418 diff .github/workflows/android-build.yml`
 Expected (read it): only the `id:` line, the comment block, and the 5 key/restore-key lines changed; `flutter-version: ${{ inputs.flutter_version || '' }}`, `channel: stable`, `cache: true`, both `path:` blocks, and the Build APK / Upload / Build summary steps are unchanged.
 
-- [ ] **Step 6 (optional): actionlint** — only if `which actionlint` succeeds, run `actionlint /home/maortz/code/allergy-detector/.claude/worktrees/issue-418/.github/workflows/android-build.yml` → expect no output, exit 0. If not installed (the case on the planning host), skip and write "actionlint not available; validated with PyYAML structural checks" in the PR body. Do not install tooling for this.
+- [ ] **Step 6 (optional): actionlint** — only if `which actionlint` succeeds, run `actionlint <repo>/.claude/worktrees/issue-418/.github/workflows/android-build.yml` → expect no output, exit 0. If not installed (the case on the planning host), skip and write "actionlint not available; validated with PyYAML structural checks" in the PR body. Do not install tooling for this.
 
-- [ ] **Step 7: Flutter verify (CWD `/home/maortz/code/allergy-detector/.claude/worktrees/issue-418/app`, one command per call)**
+- [ ] **Step 7: Flutter verify (CWD `<repo>/.claude/worktrees/issue-418/app`, one command per call)**
 
   1. `flutter pub get` → expect `Got dependencies!` (or `Resolving dependencies...` with no errors).
   2. `flutter analyze lib test` → expect `No issues found!`
   3. `flutter test` → expect `All tests passed!`; record the pass count for the PR body. A YAML-only change cannot break Dart tests: if something fails, check whether it fails identically on `origin/master`; note pre-existing failures in the PR body rather than fixing them. Never add `pumpAndSettle` to `search_scan_screen_test.dart`.
 
-  If `flutter pub get` modifies `app/pubspec.lock` or any other tracked file, restore it with `git -C /home/maortz/code/allergy-detector/.claude/worktrees/issue-418 checkout -- app/pubspec.lock` — it must not be part of this commit.
+  If `flutter pub get` modifies `app/pubspec.lock` or any other tracked file, restore it with `git -C <repo>/.claude/worktrees/issue-418 checkout -- app/pubspec.lock` — it must not be part of this commit.
 
 - [ ] **Step 8: A6 — screen index:** No screens affected (CI workflow only). Skip updating `docs/superpowers/specs/2026-05-19-stitch-screens/index.md`.
 
 - [ ] **Step 9: A7 — drift check**
 
-Run: `git -C /home/maortz/code/allergy-detector/.claude/worktrees/issue-418 fetch origin`
-Run: `git -C /home/maortz/code/allergy-detector/.claude/worktrees/issue-418 log origin/master..HEAD --oneline`
+Run: `git -C <repo>/.claude/worktrees/issue-418 fetch origin`
+Run: `git -C <repo>/.claude/worktrees/issue-418 log origin/master..HEAD --oneline`
 Expected: no output yet (nothing committed). If any commit appears that this execution did not create → STOP and report `STOPPED foreign commits on branch`. (If `origin/master` advanced, that is fine; only commits in `origin/master..HEAD` matter. Re-run after Step 10 — only the single issue-418 commit may appear.)
 
 - [ ] **Step 10: A8 — commit**
 
-Run: `git -C /home/maortz/code/allergy-detector/.claude/worktrees/issue-418 add .github/workflows/android-build.yml docs/superpowers/plans/2026-12-03-issue-418-versioned-cache-keys.md`
-Run: `git -C /home/maortz/code/allergy-detector/.claude/worktrees/issue-418 status --short` → expect exactly those two paths staged (`M` workflow, `A` plan) and nothing else.
+Run: `git -C <repo>/.claude/worktrees/issue-418 add .github/workflows/android-build.yml docs/superpowers/plans/2026-12-03-issue-418-versioned-cache-keys.md`
+Run: `git -C <repo>/.claude/worktrees/issue-418 status --short` → expect exactly those two paths staged (`M` workflow, `A` plan) and nothing else.
 Write the commit message to `SCRATCH/commit_418.txt`:
 
 ```
@@ -200,12 +200,12 @@ Closes #418
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
 
-Run: `git -C /home/maortz/code/allergy-detector/.claude/worktrees/issue-418 commit -F SCRATCH/commit_418.txt`
+Run: `git -C <repo>/.claude/worktrees/issue-418 commit -F SCRATCH/commit_418.txt`
 Then re-run the Step 9 `log origin/master..HEAD --oneline` → exactly one line, this commit.
 
 - [ ] **Step 11: A8 — push and open PR**
 
-Run: `git -C /home/maortz/code/allergy-detector/.claude/worktrees/issue-418 push -u origin agent/issue-418-versioned-cache-keys`
+Run: `git -C <repo>/.claude/worktrees/issue-418 push -u origin agent/issue-418-versioned-cache-keys`
 Write the PR body to `SCRATCH/pr_418.md`:
 
 ```markdown

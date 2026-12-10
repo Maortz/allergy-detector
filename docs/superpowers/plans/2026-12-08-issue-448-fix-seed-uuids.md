@@ -14,7 +14,7 @@
 
 ## Global Constraints
 
-- **Repo / branch:** `R = /home/maortz/code/allergy-detector`, branch `agent/issue-448-fix-seed-uuids` (already created from up-to-date `origin/master` and checked out in `R`). Work directly in `R`; no worktree.
+- **Repo / branch:** `R = <repo>`, branch `agent/issue-448-fix-seed-uuids` (already created from up-to-date `origin/master` and checked out in `R`). Work directly in `R`; no worktree.
 - **ONE shell command per Bash call.** No `&&`, `;`, `||`. A single simple pipeline for filtering output is OK. Use absolute paths and `git -C R …`; never `cd x && …`. CWD resets between calls.
 - **Shared Supabase stack is off-limits:** containers named `supabase_*_allergy-detector` (db on host port 54322) are shared with other agents. **Never** run `supabase start`, `supabase stop`, `supabase db reset`; never `docker stop/rm` those containers; never connect to port 54322 or any remote Supabase. The only container this plan creates/stops is `pg448-verify`.
 - **Scratch dir:** `S = /tmp/claude-1000/s/190238241564/scratchpad/issue448`. Verification helpers live there and are **not** committed.
@@ -135,7 +135,7 @@ $$;
 - [ ] **Step 4: Start the throwaway container (repo `supabase/` mounted read-only, live — edits in Step 7 are visible without restart)**
 
 1. `docker rm -f pg448-verify` — clears a stale container from an earlier attempt ("No such container" error is fine). Never use any `supabase_*` name.
-2. `docker run -d --rm --name pg448-verify -e POSTGRES_PASSWORD=verify448 -v /home/maortz/code/allergy-detector/supabase:/repo:ro -v /tmp/claude-1000/s/190238241564/scratchpad/issue448:/checks:ro public.ecr.aws/supabase/postgres:17.11.0.004` → prints a container id. (No `-p`: no host ports published.)
+2. `docker run -d --rm --name pg448-verify -e POSTGRES_PASSWORD=verify448 -v <repo>/supabase:/repo:ro -v /tmp/claude-1000/s/190238241564/scratchpad/issue448:/checks:ro public.ecr.aws/supabase/postgres:17.11.0.004` → prints a container id. (No `-p`: no host ports published.)
 3. Wait for readiness with ONE Bash call using `run_in_background: true`: `until docker exec pg448-verify pg_isready -U postgres -h localhost; do sleep 1; done` — wait for its completion notification (exit 0). `-h localhost` matters: TCP only opens after the image's init phase (~5-15 s). If it has not completed after ~2 minutes, run `docker logs --tail 30 pg448-verify` and report FAILED.
 
 - [ ] **Step 5: Apply the shim and all 4 migrations, in order (one command each)**
@@ -173,10 +173,10 @@ Change nothing else (names, barcodes, JSON payloads, `a…`/`b…` ids stay byte
 
 - [ ] **Step 8: Static checks on the edited seed (one command each)**
 
-1. `grep -cE "p0000000-|r0000000-" /home/maortz/code/allergy-detector/supabase/seed.sql` → `0` (grep exits 1 on zero matches; that is the expected result).
-2. `grep -c "'c0000000-" /home/maortz/code/allergy-detector/supabase/seed.sql` → `10`.
-3. `grep -c "'e0000000-" /home/maortz/code/allergy-detector/supabase/seed.sql` → `2`.
-4. `git -C /home/maortz/code/allergy-detector diff --stat -- supabase/seed.sql` → `1 file changed, 15 insertions(+), 12 deletions(-)` (12 rewritten lines + 3 new header lines).
+1. `grep -cE "p0000000-|r0000000-" <repo>/supabase/seed.sql` → `0` (grep exits 1 on zero matches; that is the expected result).
+2. `grep -c "'c0000000-" <repo>/supabase/seed.sql` → `10`.
+3. `grep -c "'e0000000-" <repo>/supabase/seed.sql` → `2`.
+4. `git -C <repo> diff --stat -- supabase/seed.sql` → `1 file changed, 15 insertions(+), 12 deletions(-)` (12 rewritten lines + 3 new header lines).
 
 - [ ] **Step 9: GREEN — apply the FIXED seed in the same container and verify**
 
@@ -196,17 +196,17 @@ Change nothing else (names, barcodes, JSON payloads, `a…`/`b…` ids stay byte
 
 1. In `R/docs/superpowers/plans/2026-04-15-allergy-detector-mvp.md` lines 139-145 (the old seed snippet): replace every `'p0000000-` with `'c0000000-` (5 occurrences; Edit tool, `replace_all: true`). Nothing else in that file changes.
 2. In `R/docs/superpowers/plans/2026-12-03-issue-421-pending-reviews-migration.md` line 425: keep the line as-is (it describes the bug) and change its trailing `Worth a follow-up issue.` to `Worth a follow-up issue. Filed and fixed as #448.`
-3. Re-grep tracked files: `git -C /home/maortz/code/allergy-detector grep -nE "p0000000-|r0000000-"`
+3. Re-grep tracked files: `git -C <repo> grep -nE "p0000000-|r0000000-"`
    Expected hits — exactly one, intentional: `docs/superpowers/plans/2026-12-03-issue-421-pending-reviews-migration.md:425`. (This plan file is untracked until Step 13, so it does not show here; once committed it also mentions the old IDs, intentionally.) Any hit in `supabase/`, `app/`, `scripts/` or tests → go back and fix it.
 
 - [ ] **Step 12: Flutter — decision: SKIP**
 
-No Dart/`app/` files change (Step 11.3 confirms no references in `app/`), so `flutter pub get` / `flutter analyze lib test` / `flutter test` are not run; CI covers the app on the PR. If, contrary to this plan, any file under `app/` ends up modified, run from `/home/maortz/code/allergy-detector/app`, one command per call, using `env -C /home/maortz/code/allergy-detector/app flutter pub get`, then `env -C /home/maortz/code/allergy-detector/app flutter analyze lib test` (must report `No issues found!`), then `env -C /home/maortz/code/allergy-detector/app flutter test` (all pass).
+No Dart/`app/` files change (Step 11.3 confirms no references in `app/`), so `flutter pub get` / `flutter analyze lib test` / `flutter test` are not run; CI covers the app on the PR. If, contrary to this plan, any file under `app/` ends up modified, run from `<repo>/app`, one command per call, using `env -C <repo>/app flutter pub get`, then `env -C <repo>/app flutter analyze lib test` (must report `No issues found!`), then `env -C <repo>/app flutter test` (all pass).
 
 - [ ] **Step 13: Commit (fix + doc updates + this plan, one commit)**
 
-1. `git -C /home/maortz/code/allergy-detector add supabase/seed.sql docs/superpowers/plans/2026-04-15-allergy-detector-mvp.md docs/superpowers/plans/2026-12-03-issue-421-pending-reviews-migration.md docs/superpowers/plans/2026-12-08-issue-448-fix-seed-uuids.md`
-2. `git -C /home/maortz/code/allergy-detector status --short` → exactly those 4 paths staged (`M`/`A`); `?? .claude/jobs/` remains untracked and unstaged.
+1. `git -C <repo> add supabase/seed.sql docs/superpowers/plans/2026-04-15-allergy-detector-mvp.md docs/superpowers/plans/2026-12-03-issue-421-pending-reviews-migration.md docs/superpowers/plans/2026-12-08-issue-448-fix-seed-uuids.md`
+2. `git -C <repo> status --short` → exactly those 4 paths staged (`M`/`A`); `?? .claude/jobs/` remains untracked and unstaged.
 3. Commit with a message file to keep it to one command: write `/tmp/claude-1000/s/190238241564/scratchpad/issue448/commit_msg.txt` (Write tool) containing:
 
 ```
@@ -229,7 +229,7 @@ FK joins resolve.
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
 
-   then run `git -C /home/maortz/code/allergy-detector commit -F /tmp/claude-1000/s/190238241564/scratchpad/issue448/commit_msg.txt` → one new commit.
+   then run `git -C <repo> commit -F /tmp/claude-1000/s/190238241564/scratchpad/issue448/commit_msg.txt` → one new commit.
 
 ---
 
@@ -243,12 +243,12 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 
 - [ ] **Step 1: Drift check (A7)**
 
-1. `git -C /home/maortz/code/allergy-detector fetch origin`
-2. `git -C /home/maortz/code/allergy-detector log origin/master..HEAD --oneline` → exactly ONE line, the `fix(db): use hex-safe UUID prefixes in seed.sql (#448)` commit. If any other commit appears (concurrent agents share this working copy), STOP: do not push; report `STOPPED foreign commits on branch`.
+1. `git -C <repo> fetch origin`
+2. `git -C <repo> log origin/master..HEAD --oneline` → exactly ONE line, the `fix(db): use hex-safe UUID prefixes in seed.sql (#448)` commit. If any other commit appears (concurrent agents share this working copy), STOP: do not push; report `STOPPED foreign commits on branch`.
 
 - [ ] **Step 2: Push (A8)**
 
-`git -C /home/maortz/code/allergy-detector push -u origin agent/issue-448-fix-seed-uuids` (never `--force`).
+`git -C <repo> push -u origin agent/issue-448-fix-seed-uuids` (never `--force`).
 
 - [ ] **Step 3: Open the PR (A8)**
 
@@ -284,7 +284,7 @@ Then: `gh pr create --repo Maortz/allergy-detector --base master --head agent/is
 
 1. `gh issue comment 448 --repo Maortz/allergy-detector --body "Fix up for review in <PR_URL> — seed product/pending-review ids renamed to hex-safe c0000000-…/e0000000-… prefixes; verified seed.sql applies after all migrations in a throwaway Postgres container."` (substitute the real URL).
 2. `gh issue edit 448 --repo Maortz/allergy-detector --remove-label agent-in-progress`
-3. `git -C /home/maortz/code/allergy-detector checkout master` — leave the working copy on master.
-4. `git -C /home/maortz/code/allergy-detector status --short` → only `?? .claude/jobs/`.
+3. `git -C <repo> checkout master` — leave the working copy on master.
+4. `git -C <repo> status --short` → only `?? .claude/jobs/`.
 
 Never merge the PR. Report the PR URL.

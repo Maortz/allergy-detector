@@ -71,7 +71,7 @@ Corrections to the issue's draft table:
 
 ## Host prerequisites (dev box, Ubuntu, no sudo)
 
-Already present: Flutter 3.47.7, Android SDK at `/home/maortz/Android/Sdk` (emulator 37.2.12, `adb`), AVD `pixel` (android-37 google_apis x86_64), `/dev/kvm` (user in `kvm` group), Java.
+Already present: Flutter 3.47.7, Android SDK at `$HOME/Android/Sdk` (emulator 37.2.12, `adb`), AVD `pixel` (android-37 google_apis x86_64), `/dev/kvm` (user in `kvm` group), Java.
 
 **Chrome + matching chromedriver** (missing system-wide). Install Chrome for Testing into a user-local cache, one command at a time:
 

@@ -14,7 +14,7 @@
 
 ## Global Constraints
 
-- **ONE shell command per Bash tool call.** No `&&`, `;`, `||`, and no second command after a heredoc. A single simple filtering pipe is OK. Use absolute paths: `git -C /home/maortz/code/allergy-detector …` and `env -C /home/maortz/code/allergy-detector/app flutter …`. The working directory resets between calls.
+- **ONE shell command per Bash tool call.** No `&&`, `;`, `||`, and no second command after a heredoc. A single simple filtering pipe is OK. Use absolute paths: `git -C <repo> …` and `env -C <repo>/app flutter …`. The working directory resets between calls.
 - Never merge PRs. Never force-push. Never commit `.claude/jobs/` (expected to stay untracked).
 - Never use `pumpAndSettle` in `app/test/widgets/screens/search_scan_screen_test.dart`. The new suite lives elsewhere and only settles under `E2EAppServices` (`freezeAnimations == true` stops the laser `repeat`). That is the only reason `pumpAndSettle` is safe in the harness.
 - **Do NOT run `dart format` on any existing `lib/` file.** The repo is not format-clean, and formatting reflows hundreds of unrelated lines. You may run `dart format` on the NEW files only (`app/test/a11y/`, `app/test/helpers/ux_guidelines.dart`, `app/lib/core/app_locale.dart`). Apply `lib/` edits with the Edit tool exactly as given.
@@ -24,7 +24,7 @@
 - Do not touch `app/dart_test.yaml`, `.github/workflows/ci.yml` or `CLAUDE.md`. Sibling PR #451 (goldens, unmerged) owns them.
 - Keep the user's personal info (emails etc.) out of anything posted to GitHub.
 - Commit footer (every commit): `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`. The PR body ends with `🤖 Generated with [Claude Code](https://claude.com/claude-code)`.
-- Bug-issue body files go under `/home/maortz/code/allergy-detector/.claude/jobs/issue-438/`, which is untracked and never committed. Create them with the Write tool, not a heredoc.
+- Bug-issue body files go under `<repo>/.claude/jobs/issue-438/`, which is untracked and never committed. Create them with the Write tool, not a heredoc.
 
 ## Review Focus
 
@@ -117,14 +117,14 @@ with
 
 - [ ] **Step 3: Analyze**
 
-Run: `env -C /home/maortz/code/allergy-detector/app flutter analyze lib test`
+Run: `env -C <repo>/app flutter analyze lib test`
 Expected: `No issues found!`
 
 - [ ] **Step 4: Commit** (one command each)
 
-`git -C /home/maortz/code/allergy-detector add app/lib/core/app_locale.dart app/lib/main.dart`
+`git -C <repo> add app/lib/core/app_locale.dart app/lib/main.dart`
 
-`git -C /home/maortz/code/allergy-detector commit -m "refactor(app): extract AppLocale for reuse by UX-guideline tests (#438)" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"`
+`git -C <repo> commit -m "refactor(app): extract AppLocale for reuse by UX-guideline tests (#438)" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"`
 
 ---
 
@@ -463,7 +463,7 @@ void main() {
 
 - [ ] **Step 3: Run it and confirm it fails**
 
-Run: `env -C /home/maortz/code/allergy-detector/app flutter test test/a11y/ux_guidelines_harness_test.dart`
+Run: `env -C <repo>/app flutter test test/a11y/ux_guidelines_harness_test.dart`
 Expected: compilation failure (`ux_guidelines.dart` not found / `uxViolations` undefined).
 
 - [ ] **Step 4: Create `app/test/helpers/ux_guidelines.dart`** (verified in prototyping; use verbatim)
@@ -893,19 +893,19 @@ String _hex(IconData data) =>
 
 - [ ] **Step 5: Run the self-tests and confirm they pass**
 
-Run: `env -C /home/maortz/code/allergy-detector/app flutter test test/a11y/ux_guidelines_harness_test.dart`
+Run: `env -C <repo>/app flutter test test/a11y/ux_guidelines_harness_test.dart`
 Expected: `+14: All tests passed!`
 
 - [ ] **Step 6: Analyze**
 
-Run: `env -C /home/maortz/code/allergy-detector/app flutter analyze lib test`
+Run: `env -C <repo>/app flutter analyze lib test`
 Expected: `No issues found!`
 
 - [ ] **Step 7: Commit** (one command each)
 
-`git -C /home/maortz/code/allergy-detector add app/test/a11y/flutter_test_config.dart app/test/a11y/ux_guidelines_harness_test.dart app/test/helpers/ux_guidelines.dart`
+`git -C <repo> add app/test/a11y/flutter_test_config.dart app/test/a11y/ux_guidelines_harness_test.dart app/test/helpers/ux_guidelines.dart`
 
-`git -C /home/maortz/code/allergy-detector commit -m "test(a11y): reusable UX/a11y guideline helper + self-tests (#438)" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"`
+`git -C <repo> commit -m "test(a11y): reusable UX/a11y guideline helper + self-tests (#438)" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"`
 
 ---
 
@@ -1594,7 +1594,7 @@ final List<UxScreen> _screens = <UxScreen>[
 
 - [ ] **Step 2: Run the catalogue and confirm the expected RED set**
 
-Run: `env -C /home/maortz/code/allergy-detector/app flutter test test/a11y/ux_guidelines_test.dart`
+Run: `env -C <repo>/app flutter test test/a11y/ux_guidelines_test.dart`
 Expected: `+672 ~102 -26: Some tests failed.` The 26 failures, each failing in **both** `[light]` and `[dark]`, must be exactly:
 - `tap targets are at least 48x48 dp` (8): `review-next-item` ("דלג" 37×28), `settings-profile` (avatar edit badge 34×34), `onboarding-allergen-selection` (close ✕ 40×40), `contact-us` (contact rows 40 dp tall).
 - `tappable widgets have a semantic label` (18): `community-review`, `review-next-item`, `settings-profile`, `onboarding-step-2-notifications`, `report-issue`, `report-success`, `admin-trusted-brands`, `profile-edit`, `admin-brand-form`.
@@ -1603,9 +1603,9 @@ If any **other** test fails, stop. A fixture or environment differs from the pro
 
 - [ ] **Step 3: Commit (RED catalogue)** (one command each)
 
-`git -C /home/maortz/code/allergy-detector add app/test/a11y/ux_fixtures.dart app/test/a11y/ux_known_issues.dart app/test/a11y/ux_guidelines_test.dart`
+`git -C <repo> add app/test/a11y/ux_fixtures.dart app/test/a11y/ux_known_issues.dart app/test/a11y/ux_guidelines_test.dart`
 
-`git -C /home/maortz/code/allergy-detector commit -m "test(a11y): UX guideline checks for all 50 implemented tracker screens (#438)" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"`
+`git -C <repo> commit -m "test(a11y): UX guideline checks for all 50 implemented tracker screens (#438)" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"`
 
 ---
 
@@ -1890,26 +1890,26 @@ with
 
 - [ ] **Step 7: Run the catalogue and confirm GREEN**
 
-Run: `env -C /home/maortz/code/allergy-detector/app flutter test test/a11y`
+Run: `env -C <repo>/app flutter test test/a11y`
 Expected: `+712 ~102: All tests passed!` (698 catalogue + 14 harness pass, 102 skipped)
 
 - [ ] **Step 8: Run the existing suite to confirm no regression**
 
-Run: `env -C /home/maortz/code/allergy-detector/app flutter test`
+Run: `env -C <repo>/app flutter test`
 Expected: `All tests passed!` with about `+1518 ~107`. The 5 pre-existing skips plus 102 new ones.
 
 - [ ] **Step 9: Commit** (one command each)
 
-`git -C /home/maortz/code/allergy-detector add app/lib/screens/community_review_screen.dart app/lib/screens/feedback_screen.dart app/lib/screens/feedback_success_screen.dart app/lib/screens/onboarding_step_2_screen.dart app/lib/screens/onboarding_screen.dart app/lib/screens/review_next_screen.dart app/lib/screens/settings_screen.dart app/lib/screens/contact_screen.dart app/lib/screens/admin_brands_screen.dart app/lib/widgets/profile_edit_sheet.dart app/lib/widgets/admin_brand_form_sheet.dart`
+`git -C <repo> add app/lib/screens/community_review_screen.dart app/lib/screens/feedback_screen.dart app/lib/screens/feedback_success_screen.dart app/lib/screens/onboarding_step_2_screen.dart app/lib/screens/onboarding_screen.dart app/lib/screens/review_next_screen.dart app/lib/screens/settings_screen.dart app/lib/screens/contact_screen.dart app/lib/screens/admin_brands_screen.dart app/lib/widgets/profile_edit_sheet.dart app/lib/widgets/admin_brand_form_sheet.dart`
 
-`git -C /home/maortz/code/allergy-detector commit -m "fix(a11y): label icon buttons/switches and enlarge sub-48dp tap targets (#438)" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"`
+`git -C <repo> commit -m "fix(a11y): label icon buttons/switches and enlarge sub-48dp tap targets (#438)" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"`
 
 ---
 
 ### Task 5: File the four bug issues and wire their URLs into the skips
 
 **Files:**
-- Create (untracked, never committed): `/home/maortz/code/allergy-detector/.claude/jobs/issue-438/bug-chevrons.md`, `bug-contrast.md`, `bug-text-scale.md`, `bug-narrow.md`
+- Create (untracked, never committed): `<repo>/.claude/jobs/issue-438/bug-chevrons.md`, `bug-contrast.md`, `bug-text-scale.md`, `bug-narrow.md`
 - Modify: `app/test/a11y/ux_known_issues.dart` (replace the 4 tokens)
 
 Labels: chevrons and contrast need a design decision → `bug,area:bug,needs-human-decision`. The two overflow issues → `bug,area:bug`. **Do not** add `agent-ready`.
@@ -2030,13 +2030,13 @@ Each fixed screen's `uxNarrow320` skip is removed from `app/test/a11y/ux_guideli
 
 - [ ] **Step 5: Create the issues** (one command each; record the URL each prints)
 
-`gh issue create --repo Maortz/allergy-detector --title "[a11y] Forward chevrons render pointing right in RTL (Icons.chevron_left auto-mirrors)" --label bug --label area:bug --label needs-human-decision --body-file /home/maortz/code/allergy-detector/.claude/jobs/issue-438/bug-chevrons.md`
+`gh issue create --repo Maortz/allergy-detector --title "[a11y] Forward chevrons render pointing right in RTL (Icons.chevron_left auto-mirrors)" --label bug --label area:bug --label needs-human-decision --body-file <repo>/.claude/jobs/issue-438/bug-chevrons.md`
 
-`gh issue create --repo Maortz/allergy-detector --title "[a11y] Text contrast below WCAG AA on 20 screens (light/dark)" --label bug --label area:bug --label needs-human-decision --body-file /home/maortz/code/allergy-detector/.claude/jobs/issue-438/bug-contrast.md`
+`gh issue create --repo Maortz/allergy-detector --title "[a11y] Text contrast below WCAG AA on 20 screens (light/dark)" --label bug --label area:bug --label needs-human-decision --body-file <repo>/.claude/jobs/issue-438/bug-contrast.md`
 
-`gh issue create --repo Maortz/allergy-detector --title "[a11y] Layout overflow at 1.3x/2.0x text scale on 17 screens" --label bug --label area:bug --body-file /home/maortz/code/allergy-detector/.claude/jobs/issue-438/bug-text-scale.md`
+`gh issue create --repo Maortz/allergy-detector --title "[a11y] Layout overflow at 1.3x/2.0x text scale on 17 screens" --label bug --label area:bug --body-file <repo>/.claude/jobs/issue-438/bug-text-scale.md`
 
-`gh issue create --repo Maortz/allergy-detector --title "[a11y] Layout overflow at 320 dp width (admin brands, allergen grid tiles)" --label bug --label area:bug --body-file /home/maortz/code/allergy-detector/.claude/jobs/issue-438/bug-narrow.md`
+`gh issue create --repo Maortz/allergy-detector --title "[a11y] Layout overflow at 320 dp width (admin brands, allergen grid tiles)" --label bug --label area:bug --body-file <repo>/.claude/jobs/issue-438/bug-narrow.md`
 
 - [ ] **Step 6: Replace the tokens in `app/test/a11y/ux_known_issues.dart`** (Edit tool)
 
@@ -2044,7 +2044,7 @@ Each fixed screen's `uxNarrow320` skip is removed from `app/test/a11y/ux_guideli
 
 - [ ] **Step 7: Verify no token remains**
 
-Run: `grep -c "ISSUE_" /home/maortz/code/allergy-detector/app/test/a11y/ux_known_issues.dart`
+Run: `grep -c "ISSUE_" <repo>/app/test/a11y/ux_known_issues.dart`
 Expected: `0` (grep exits 1. That is the pass condition here.)
 
 - [ ] **Step 8: Link the bugs from the epic**
@@ -2053,18 +2053,18 @@ Expected: `0` (grep exits 1. That is the pass condition here.)
 
 - [ ] **Step 9: Commit** (one command each)
 
-`git -C /home/maortz/code/allergy-detector add app/test/a11y/ux_known_issues.dart`
+`git -C <repo> add app/test/a11y/ux_known_issues.dart`
 
-`git -C /home/maortz/code/allergy-detector commit -m "test(a11y): link known UX violations to their bug issues (#438)" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"`
+`git -C <repo> commit -m "test(a11y): link known UX violations to their bug issues (#438)" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"`
 
 ---
 
 ### Task 6: Full verification (one command per call)
 
-- [ ] `env -C /home/maortz/code/allergy-detector/app flutter pub get`. Expected: `Got dependencies!` (no pubspec change).
-- [ ] `env -C /home/maortz/code/allergy-detector/app flutter analyze lib test`. Expected: `No issues found!`
-- [ ] `env -C /home/maortz/code/allergy-detector/app flutter test`. Expected: `All tests passed!` (about `+1518 ~107`). Record the exact final counter line for the PR body.
-- [ ] `env -C /home/maortz/code/allergy-detector/app flutter test --dart-define=E2E=true test/e2e_mode test/unit/e2e test/widgets/e2e_keys_test.dart test/widgets/screens/search_scan_screen_e2e_mode_test.dart`. Expected: `All tests passed!` (CI's E2E-mode step; `main.dart` changed).
+- [ ] `env -C <repo>/app flutter pub get`. Expected: `Got dependencies!` (no pubspec change).
+- [ ] `env -C <repo>/app flutter analyze lib test`. Expected: `No issues found!`
+- [ ] `env -C <repo>/app flutter test`. Expected: `All tests passed!` (about `+1518 ~107`). Record the exact final counter line for the PR body.
+- [ ] `env -C <repo>/app flutter test --dart-define=E2E=true test/e2e_mode test/unit/e2e test/widgets/e2e_keys_test.dart test/widgets/screens/search_scan_screen_e2e_mode_test.dart`. Expected: `All tests passed!` (CI's E2E-mode step; `main.dart` changed).
 
 If anything fails, use superpowers:systematic-debugging. Never skip or loosen a check to get green.
 
@@ -2076,16 +2076,16 @@ If anything fails, use superpowers:systematic-debugging. Never skip or loosen a 
 
 ### A7: Drift check (one command each)
 
-- [ ] `git -C /home/maortz/code/allergy-detector fetch origin`
-- [ ] `git -C /home/maortz/code/allergy-detector log origin/master..HEAD --oneline`. Expected: only this branch's 5 commits (Tasks 1–5). If any foreign commit appears, **STOP** and report `STOPPED foreign commits on branch`.
+- [ ] `git -C <repo> fetch origin`
+- [ ] `git -C <repo> log origin/master..HEAD --oneline`. Expected: only this branch's 5 commits (Tasks 1–5). If any foreign commit appears, **STOP** and report `STOPPED foreign commits on branch`.
 
 ### A8: Commit the plan, push, open the PR (one command each)
 
-- [ ] `git -C /home/maortz/code/allergy-detector add docs/superpowers/plans/2026-12-08-issue-438-ux-a11y-guidelines.md`
-- [ ] `git -C /home/maortz/code/allergy-detector commit -m "docs(plan): issue #438 UX/a11y guideline checks" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"`
-- [ ] `git -C /home/maortz/code/allergy-detector status --short`. Expected: only `?? .claude/jobs/`.
-- [ ] `git -C /home/maortz/code/allergy-detector push -u origin agent/issue-438-ux-a11y-guidelines`
-- [ ] Write the PR body with the Write tool to `/home/maortz/code/allergy-detector/.claude/jobs/issue-438/pr-body.md`. Fill in the four bug numbers from Task 5 and the exact test counter line from Task 6:
+- [ ] `git -C <repo> add docs/superpowers/plans/2026-12-08-issue-438-ux-a11y-guidelines.md`
+- [ ] `git -C <repo> commit -m "docs(plan): issue #438 UX/a11y guideline checks" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"`
+- [ ] `git -C <repo> status --short`. Expected: only `?? .claude/jobs/`.
+- [ ] `git -C <repo> push -u origin agent/issue-438-ux-a11y-guidelines`
+- [ ] Write the PR body with the Write tool to `<repo>/.claude/jobs/issue-438/pr-body.md`. Fill in the four bug numbers from Task 5 and the exact test counter line from Task 6:
 
 ```markdown
 Closes #438
@@ -2122,10 +2122,10 @@ No shared files (this PR does not touch `ci.yml`, `dart_test.yaml`, `CLAUDE.md`)
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 ```
 
-- [ ] `gh pr create --repo Maortz/allergy-detector --base master --head agent/issue-438-ux-a11y-guidelines --title "[ux] Automated UX/a11y guideline checks per screen (#438)" --body-file /home/maortz/code/allergy-detector/.claude/jobs/issue-438/pr-body.md`
+- [ ] `gh pr create --repo Maortz/allergy-detector --base master --head agent/issue-438-ux-a11y-guidelines --title "[ux] Automated UX/a11y guideline checks per screen (#438)" --body-file <repo>/.claude/jobs/issue-438/pr-body.md`
 
 ### A9: Close the loop (one command each)
 
 - [ ] `gh issue comment 438 --repo Maortz/allergy-detector --body "Implementation PR: <PR URL from A8>. Known violations are filed as #<chevrons> #<contrast> #<text-scale> #<narrow> and skipped per screen until fixed."`
 - [ ] `gh issue edit 438 --repo Maortz/allergy-detector --remove-label agent-in-progress`
-- [ ] `git -C /home/maortz/code/allergy-detector checkout master`
+- [ ] `git -C <repo> checkout master`

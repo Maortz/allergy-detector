@@ -16,8 +16,8 @@
 
 ## Global Constraints
 
-- ONE shell command per Bash tool call — no `&&`, `;`, or `|` chaining. Use absolute paths or `git -C /home/maortz/code/allergy-detector`.
-- `flutter`/`dart` commands run with CWD `/home/maortz/code/allergy-detector/app` (do not prefix `cd app` if already there).
+- ONE shell command per Bash tool call — no `&&`, `;`, or `|` chaining. Use absolute paths or `git -C <repo>`.
+- `flutter`/`dart` commands run with CWD `<repo>/app` (do not prefix `cd app` if already there).
 - Only file changed besides this plan: `.github/workflows/android-build.yml`. Do not touch `ci.yml`, `ios-build.yml`, Dart code, or Gradle files.
 - Exact replacement argument list (verbatim from issue and `ci.yml:96`):
   `hashFiles('app/android/**/*.gradle*', 'app/android/gradle/wrapper/gradle-wrapper.properties')`
@@ -45,8 +45,8 @@
 ### Task 1: Fix both hashFiles calls in android-build.yml
 
 **Files:**
-- Modify: `/home/maortz/code/allergy-detector/.github/workflows/android-build.yml:47` and `:86`
-- Commit also: `/home/maortz/code/allergy-detector/docs/superpowers/plans/2026-10-25-issue-411-android-build-gradle-cache-key.md`
+- Modify: `<repo>/.github/workflows/android-build.yml:47` and `:86`
+- Commit also: `<repo>/docs/superpowers/plans/2026-10-25-issue-411-android-build-gradle-cache-key.md`
 
 **Interfaces:** none (CI config only).
 
@@ -63,20 +63,20 @@ Expected: 2 replacements. Resulting line (both places, same indentation as befor
 
 - [ ] **Step 2: YAML validity**
 
-Run: `python3 -c "import yaml,sys; yaml.safe_load(open(sys.argv[1])); print('OK')" /home/maortz/code/allergy-detector/.github/workflows/android-build.yml`
+Run: `python3 -c "import yaml,sys; yaml.safe_load(open(sys.argv[1])); print('OK')" <repo>/.github/workflows/android-build.yml`
 Expected: `OK`
 
 - [ ] **Step 3: Confirm both occurrences, no old pattern left**
 
-Run: `grep -n "hashFiles" /home/maortz/code/allergy-detector/.github/workflows/android-build.yml`
+Run: `grep -n "hashFiles" <repo>/.github/workflows/android-build.yml`
 Expected: exactly two lines (47, 86), both containing `hashFiles('app/android/**/*.gradle*', 'app/android/gradle/wrapper/gradle-wrapper.properties')`.
 
-Run: `grep -c "android/build.gradle'" /home/maortz/code/allergy-detector/.github/workflows/android-build.yml`
+Run: `grep -c "android/build.gradle'" <repo>/.github/workflows/android-build.yml`
 Expected: `0`
 
 - [ ] **Step 4: Confirm the new patterns match real files**
 
-Run: `git -C /home/maortz/code/allergy-detector ls-files "app/android/*.gradle*" "app/android/**/*.gradle*" app/android/gradle/wrapper/gradle-wrapper.properties`
+Run: `git -C <repo> ls-files "app/android/*.gradle*" "app/android/**/*.gradle*" app/android/gradle/wrapper/gradle-wrapper.properties`
 Expected (order may vary), non-empty:
 ```
 app/android/app/build.gradle.kts
@@ -85,19 +85,19 @@ app/android/settings.gradle.kts
 app/android/gradle/wrapper/gradle-wrapper.properties
 ```
 
-Run: `find /home/maortz/code/allergy-detector/app/android -type f -name "*.gradle*"`
+Run: `find <repo>/app/android -type f -name "*.gradle*"`
 Expected: only the three `*.gradle.kts` files above (no files from `app/android/.gradle/` or build output) — this confirms the save-step key equals the restore-step key (Review Focus 1).
 
 - [ ] **Step 5: Diff scope check**
 
-Run: `git -C /home/maortz/code/allergy-detector diff --stat`
+Run: `git -C <repo> diff --stat`
 Expected: only `.github/workflows/android-build.yml | 4 ++--` (plan file is untracked, shown by `git status`, not `diff`).
 
 - [ ] **Step 6: Commit**
 
 Run (each a separate call):
-- `git -C /home/maortz/code/allergy-detector add .github/workflows/android-build.yml docs/superpowers/plans/2026-10-25-issue-411-android-build-gradle-cache-key.md`
-- `git -C /home/maortz/code/allergy-detector commit -m "fix(ci): hash real Gradle files in android-build.yml cache key (#411)" -m "hashFiles() resolves from the repo root, so the old 'android/...' Groovy paths matched nothing and the key collapsed to the constant 'gradle-Linux-'. Use the same 'app/android/**/*.gradle*' + wrapper-properties pattern as ci.yml in both the restore and save steps." -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"`
+- `git -C <repo> add .github/workflows/android-build.yml docs/superpowers/plans/2026-10-25-issue-411-android-build-gradle-cache-key.md`
+- `git -C <repo> commit -m "fix(ci): hash real Gradle files in android-build.yml cache key (#411)" -m "hashFiles() resolves from the repo root, so the old 'android/...' Groovy paths matched nothing and the key collapsed to the constant 'gradle-Linux-'. Use the same 'app/android/**/*.gradle*' + wrapper-properties pattern as ci.yml in both the restore and save steps." -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"`
 
 Expected: 1 commit, 2 files changed.
 
@@ -107,8 +107,8 @@ Expected: 1 commit, 2 files changed.
 
 **Files:** none modified.
 
-- [ ] **Step 1:** Run `flutter analyze lib test` with CWD `/home/maortz/code/allergy-detector/app`. Expected: `No issues found!`
-- [ ] **Step 2:** Run `flutter test` with CWD `/home/maortz/code/allergy-detector/app`. Expected: `All tests passed!` (record the pass count for the PR body). If a test fails, check whether it also fails on `master` — a CI-YAML change cannot cause Dart test failures; note pre-existing failures in the PR body rather than fixing them.
+- [ ] **Step 1:** Run `flutter analyze lib test` with CWD `<repo>/app`. Expected: `No issues found!`
+- [ ] **Step 2:** Run `flutter test` with CWD `<repo>/app`. Expected: `All tests passed!` (record the pass count for the PR body). If a test fails, check whether it also fails on `master` — a CI-YAML change cannot cause Dart test failures; note pre-existing failures in the PR body rather than fixing them.
 
 ---
 
@@ -120,15 +120,15 @@ No screen is affected by this CI-only change — **skip**; do not edit `docs/sup
 
 ### Task 4 (A7): Drift check
 
-- [ ] **Step 1:** `git -C /home/maortz/code/allergy-detector fetch origin`
-- [ ] **Step 2:** `git -C /home/maortz/code/allergy-detector log origin/master..HEAD --oneline`
+- [ ] **Step 1:** `git -C <repo> fetch origin`
+- [ ] **Step 2:** `git -C <repo> log origin/master..HEAD --oneline`
 Expected: exactly ONE commit — the Task 1 commit. If any foreign commit appears (concurrent agents share the working copy), STOP: comment on #411, release the claim (Task 6 Step 2), and return `STOPPED foreign commits on branch`.
 
 ---
 
 ### Task 5 (A8): Push and open PR
 
-- [ ] **Step 1:** `git -C /home/maortz/code/allergy-detector push -u origin agent/issue-411-android-build-gradle-cache-key`
+- [ ] **Step 1:** `git -C <repo> push -u origin agent/issue-411-android-build-gradle-cache-key`
 - [ ] **Step 2:** `gh pr create --repo Maortz/allergy-detector --base master --head agent/issue-411-android-build-gradle-cache-key --title "fix(ci): hash real Gradle files in android-build.yml cache key (#411)" --body "<BODY>"` where `<BODY>` is:
 
 ```markdown

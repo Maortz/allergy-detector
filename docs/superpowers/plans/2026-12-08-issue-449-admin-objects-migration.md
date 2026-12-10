@@ -14,8 +14,8 @@
 
 ## Global Constraints
 
-- **Working copy / branch:** work in `R = /home/maortz/code/allergy-detector` on branch `agent/issue-449-admin-objects-migration` (already created from up-to-date `origin/master` by the planner). Before Task 1, run `git -C /home/maortz/code/allergy-detector branch --show-current` and confirm it prints `agent/issue-449-admin-objects-migration`; otherwise run `git -C /home/maortz/code/allergy-detector checkout agent/issue-449-admin-objects-migration`. Never check out other branches mid-task.
-- **ONE shell command per Bash call.** No `&&`, `;`, `||`, chaining or subshells. A single output redirection (`> file`) is allowed where a step says so. Use absolute paths, `git -C /home/maortz/code/allergy-detector …`. CWD resets between calls.
+- **Working copy / branch:** work in `R = <repo>` on branch `agent/issue-449-admin-objects-migration` (already created from up-to-date `origin/master` by the planner). Before Task 1, run `git -C <repo> branch --show-current` and confirm it prints `agent/issue-449-admin-objects-migration`; otherwise run `git -C <repo> checkout agent/issue-449-admin-objects-migration`. Never check out other branches mid-task.
+- **ONE shell command per Bash call.** No `&&`, `;`, `||`, chaining or subshells. A single output redirection (`> file`) is allowed where a step says so. Use absolute paths, `git -C <repo> …`. CWD resets between calls.
 - **Shared Supabase stack:** containers named `supabase_*_allergy-detector` (db on host port 54322) belong to other agents. **Never** run `supabase start/stop/db reset/db push`, never `docker stop/rm` those containers, never connect to port 54322 or any remote Supabase. The only containers this plan creates/stops are `pg449-verify-mig` and `pg449-verify-schema` (no `-p`, nothing published to the host, `--rm`).
 - **Scratch dir:** `S = /tmp/claude-1000/s/190238241564/scratchpad/issue449`. Verification helpers live in `S/checks/`, outputs in `S/out/`. **Not committed.**
 - **Migration filename:** `supabase/migrations/20261208000000_add_admin_gate_and_profiles_insert_guard.sql` — sorts after `20261203000000_add_pending_reviews.sql` (the latest existing migration). It depends on `public.profiles`, `public.brands`, `auth.uid()` (all from `20260101000000_initial_schema.sql`).
@@ -48,8 +48,8 @@
 ### Task 1: Add the admin-objects migration, verified in throwaway Postgres containers
 
 **Files:**
-- Create: `/home/maortz/code/allergy-detector/supabase/migrations/20261208000000_add_admin_gate_and_profiles_insert_guard.sql`
-- Modify: `/home/maortz/code/allergy-detector/supabase/schema.sql` (comments only)
+- Create: `<repo>/supabase/migrations/20261208000000_add_admin_gate_and_profiles_insert_guard.sql`
+- Modify: `<repo>/supabase/schema.sql` (comments only)
 - Test (scratch): `S/checks/*.sql`
 
 **Interfaces:**
@@ -359,8 +359,8 @@ order by t.tgname;
 One command per call, in order:
 
 1. `docker ps -a --format "{{.Names}}" --filter name=pg449` → if anything is listed, `docker rm -f <name>` for each (only `pg449-*` names; never a `supabase_*` name).
-2. `docker run -d --rm --name pg449-verify-mig -e POSTGRES_PASSWORD=verify449 -v /home/maortz/code/allergy-detector/supabase:/repo:ro -v /tmp/claude-1000/s/190238241564/scratchpad/issue449/checks:/checks:ro public.ecr.aws/supabase/postgres:17.11.0.004`
-3. `docker run -d --rm --name pg449-verify-schema -e POSTGRES_PASSWORD=verify449 -v /home/maortz/code/allergy-detector/supabase:/repo:ro -v /tmp/claude-1000/s/190238241564/scratchpad/issue449/checks:/checks:ro public.ecr.aws/supabase/postgres:17.11.0.004`
+2. `docker run -d --rm --name pg449-verify-mig -e POSTGRES_PASSWORD=verify449 -v <repo>/supabase:/repo:ro -v /tmp/claude-1000/s/190238241564/scratchpad/issue449/checks:/checks:ro public.ecr.aws/supabase/postgres:17.11.0.004`
+3. `docker run -d --rm --name pg449-verify-schema -e POSTGRES_PASSWORD=verify449 -v <repo>/supabase:/repo:ro -v /tmp/claude-1000/s/190238241564/scratchpad/issue449/checks:/checks:ro public.ecr.aws/supabase/postgres:17.11.0.004`
 4. `docker exec pg449-verify-mig pg_isready -U postgres -h localhost` — repeat (separate calls) until `accepting connections`. Init takes ~5-20 s; `no response` (exit 2) just means not ready yet. If not ready after ~10 attempts: `docker logs --tail 30 pg449-verify-mig`, tear down (Step 17), report FAILED.
 5. `docker exec pg449-verify-schema pg_isready -U postgres -h localhost` — same.
 6. `docker exec pg449-verify-mig psql -U supabase_admin -d postgres -v ON_ERROR_STOP=1 -f /checks/00_test_shim.sql` → `ALTER TABLE`.
@@ -388,7 +388,7 @@ This reproduces the issue.
 
 - [ ] **Step 9: Create the migration**
 
-Create `/home/maortz/code/allergy-detector/supabase/migrations/20261208000000_add_admin_gate_and_profiles_insert_guard.sql` with exactly this content (dry-run verified during planning; the two `$$` bodies are byte-identical to `schema.sql` — do not reformat them):
+Create `<repo>/supabase/migrations/20261208000000_add_admin_gate_and_profiles_insert_guard.sql` with exactly this content (dry-run verified during planning; the two `$$` bodies are byte-identical to `schema.sql` — do not reformat them):
 
 ```sql
 -- Issue #449 — bring `migrations/` in line with `schema.sql` for the
@@ -532,7 +532,7 @@ $$;
 
 - [ ] **Step 12: Add the `schema.sql` cross-references (comment-only)**
 
-In `/home/maortz/code/allergy-detector/supabase/schema.sql` (Edit tool), insert these two lines:
+In `<repo>/supabase/schema.sql` (Edit tool), insert these two lines:
 
 ```sql
 --
@@ -542,7 +542,7 @@ In `/home/maortz/code/allergy-detector/supabase/schema.sql` (Edit tool), insert 
 (a) directly after the line `-- INSERT.` (line 363, the last line of the comment block above `create or replace function public.guard_profiles_is_admin()`), and
 (b) directly after the line `-- within a statement, letting the planner cache it across rows.` (line 416, the last line of the comment block above `create or replace function public.is_admin()`).
 
-No DDL in `schema.sql` changes. Then: `git -C /home/maortz/code/allergy-detector diff --stat` → only `supabase/schema.sql | 4 ++++`.
+No DDL in `schema.sql` changes. Then: `git -C <repo> diff --stat` → only `supabase/schema.sql | 4 ++++`.
 
 - [ ] **Step 13: Build the schema.sql DB, then apply the new migration on it (must be a no-op)**
 
@@ -581,7 +581,7 @@ No DDL in `schema.sql` changes. Then: `git -C /home/maortz/code/allergy-detector
 
 - [ ] **Step 18: Static check of the working tree**
 
-`git -C /home/maortz/code/allergy-detector status --short`
+`git -C <repo> status --short`
 Expected exactly: ` M supabase/schema.sql`, `?? .claude/jobs/`, `?? docs/superpowers/plans/2026-12-08-issue-449-admin-objects-migration.md`, `?? supabase/migrations/20261208000000_add_admin_gate_and_profiles_insert_guard.sql`. Nothing else (no `seed.sql`, no `config.toml`, no Dart).
 
 (Commit happens in A8.)
@@ -590,7 +590,7 @@ Expected exactly: ` M supabase/schema.sql`, `?? .claude/jobs/`, `?? docs/superpo
 
 ### Flutter checks — skipped
 
-No Dart, pubspec or asset file changes (`app/` untouched; `is_admin` consumers in `app/lib/services/profile_service.dart` and `app/lib/screens/admin_brands_screen.dart` are unchanged and keep the same contract). CI has no workflow touching `supabase/`. Therefore `flutter analyze` / `flutter test` are **skipped**; state this in the PR body. If Step 18 ever shows a file under `app/`, stop and run `env -C /home/maortz/code/allergy-detector/app flutter analyze lib test` and `env -C /home/maortz/code/allergy-detector/app flutter test` (one call each) before continuing — but that should not happen.
+No Dart, pubspec or asset file changes (`app/` untouched; `is_admin` consumers in `app/lib/services/profile_service.dart` and `app/lib/screens/admin_brands_screen.dart` are unchanged and keep the same contract). CI has no workflow touching `supabase/`. Therefore `flutter analyze` / `flutter test` are **skipped**; state this in the PR body. If Step 18 ever shows a file under `app/`, stop and run `env -C <repo>/app flutter analyze lib test` and `env -C <repo>/app flutter test` (one call each) before continuing — but that should not happen.
 
 ---
 
@@ -602,21 +602,21 @@ DB-only migration; no screen's UI, copy or behaviour changes in this repo's Dart
 
 ### A7: Drift check
 
-1. `git -C /home/maortz/code/allergy-detector fetch origin`
-2. `git -C /home/maortz/code/allergy-detector log origin/master..HEAD --oneline`
+1. `git -C <repo> fetch origin`
+2. `git -C <repo> log origin/master..HEAD --oneline`
 
-Before the A8 commit this prints nothing; after it, exactly the one A8 commit. Any other (foreign) commit → stop and return `STOPPED foreign commits on branch`. If `origin/master` has moved and its new commits touch `supabase/migrations/` (check with `git -C /home/maortz/code/allergy-detector log HEAD..origin/master --oneline -- supabase/migrations`) — e.g. another migration timestamped ≥ `20261208000000` or one that also creates these objects — stop and report rather than rebasing blindly. Otherwise master moving is fine.
+Before the A8 commit this prints nothing; after it, exactly the one A8 commit. Any other (foreign) commit → stop and return `STOPPED foreign commits on branch`. If `origin/master` has moved and its new commits touch `supabase/migrations/` (check with `git -C <repo> log HEAD..origin/master --oneline -- supabase/migrations`) — e.g. another migration timestamped ≥ `20261208000000` or one that also creates these objects — stop and report rather than rebasing blindly. Otherwise master moving is fine.
 
 ---
 
 ### A8: Commit, push, PR
 
-1. `git -C /home/maortz/code/allergy-detector add supabase/migrations/20261208000000_add_admin_gate_and_profiles_insert_guard.sql supabase/schema.sql docs/superpowers/plans/2026-12-08-issue-449-admin-objects-migration.md`
-2. `git -C /home/maortz/code/allergy-detector status --short` → exactly those 3 paths staged (`A`, `M`, `A`); `.claude/jobs/` still untracked.
+1. `git -C <repo> add supabase/migrations/20261208000000_add_admin_gate_and_profiles_insert_guard.sql supabase/schema.sql docs/superpowers/plans/2026-12-08-issue-449-admin-objects-migration.md`
+2. `git -C <repo> status --short` → exactly those 3 paths staged (`A`, `M`, `A`); `.claude/jobs/` still untracked.
 3. Commit (single command, message via multiple `-m`):
-   `git -C /home/maortz/code/allergy-detector commit -m "fix(db): add migration for is_admin(), brands_admin_* policies and profiles insert guard (#449)" -m "schema.sql declared public.is_admin(), the brands_admin_insert/update/delete RLS policies, the profiles_guard_is_admin_insert trigger and the insert-aware guard_profiles_is_admin() body, but no migration created them, so a DB built from supabase/migrations alone denied in-app admin brand writes and let a client re-insert its profile with is_admin = true. Add an idempotent migration (20261208000000_add_admin_gate_and_profiles_insert_guard.sql) mirroring schema.sql and cross-reference it from schema.sql. Parity only; admin semantics unchanged." -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"`
+   `git -C <repo> commit -m "fix(db): add migration for is_admin(), brands_admin_* policies and profiles insert guard (#449)" -m "schema.sql declared public.is_admin(), the brands_admin_insert/update/delete RLS policies, the profiles_guard_is_admin_insert trigger and the insert-aware guard_profiles_is_admin() body, but no migration created them, so a DB built from supabase/migrations alone denied in-app admin brand writes and let a client re-insert its profile with is_admin = true. Add an idempotent migration (20261208000000_add_admin_gate_and_profiles_insert_guard.sql) mirroring schema.sql and cross-reference it from schema.sql. Parity only; admin semantics unchanged." -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"`
 4. Re-run A7 (both steps) → exactly this one commit.
-5. `git -C /home/maortz/code/allergy-detector push -u origin agent/issue-449-admin-objects-migration` (never `--force`).
+5. `git -C <repo> push -u origin agent/issue-449-admin-objects-migration` (never `--force`).
 6. Write the PR body with the Write tool to `/tmp/claude-1000/s/190238241564/scratchpad/issue449/pr-body.md` (adjust only if an actual result differed from the expected one — then report the actual result):
 
 ```markdown
@@ -658,4 +658,4 @@ A full `supabase db reset` was not run, to avoid resetting the shared local stac
 
 1. `gh issue comment 449 --repo Maortz/allergy-detector --body "Opened <PR URL> — adds an idempotent migration (20261208000000_add_admin_gate_and_profiles_insert_guard.sql) creating is_admin(), the brands_admin_insert/update/delete policies, the profiles_guard_is_admin_insert trigger and the insert-aware guard_profiles_is_admin() body. Verified RED -> GREEN -> idempotent in isolated Postgres containers, no-op on a schema.sql-built DB, exact pg_get_functiondef/pg_policies/trigger parity, plus behavioural RLS/trigger checks. Only remaining schema.sql vs migrations difference is products column order (cosmetic, listed in the PR)."` (substitute the real URL).
 2. `gh issue edit 449 --repo Maortz/allergy-detector --remove-label agent-in-progress`
-3. `git -C /home/maortz/code/allergy-detector checkout master`
+3. `git -C <repo> checkout master`
