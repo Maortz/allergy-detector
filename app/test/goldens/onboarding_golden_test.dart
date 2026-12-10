@@ -15,6 +15,7 @@ void main() {
     'two_selected': GoldenFixtures.twoSelected,
   };
 
+  // divergence: #468 hero band renders black (1x1 placeholder asset).
   for (final MapEntry(key: state, value: profile) in states.entries) {
     for (final variant in GoldenVariant.matrix) {
       goldenTest('onboarding $state ${variant.suffix}', (tester) async {
