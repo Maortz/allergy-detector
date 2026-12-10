@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'screens/onboarding_screen.dart';
 import 'screens/main_container.dart';
 import 'core/app_locale.dart';
+import 'core/prefs_keys.dart';
 import 'core/app_services_scope.dart';
 import 'core/app_services.dart';
 import 'core/app_services_selector.dart';
@@ -137,13 +138,13 @@ class _AppShellState extends State<AppShell> {
 
   Future<void> _loadProfileAndAllergens() async {
     final prefs = await SharedPreferences.getInstance();
-    final savedIds = prefs.getStringList('selected_allergen_ids') ?? [];
-    final completedOnboarding = prefs.getBool('has_completed_onboarding') ?? false;
-    final displayName = prefs.getString('display_name');
-    final email       = prefs.getString('email');
-    final avatarData  = prefs.getString('avatar_data');
+    final savedIds = prefs.getStringList(PrefsKeys.selectedAllergenIds) ?? [];
+    final completedOnboarding = prefs.getBool(PrefsKeys.hasCompletedOnboarding) ?? false;
+    final displayName = prefs.getString(PrefsKeys.displayName);
+    final email       = prefs.getString(PrefsKeys.email);
+    final avatarData  = prefs.getString(PrefsKeys.avatarData);
     final filterLevel = ProductFilterLevel.fromStorage(
-      prefs.getString('product_filter_level'),
+      prefs.getString(PrefsKeys.productFilterLevel),
     );
 
     List<Allergen> allergens = [];
@@ -190,36 +191,36 @@ class _AppShellState extends State<AppShell> {
     if (mounted) setState(() => _profile = profile);
     final prefs = await SharedPreferences.getInstance();
     await prefs.setStringList(
-      'selected_allergen_ids',
+      PrefsKeys.selectedAllergenIds,
       profile.selectedAllergenIds.toList(),
     );
     await prefs.setBool(
-      'has_completed_onboarding',
+      PrefsKeys.hasCompletedOnboarding,
       profile.hasCompletedOnboarding,
     );
     if (profile.displayName != null) {
-      await prefs.setString('display_name', profile.displayName!);
+      await prefs.setString(PrefsKeys.displayName, profile.displayName!);
     } else {
-      await prefs.remove('display_name');
+      await prefs.remove(PrefsKeys.displayName);
     }
     if (profile.email != null) {
-      await prefs.setString('email', profile.email!);
+      await prefs.setString(PrefsKeys.email, profile.email!);
     } else {
-      await prefs.remove('email');
+      await prefs.remove(PrefsKeys.email);
     }
     if (profile.avatarData != null) {
-      await prefs.setString('avatar_data', profile.avatarData!);
+      await prefs.setString(PrefsKeys.avatarData, profile.avatarData!);
     } else {
-      await prefs.remove('avatar_data');
+      await prefs.remove(PrefsKeys.avatarData);
     }
     await prefs.setString(
-      'product_filter_level',
+      PrefsKeys.productFilterLevel,
       profile.productFilterLevel.storageValue,
     );
     // is_admin is sourced from the server (profiles.is_admin) on load, never
     // persisted locally (issue #47). Clear any value written by older builds so
     // a previously-set local flag can't linger as a phantom authority.
-    await prefs.remove('is_admin');
+    await prefs.remove(PrefsKeys.legacyIsAdmin);
   }
 
   Widget _buildErrorScreen(String error) {
