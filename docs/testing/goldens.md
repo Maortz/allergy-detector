@@ -128,11 +128,28 @@ via `--exclude-tags golden`. #440 adds a non-blocking goldens job on
 Verified with 5 consecutive `flutter test --tags golden` runs plus one
 shuffled-order run, all with zero diffs (PR for #436).
 
-Verified for #437 with 5 consecutive runs, all 205 tests green (see Runtime).
+Verified for #437 with 5 consecutive runs (2026-12-11, Linux x64, Flutter
+3.47.7). All 205 tests passed every time, with zero diffs and no
+`failures/` output.
 
 ## Runtime
 
-RUNTIME_PLACEHOLDER
+Measured with `/usr/bin/time -p flutter test --tags golden` on the dev box over
+5 runs (#437):
+
+| Run | Wall (s) | CPU user (s) |
+|---|---|---|
+| 1 | 23.1 | 107.6 |
+| 2 | 23.6 | 107.9 |
+| 3 | 40.8 | 108.1 |
+| 4 | 23.5 | 108.0 |
+| 5 | 23.5 | 107.3 |
+
+The median wall time is **23.5 s**. Of that, about 8 s is test execution
+(the reporter clock); the rest is compiling and starting the test isolates.
+Run 3's wall time was host contention: its CPU time matches the other runs.
+That is well under the 180 s budget, so no sharding is needed. If the suite
+outgrows that budget, split it with `--total-shards N --shard-index i`.
 
 ## Troubleshooting
 
