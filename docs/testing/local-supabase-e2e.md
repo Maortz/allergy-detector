@@ -20,6 +20,10 @@ Every step exits non-zero on failure.
 
 Requirements: Docker, the Supabase CLI, Flutter (its `dart` on `PATH`), and `adb` for Android.
 
+## Seed E2E fixtures (#428)
+
+After `just e2e-up`, run `just e2e-seed` (or `dart scripts/seed-e2e.dart` from the repo root) to write the deterministic E2E brands, products, product allergens and pending reviews. It is idempotent and refuses any non-local API URL; see [`scripts/README.md`](../../scripts/README.md) for the fixture tables, personas and the admin helper.
+
 ## Run the app
 
 From `app/`:

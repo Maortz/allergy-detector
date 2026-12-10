@@ -124,7 +124,7 @@ Always pass `projectId: "16588854804615693446"` unless working in the older dupl
 - Use `AppColors`, `AppTypography`, and `AppSpacing` from `app/lib/theme/` — no hardcoded colors or font sizes.
 - Windows platform support was intentionally removed; the `app/windows/` scaffold was deleted in `3798f01`. The app targets Android/iOS/web only.
 - Tests use `mockito` — run `dart run build_runner build` if mocks need regenerating after model changes.
-- Admin/data tools live in `scripts/` (Dart CLI): `admin-sync.dart` and `import-openfoodfacts.dart`.
+- Admin/data tools live in `scripts/` (Dart CLI): `admin-sync.dart`, `import-openfoodfacts.dart` and `seed-e2e.dart` (deterministic local E2E fixtures; see `scripts/README.md`).
 
 ## Operational notes (learned the hard way)
 
