@@ -521,10 +521,12 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
         textDirection: TextDirection.rtl,
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(
-            'האם המידע היה מועיל?',
-            style: AppTypography.bodySm
-                .copyWith(color: colorScheme.onSurfaceVariant),
+          Flexible(
+            child: Text(
+              'האם המידע היה מועיל?',
+              style: AppTypography.bodySm
+                  .copyWith(color: colorScheme.onSurfaceVariant),
+            ),
           ),
           Row(
             mainAxisSize: MainAxisSize.min,

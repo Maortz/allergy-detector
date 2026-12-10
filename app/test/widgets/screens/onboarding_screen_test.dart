@@ -5,6 +5,7 @@ import 'package:app/screens/onboarding_step_2_screen.dart';
 import 'package:app/models/allergen.dart';
 import 'package:app/models/user_profile.dart';
 import 'package:app/theme/app_typography.dart';
+import 'package:app/widgets/allergen_card.dart';
 import '../../helpers/test_fixtures.dart';
 
 void main() {
@@ -123,7 +124,8 @@ void main() {
     testWidgets('displays all allergen options', (tester) async {
       await tester.pumpWidget(createWidgetUnderTest());
 
-      expect(find.byType(GridView), findsOneWidget);
+      expect(find.byType(SliverGrid), findsOneWidget);
+      expect(find.byType(AllergenCard), findsWidgets);
     });
 
     testWidgets('continue button is enabled when allergens selected', (tester) async {
@@ -169,6 +171,65 @@ void main() {
       expect((image.image as AssetImage).assetName,
           'assets/images/onboarding_hero.jpg');
       expect(find.byIcon(Icons.shield_outlined), findsNothing);
+    });
+
+    group('intro placement by text scale (#454)', () {
+      const phone = Size(360, 800);
+      const headline = 'ברוכים הבאים ל-SafeBite';
+
+      Future<void> pumpOnPhoneAt(WidgetTester tester, double scale) async {
+        tester.view.physicalSize = phone;
+        tester.view.devicePixelRatio = 1.0;
+        tester.platformDispatcher.textScaleFactorTestValue = scale;
+        addTearDown(tester.view.reset);
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        await tester.pumpWidget(createWidgetUnderTest());
+      }
+
+      Finder scrollableAbove(String text) => find.ancestor(
+            of: find.text(text),
+            matching: find.byType(Scrollable),
+          );
+
+      void expectFooterOnScreen(WidgetTester tester) {
+        expect(tester.takeException(), isNull);
+        expect(
+          tester.getBottomLeft(find.text('המשך')).dy,
+          lessThanOrEqualTo(phone.height),
+        );
+      }
+
+      testWidgets('intro is fixed above the scrolling grid at 1.0x (spec)',
+          (tester) async {
+        await pumpOnPhoneAt(tester, 1.0);
+
+        expect(scrollableAbove(headline), findsNothing);
+        expect(scrollableAbove('שלב 1 מתוך 2'), findsNothing);
+        expect(
+          find.ancestor(
+            of: find.byType(AllergenCard).first,
+            matching: find.byType(Scrollable),
+          ),
+          findsOneWidget,
+        );
+        expectFooterOnScreen(tester);
+      });
+
+      testWidgets('intro stays fixed without overflow at the threshold scale',
+          (tester) async {
+        await pumpOnPhoneAt(tester, kOnboardingFixedIntroMaxTextScale);
+
+        expect(scrollableAbove(headline), findsNothing);
+        expectFooterOnScreen(tester);
+      });
+
+      testWidgets('intro scrolls with the grid at 2.0x; CTA stays on-screen',
+          (tester) async {
+        await pumpOnPhoneAt(tester, 2.0);
+
+        expect(scrollableAbove(headline), findsOneWidget);
+        expectFooterOnScreen(tester);
+      });
     });
   });
 

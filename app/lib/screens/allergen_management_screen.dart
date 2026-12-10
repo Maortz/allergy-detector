@@ -4,6 +4,7 @@ import '../models/user_profile.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_typography.dart';
 import '../utils/grid_layout.dart';
+import '../utils/text_scale.dart';
 import '../widgets/allergen_card.dart';
 import '../widgets/state_view.dart';
 
@@ -90,7 +91,10 @@ class _AllergenManagementScreenState extends State<AllergenManagementScreen> {
                   crossAxisCount: allergenGridColumns(constraints.maxWidth),
                   mainAxisSpacing: AppSpacing.md,
                   crossAxisSpacing: AppSpacing.md,
-                  childAspectRatio: 1.0,
+                  childAspectRatio: allergenTileAspectRatio(
+                    1,
+                    textScaleOf(context),
+                  ),
                 ),
                 itemCount: widget.allergens.length,
                 itemBuilder: (context, index) {

@@ -125,9 +125,12 @@ class FeedbackSuccessScreen extends StatelessWidget {
   Widget _buildBadgePair(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final appColors = context.colors;
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.center,
-      mainAxisSize: MainAxisSize.min,
+    // Wrap (not Row): at large text scales the second badge drops to a new
+    // line instead of overflowing (#454). Identical to a centred Row at 1.0x.
+    return Wrap(
+      alignment: WrapAlignment.center,
+      spacing: AppSpacing.sm,
+      runSpacing: AppSpacing.sm,
       children: [
         _buildBadge(
           icon: Icons.verified,
@@ -141,7 +144,6 @@ class FeedbackSuccessScreen extends StatelessWidget {
           labelColor: appColors.safeText,
           radius: 20,
         ),
-        const SizedBox(width: AppSpacing.sm),
         _buildBadge(
           icon: Icons.groups,
           label: 'קהילה בטוחה',

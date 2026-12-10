@@ -16,14 +16,6 @@ abstract final class UxKnownIssues {
   /// `test/unit/theme/app_colors_contrast_test.dart`.
   static const String textContrastArtefact =
       'https://github.com/Maortz/allergy-detector/issues/453';
-
-  /// RenderFlex overflow at 1.3x / 2.0x text scale on a 360 dp phone.
-  static const String largeTextOverflow =
-      'https://github.com/Maortz/allergy-detector/issues/454';
-
-  /// RenderFlex overflow on a 320 dp wide phone.
-  static const String narrowOverflow =
-      'https://github.com/Maortz/allergy-detector/issues/455';
 }
 
 const UxSkip uxContrastArtefact = UxSkip(
@@ -41,19 +33,4 @@ const UxSkip uxContrastArtefactDark = UxSkip(
   UxCheck.contrast,
   UxKnownIssues.textContrastArtefact,
   theme: UxTheme.dark,
-);
-
-const UxSkip uxTextScale130 = UxSkip(
-  UxCheck.textScale130,
-  UxKnownIssues.largeTextOverflow,
-);
-
-const UxSkip uxTextScale200 = UxSkip(
-  UxCheck.textScale200,
-  UxKnownIssues.largeTextOverflow,
-);
-
-const UxSkip uxNarrow320 = UxSkip(
-  UxCheck.narrow320,
-  UxKnownIssues.narrowOverflow,
 );

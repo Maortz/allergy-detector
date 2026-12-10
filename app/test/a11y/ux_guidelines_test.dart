@@ -100,7 +100,6 @@ final List<UxScreen> _screens = <UxScreen>[
         ],
       ),
     ),
-    skips: const [uxTextScale200],
   ),
   UxScreen(
     'search-scan',
@@ -138,7 +137,7 @@ final List<UxScreen> _screens = <UxScreen>[
       onReport: () {},
     ),
     setUp: UxFixtures.emptyPrefs,
-    skips: const [uxContrastArtefact, uxTextScale200],
+    skips: const [uxContrastArtefact],
   ),
   UxScreen(
     'product-details-caution',
@@ -149,7 +148,7 @@ final List<UxScreen> _screens = <UxScreen>[
       onReport: () {},
     ),
     setUp: UxFixtures.emptyPrefs,
-    skips: const [uxContrastArtefact, uxTextScale200],
+    skips: const [uxContrastArtefact],
   ),
   UxScreen(
     'product-details-avoid',
@@ -160,35 +159,30 @@ final List<UxScreen> _screens = <UxScreen>[
       onReport: () {},
     ),
     setUp: UxFixtures.emptyPrefs,
-    skips: const [uxTextScale200],
   ),
   UxScreen(
     'add-product-step-1-barcode',
     _wizard,
-    skips: const [uxContrastArtefactLight, uxTextScale200],
+    skips: const [uxContrastArtefactLight],
   ),
   UxScreen(
     'add-product-step-2-photos',
     _wizard,
     arrange: _wizardStep(2),
-    skips: const [uxTextScale200],
   ),
   UxScreen(
     'add-product-step-3-contains',
     _wizard,
     arrange: _wizardStep(3),
-    skips: const [uxTextScale200],
   ),
   UxScreen(
     'add-product-step-4-may-contain',
     _wizard,
     arrange: _wizardStep(4),
-    skips: const [uxTextScale200],
   ),
   UxScreen(
     'add-product-success',
     () => AddProductSuccessScreen(onReturnToCommunity: () {}),
-    skips: const [uxTextScale200],
   ),
   UxScreen(
     'community-hub',
@@ -221,7 +215,6 @@ final List<UxScreen> _screens = <UxScreen>[
       onSkip: () {},
       onGoHome: () {},
     ),
-    skips: const [uxTextScale200],
   ),
   UxScreen(
     'review-all-clear',
@@ -252,12 +245,10 @@ final List<UxScreen> _screens = <UxScreen>[
       userProfile: UxFixtures.newUser,
       onProfileUpdated: (_) {},
     ),
-    skips: const [uxTextScale200],
   ),
   UxScreen(
     'contact-us',
     () => const ContactScreen(),
-    skips: const [uxTextScale130, uxTextScale200],
   ),
   UxScreen(
     'report-issue',
@@ -268,12 +259,10 @@ final List<UxScreen> _screens = <UxScreen>[
       productImageUrl: null,
       onSubmit: (_, _, _) async {},
     ),
-    skips: const [uxTextScale130, uxTextScale200],
   ),
   UxScreen(
     'report-success',
     () => FeedbackSuccessScreen(onHome: () {}),
-    skips: const [uxTextScale200],
   ),
   UxScreen(
     'nav-drawer-user',
@@ -292,7 +281,6 @@ final List<UxScreen> _screens = <UxScreen>[
   UxScreen(
     'admin-trusted-brands',
     () => AdminBrandsScreen.testable(brandService: UxFakeBrandService()),
-    skips: const [uxTextScale130, uxTextScale200],
   ),
 
   // ---- §2 Derived screens -----------------------------------------------
@@ -310,7 +298,6 @@ final List<UxScreen> _screens = <UxScreen>[
       userProfile: UxFixtures.profile,
       onProfileUpdated: (_) {},
     ),
-    skips: const [uxTextScale200],
   ),
   UxScreen(
     'profile-edit',
@@ -323,7 +310,6 @@ final List<UxScreen> _screens = <UxScreen>[
     arrange: _open(
       (c) => showBrandFormSheet(c, brandService: UxFakeBrandService()),
     ),
-    skips: const [uxTextScale200],
   ),
   UxScreen(
     'dialog-d1-wizard-exit',

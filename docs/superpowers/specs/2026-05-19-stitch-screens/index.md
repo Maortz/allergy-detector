@@ -156,6 +156,7 @@ Spec ◐ = state described inside the parent screen's `§` section (no standalon
 - **Contrast (WCAG AA):** #453 — light `safeText`, `avoidText`, `chipDetectedFg`, `onDestructiveSubtle`, `outline` and dark `onAvoid`, `avoidText`, `iconMuted` raised to AA (DD-19); remaining contrast skips are triaged measurement artefacts (`UxKnownIssues.textContrastArtefact`); the #455 overflow-stripe skip went away with the #455 fix.
 - **V-Art:** Tier 1 + derived screens fully verified (✓) through 2026-06-15. Tier 2/3 variants are `⬜` — V-Art pass pending.
 - **Next:** implement #390, #391, #392; run V-Art pass on Tier 2/3 `⬜` items.
+- **Large text (1.3×/2.0×, 360 dp):** #454 — every screen passes the UX-suite text-scale checks. Rows reflow (`Flexible`/`Expanded`/`Wrap`), fixed-height chips/zones became min-height, allergen grids grow taller via `allergenTileAspectRatio` + `textScaleOf`, onboarding keeps the spec's fixed intro/hero up to `kOnboardingFixedIntroMaxTextScale` (1.35×) and only above it scrolls them with the grid, and admin brands stacks its bento / brand-row controls below a text-scale-adjusted width. 1.0x layout unchanged.
 
 ## Known duplicate screens in the Stitch project
 
