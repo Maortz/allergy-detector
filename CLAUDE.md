@@ -12,6 +12,8 @@ flutter pub get          # install dependencies
 flutter analyze          # lint (Dart analyzer covers type checking too)
 flutter test             # run all tests
 flutter test test/allergen_card_test.dart  # run single test file
+flutter test --tags golden                    # golden-image tests only (Linux + Flutter 3.47.7)
+flutter test --update-goldens test/goldens/   # regenerate goldens (see docs/testing/goldens.md)
 flutter run -d chrome    # web
 flutter run -d android   # Android
 ```
@@ -128,3 +130,4 @@ Always pass `projectId: "16588854804615693446"` unless working in the older dupl
 
 - **Never `pumpAndSettle` in `search_scan_screen_test.dart`.** `SearchScanScreen` creates `_laserController = AnimationController(...)..repeat(reverse: true)` in `initState` (`app/lib/screens/search_scan_screen.dart`). `pumpAndSettle` waits for all animations to finish and will time out. Section headers render on the first frame, so `await tester.pumpWidget(...)` alone is sufficient — every passing test in that file follows this pattern.
 - **`flutter`/`dart`/`gradlew` run from `app/`, not the repo root.** When a tool call's working directory is already `app/`, prefixing `cd app` makes it fail with `app/app does not exist`. Check CWD first, or use absolute paths. Database/schema work runs from `supabase/`; admin scripts run from `scripts/`.
+- **Golden tests (`app/test/goldens/`, tag `golden`) have their own `flutter_test_config.dart` and must go through `pumpGolden`** — it installs `E2EAppServices` (frozen Scan laser, fixed clock), which is the only reason `pumpAndSettle` is safe there. Regenerate baselines only on Linux with Flutter 3.47.7; CI's blocking Test step runs `--exclude-tags golden`. Full procedure: `docs/testing/goldens.md`.
