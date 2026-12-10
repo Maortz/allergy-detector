@@ -14,6 +14,7 @@ void main() {
 
   goldenCases('add_product_success', <GoldenCase>[
     // divergence: #474 app bar shows stale brand "בטיחות מזון" (DD-8).
+    // divergence: #477 centred title (DD-15).
     GoldenCase(
       'default',
       () => AddProductSuccessScreen(onReturnToCommunity: () {}),
