@@ -207,7 +207,5 @@ void main() {
       expect(f.readAsStringSync(), isNot(contains("import 'package:")),
           reason: f.path);
     }
-  }, skip: !File('tool/seed_e2e.dart').existsSync()
-      ? 'tool/seed_e2e.dart lands in Task 6'
-      : false);
+  });
 }
