@@ -78,7 +78,7 @@ This is a separate maintainer decision after at least two weeks of green nightli
 
 | Symptom | Fix |
 |---|---|
-| `Enable KVM` fails on `[ -r /dev/kvm ] && [ -w /dev/kvm ]` | No KVM on the runner image. Re-run, and report it if it persists. |
+| `Enable KVM` fails on `[ -r /dev/kvm ] && [ -w /dev/kvm ]` | The step's `ls -l /dev/kvm` line shows whether the device exists. Missing: no KVM on that runner. Re-run, and report it if it persists. Present but not `crw-rw-rw-`: the udev rule did not apply (the step waits with `udevadm settle`). |
 | `Chrome … and chromedriver … have different major versions` | Runner image drift. Pin Chrome with `browser-actions/setup-chrome` and set `CHROME_EXECUTABLE` / `CHROMEDRIVER`. |
 | `backend setup failed` | Read `backend.log` in the artifact. |
 | An AVD snapshot that stops booting | Bump the `-v1` suffix of the AVD cache key. |

@@ -175,6 +175,9 @@ void main() {
       final s = steps(e2e, 'e2e-android');
       final kvm = s.indexWhere((x) => x['name'] == 'Enable KVM');
       expect(s[kvm]['run'], contains('99-kvm4all.rules'));
+      // udevadm trigger is asynchronous; checking /dev/kvm before the rule
+      // applies fails the job (first live run, #440).
+      expect(s[kvm]['run'], contains('sudo udevadm settle'));
       expect(s[kvm]['run'], contains('[ -r /dev/kvm ] && [ -w /dev/kvm ]'));
       final start = supabaseStartIndex('e2e-android');
       expect(excludedServices('e2e-android'), excludedSupabaseServices);
