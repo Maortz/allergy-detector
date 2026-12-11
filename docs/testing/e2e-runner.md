@@ -10,6 +10,8 @@ Part of epic #425. One command per target brings up, resets and seeds the local 
 | `just e2e-android` | `scripts/e2e/run.sh android` |
 | `just e2e` | `scripts/e2e/run.sh all` |
 | `just goldens` | `scripts/e2e/run.sh goldens` |
+| `just e2e-report` | `dart scripts/e2e-report.dart report` |
+| `just e2e-approve` | `dart scripts/e2e-report.dart approve` |
 
 Run from the repo root. The script `cd`s into `app/` itself for `flutter drive` / `flutter test`.
 
@@ -43,7 +45,8 @@ Errors go to stderr as `e2e: <message>`.
 4. `dart scripts/seed-e2e.dart`.
 5. Start chromedriver on port 4444 and wait for `/status`.
 6. One `flutter drive -d web-server --browser-name=chrome --chrome-binary=<chrome> --headless --browser-dimension=412x915 --driver-port=4444 …` per suite.
-7. Teardown.
+7. `dart scripts/e2e-report.dart report --run <run>` writes `report.html` (advisory: a failure prints a `WARNING` and never changes the exit code; see [e2e-screenshots.md](e2e-screenshots.md)).
+8. Teardown.
 
 **`android`**
 
@@ -53,9 +56,9 @@ Errors go to stderr as `e2e: <message>`.
 4. Wait for `sys.boot_completed`.
 5. `adb reverse tcp:54321 tcp:54321` (the stack's API port), so the env file's `127.0.0.1` URL works on the device.
 6. One `flutter drive -d <serial>` per suite.
-7. `adb logcat -d` into the artifacts, then teardown.
+7. `adb logcat -d` into the artifacts, then the UX report (as `web` step 7), then teardown.
 
-**`all`**: preflight for both targets first, the backend once, then the `web` suites, then the `android` suites. A failing web suite does not stop the Android run.
+**`all`**: preflight for both targets first, the backend once, then the `web` suites, then the `android` suites. A failing web suite does not stop the Android run. One UX report covers both platforms.
 
 **`goldens`**: `flutter test --tags golden` from `app/`, with a JSON report and the log in the artifacts. It needs no backend and also runs inside the dev container. See [goldens.md](goldens.md).
 
@@ -90,9 +93,11 @@ Every run (except usage errors and fail-fast) writes to the git-ignored `build/e
 build/e2e/<UTC yyyymmddThhmmssZ>/
   backend.log                                supabase-up + parity + seed output
   summary.txt                                one "PASS|FAIL <platform> <suite>" line per suite
+  report.html                                UX review report (#439, e2e-screenshots.md)
+  report.log                                 output of the report step
   web/chromedriver.log
   web/<suite>/flutter_drive.log
-  web/<suite>/screenshots/*.png              driver screenshots (E2E_SCREENSHOT_DIR)
+  web/screens/<checkpoint id>.png            checkpoint screenshots of every web suite (E2E_SCREENSHOT_DIR)
   web/<suite>/failure_screenshots/           flutter drive --screenshot (on failure / timeout)
   web/<suite>/integration_response_data.json (FLUTTER_TEST_OUTPUTS_DIR)
   android/emulator.log                       only when the runner booted the AVD
@@ -157,4 +162,4 @@ Running web E2E inside the container is follow-up #489.
 
 ## Tests
 
-`app/test/tool/e2e_runner_script_test.dart` runs the real script with stub executables (docker, supabase, flutter, dart, adb, emulator, chrome, chromedriver, curl) first on `PATH`. It covers usage, the container fail-fast, every preflight failure, full fake web/android/all runs, artifacts and teardown, with no Docker, emulator or Chrome. It is part of `flutter test`, and so of CI's blocking Test step.
+`app/test/tool/e2e_runner_script_test.dart` runs the real script with stub executables (docker, supabase, flutter, dart, adb, emulator, chrome, chromedriver, curl) first on `PATH`. It covers usage, the container fail-fast, every preflight failure, full fake web/android/all runs, artifacts and teardown, with no Docker, emulator or Chrome. It is part of `flutter test`, and so of CI's blocking Test step. It also checks that checkpoint screenshots go to `<run>/<platform>/screens`, that one report runs after the suites (also after a failing suite), and that a failing report only warns.
