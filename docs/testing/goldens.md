@@ -17,11 +17,15 @@ are **not** device screenshots; on-device screenshot capture is #439.
 | Tag | `golden`, declared in `app/dart_test.yaml`. Every golden file starts with `@Tags(<String>['golden'])` + `library;` | `flutter test --tags golden` runs only goldens. |
 | Default `flutter test` | Locally, plain `flutter test` **includes** goldens. CI's blocking `Test` step runs `flutter test --exclude-tags golden`. #440 adds goldens to CI as a non-blocking job. | Epic #425: "CI: Local first. CI wiring is a separate, initially non-blocking follow-up". |
 | Direction | RTL only. No LTR variants. | The app implements RTL only. `pumpGolden` uses the production Hebrew locale (`AppLocale`), which makes `MaterialApp` install an RTL `Directionality`. |
-| Pixel ratio | `devicePixelRatio = 1.0`; phone 390×844, wide 1024×768 logical px | Small PNGs (about 1.2 MB for all 28). Wide crosses `AppBreakpoints.twoColumn` (600). |
+| Pixel ratio | `devicePixelRatio = 1.0`; phone 390×844, wide 1024×768 logical px | Small PNGs (about 1.2 MB for the 28 pilots, 7.1 MB for all 202 after #437). Wide crosses `AppBreakpoints.twoColumn` (600). |
 | Shadows | Real shadows (`debugDisableShadows = false` inside the `goldenTest` wrapper, restored in `finally`) | The flutter_test default draws elevation as solid black outlines, which looks like a bug in review. Linux-only baselines keep real shadows deterministic. |
 | Animations / clock | `E2EAppServices(clock: ManualClock(DateTime.utc(2026, 1, 15, 9)))` | Uses the #430 seams: frozen Scan-tab laser, no camera, and a deterministic greeting and relative times. |
 | Data | `GoldenFixtures` (test-side) for the pilot goldens; new goldens may use the #428 manifest (`app/test_fixtures/e2e_fixtures.dart`, personas + products) | Pilot baselines keep `GoldenFixtures` so their PNGs do not churn; the manifest is the shared source for E2E data. |
 | Failures | `app/test/goldens/failures/` (written by `LocalFileComparator`), git-ignored | Easy to find. The path is printed in the failure message. |
+| Matrix rule (#437) | Each screen's **primary** state renders the full `GoldenVariant.matrix` (light/dark × phone/wide). Every **secondary** state (loading, empty, error, validation, admin/denied, sub-states) renders `GoldenVariant.phoneThemes` (light phone + dark phone). Dialogs and drawers count as their own screens, so their open state is primary. | About 174 new PNGs instead of about 350. Wide and dark layout regressions show up in the primary state; secondary states differ in content, not layout. |
+| Tab-root hosts (#437) | Scan, Favorites, the Home states and both drawers use the real `MainContainer` via `support/golden_hosts.dart` (`goldenMainContainer`, `openMainTab`, `openMainDrawer`). Community Hub is pumped directly in a `Scaffold`. | The real shell catches app-bar, drawer and bottom-nav regressions. Community Hub's queue and stats need Supabase inside `MainContainer`, so it is injected directly. |
+| Loading states (#437) | `GoldenCase(settle: false)` or an `arrange` that ends in `pumpGoldenFrame`: one `pump`, image precache, then `pump(goldenFrameStep)` (300 ms). Never `pumpAndSettle` on a shimmer (`SkeletonBox`) or an indeterminate spinner. | These animations never settle, so `pumpAndSettle` would time out. A fixed frame is deterministic (5-run check below). |
+| Host-only limits (#437) | No camera: add-product step 1 and the Scan tab show the camera-unavailable placeholder. Not covered: the step-2 filled thumbnail (`Image.file` needs a real file) and the scan-history / favorites loading states (SharedPreferences resolves synchronously in tests). Text in Material-default styles (not `AppTypography`, e.g. some app-bar and dialog titles, form error text) falls back to the unbundled platform default family, so spaces render as wide gaps and some punctuation ("?", `"`) as boxes. | A real camera, real files and Roboto exist only on device. The font artefact marks text that does not use the `AppTypography` tokens; the affected screens have divergence issues (#473, #479, #482, #484). |
 
 ## Layout and naming
 
@@ -30,21 +34,50 @@ app/
   dart_test.yaml                      # declares the `golden` tag
   test/goldens/
     flutter_test_config.dart          # bundled fonts (#429) + FontManifest fonts (MaterialIcons)
-    support/golden_harness.dart       # GoldenTheme/GoldenSize/GoldenVariant, goldenTest, pumpGolden, expectGolden
-    support/golden_fixtures.dart      # GoldenFixtures: catalog, profiles, products, review queue
+    support/golden_harness.dart       # GoldenTheme/GoldenSize/GoldenVariant, goldenTest, pumpGolden, expectGolden, GoldenCase/goldenCases
+    support/golden_fixtures.dart      # GoldenFixtures: catalog, profiles, products, review queue, brands, reviews, contributions
+    support/golden_fakes.dart         # offline ProductService/BrandService, failing photo upload, neverCompletes (loading)
+    support/golden_hosts.dart         # real MainContainer host, tab/drawer openers, shared setUp (prefs + PackageInfo)
     *_golden_test.dart                # one file per screen
     images/<screen>__<state>__<theme>__<size>.png
     failures/                         # diff output, git-ignored
 ```
 
-Pilot goldens (28):
+Inventory (202):
+
+Pilots (#436, 28):
 
 - **Home dashboard** (`home_dashboard_golden_test.dart`, 4): `home__populated__{light,dark}__{phone,wide}`.
 - **Product details** (`product_details_golden_test.dart`, 12): `product_details__{safe,caution,avoid}__{light,dark}__{phone,wide}`. The file also has 3 non-golden `fixture … resolves to …` checks, which make sure each fixture product really produces its verdict.
 - **Onboarding** (`onboarding_golden_test.dart`, 8): `onboarding__{none_selected,two_selected}__{light,dark}__{phone,wide}`.
 - **Community review** (`community_review_golden_test.dart`, 4): `community_review__queue__{light,dark}__{phone,wide}`.
 
-`flutter test --tags golden` therefore reports 31 tests (28 goldens + 3 fixture checks).
+Rollout (#437, 174). Primary states have 4 variants, secondary states 2 (matrix rule):
+
+- **Search & scan** (`search_scan_golden_test.dart`, 8): `search_scan__{populated,recent_empty,camera_denied}`.
+- **Active search** (`active_search_golden_test.dart`, 10): `active_search__{populated,loading,no_results,error}`.
+- **Home states** (`home_states_golden_test.dart`, 4): `home__{empty_feed,loading}`.
+- **Add product wizard** (`add_product_golden_test.dart`, 26): `add_product__{step1,step1_validation,step2,step2_upload_error,step3,step3_catalog_error,step4,step4_submitting,step4_submit_error}`.
+- **Add product success** (`add_product_success_golden_test.dart`, 4): `add_product_success__default`.
+- **Community hub** (`community_hub_golden_test.dart`, 10): `community_hub__{populated,loading,error,queue_empty}`.
+- **Community review empty** (`community_review_golden_test.dart`, +2): `community_review__empty`.
+- **Review next** (`review_next_golden_test.dart`, 6): `review_next__{populated,loading}`.
+- **Review all clear** (`review_all_clear_golden_test.dart`, 4): `review_all_clear__default`.
+- **Settings** (`settings_golden_test.dart`, 8): `settings__{populated,admin,loading}`.
+- **Contact** (`contact_golden_test.dart`, 8): `contact__{form,validation_error,success}`.
+- **Report issue** (`report_issue_golden_test.dart`, 6): `report_issue__{default,submit_error}`.
+- **Report success** (`report_success_golden_test.dart`, 4): `report_success__default`.
+- **Onboarding step 2** (`onboarding_step2_golden_test.dart`, 4): `onboarding_step2__default`.
+- **Allergen management** (`allergen_management_golden_test.dart`, 6): `allergen_management__{populated,catalog_error}`.
+- **Navigation drawers** (`nav_drawers_golden_test.dart`, 8): `drawer_user__open`, `drawer_admin__open`.
+- **Manage trusted brands** (`admin_brands_golden_test.dart`, 12): `admin_brands__{populated,empty,loading,load_error,denied}`.
+- **Dialogs D-1..D-3** (`dialogs_golden_test.dart`, 12): `dialog_wizard_exit__open`, `dialog_logout__open`, `dialog_brand_delete__open`.
+- **Favorites** (`favorites_golden_test.dart`, 6): `favorites__{list,empty}`.
+- **Scan history** (`scan_history_golden_test.dart`, 6): `scan_history__{populated,empty}`.
+- **My reviews** (`my_reviews_golden_test.dart`, 10): `my_reviews__{populated,loading,empty,error}`.
+- **Contribution history** (`contribution_history_golden_test.dart`, 10): `contribution_history__{populated,loading,empty,error}`.
+
+`flutter test --tags golden` therefore reports 205 tests (202 goldens + 3 fixture checks).
 
 ## Running
 
@@ -58,8 +91,10 @@ flutter test --exclude-tags golden    # what CI's blocking Test step runs
 
 ## Writing a new golden
 
-- Use `goldenTest` + `pumpGolden` + `expectGolden` from `support/golden_harness.dart`, and iterate over `GoldenVariant.matrix`.
-- Start the file with `@Tags(<String>['golden'])` and `library;`.
+- Prefer `goldenCases('<screen>', <GoldenCase>[...])` from `support/golden_harness.dart`: one `GoldenCase` per state, with `variants` following the matrix rule (primary = `GoldenVariant.matrix`, secondary = `GoldenVariant.phoneThemes`). `prepare` seeds data before pumping, `arrange` drives the UI after pumping, and `settle: false` renders loading states on a fixed frame. The lower-level `goldenTest` + `pumpGolden` + `expectGolden` still work.
+- Start the file with `@Tags(<String>['golden'])` and `library;`, then a doc comment naming the spec file(s) and the Stitch Screen ID(s) the golden represents.
+- Baselines capture **current** behaviour. Mark each visible spec divergence with `// divergence: #NNN <summary>` directly above the affected `GoldenCase`, and file it as a `bug` issue first (search for an existing open one).
+- After `enterText`, call `FocusManager.instance.primaryFocus?.unfocus()` before settling, so no blinking cursor is captured.
 - Take data from `GoldenFixtures` only. No `imageUrl` (network images render nondeterministically in tests) and no emoji (no emoji font is bundled).
 - Never bypass `pumpGolden`. It installs `E2EAppServices`, which freezes the `SearchScanScreen` laser; that is the only reason `pumpAndSettle` cannot hang in goldens.
 
@@ -92,6 +127,29 @@ via `--exclude-tags golden`. #440 adds a non-blocking goldens job on
 
 Verified with 5 consecutive `flutter test --tags golden` runs plus one
 shuffled-order run, all with zero diffs (PR for #436).
+
+Verified for #437 with 5 consecutive runs (2026-12-11, Linux x64, Flutter
+3.47.7). All 205 tests passed every time, with zero diffs and no
+`failures/` output.
+
+## Runtime
+
+Measured with `/usr/bin/time -p flutter test --tags golden` on the dev box over
+5 runs (#437):
+
+| Run | Wall (s) | CPU user (s) |
+|---|---|---|
+| 1 | 23.1 | 107.6 |
+| 2 | 23.6 | 107.9 |
+| 3 | 40.8 | 108.1 |
+| 4 | 23.5 | 108.0 |
+| 5 | 23.5 | 107.3 |
+
+The median wall time is **23.5 s**. Of that, about 8 s is test execution
+(the reporter clock); the rest is compiling and starting the test isolates.
+Run 3's wall time was host contention: its CPU time matches the other runs.
+That is well under the 180 s budget, so no sharding is needed. If the suite
+outgrows that budget, split it with `--total-shards N --shard-index i`.
 
 ## Troubleshooting
 

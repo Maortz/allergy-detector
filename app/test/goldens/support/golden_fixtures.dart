@@ -1,8 +1,13 @@
 import 'package:app/models/allergen.dart';
+import 'package:app/models/brand.dart';
 import 'package:app/models/pending_review.dart';
 import 'package:app/models/product.dart';
+import 'package:app/models/review_queue_item.dart';
+import 'package:app/models/user_contribution.dart';
 import 'package:app/models/user_profile.dart';
+import 'package:app/services/favorites_service.dart';
 import 'package:app/services/scan_history_service.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 
 /// Deterministic, realistic data for golden tests (issue #436): a long Hebrew
 /// user name, mixed Hebrew/Latin (bidi) product names, many allergens and no
@@ -201,4 +206,139 @@ abstract final class GoldenFixtures {
       outcome: ContributionOutcome.rejected,
     ),
   ];
+
+  // ---- Rollout fixtures (issue #437). Relative to `goldenNow`
+  // (2026-01-15 09:00 UTC); no images.
+
+  /// Admin: opens the admin end-drawer and shows the settings admin row.
+  static const UserProfile adminUser = UserProfile(
+    selectedAllergenIds: <String>{
+      'a-gluten',
+      'a-milk',
+      'a-peanuts',
+      'a-tree-nuts',
+      'a-sesame',
+    },
+    hasCompletedOnboarding: true,
+    displayName: 'נועה לוי-אברהמי',
+    productFilterLevel: ProductFilterLevel.showAll,
+    isAdmin: true,
+  );
+
+  /// Brand suggestions for the add-product wizard.
+  static const List<String> brandNames = <String>[
+    'תנובה',
+    'Strauss שטראוס',
+    'מאפיית השף',
+  ];
+
+  /// Manage Trusted Brands list: verified + unverified, a long name, bidi.
+  static final List<Brand> brands = <Brand>[
+    Brand(
+      id: 'b-1',
+      name: 'תנובה',
+      isVerified: true,
+      lastUpdated: DateTime.utc(2026, 1, 13, 9),
+    ),
+    const Brand(id: 'b-2', name: 'Strauss שטראוס', isVerified: true),
+    const Brand(id: 'b-3', name: 'מאפיית השף', isVerified: false),
+    const Brand(
+      id: 'b-4',
+      name: 'החברה המאוחדת לייצור ושיווק מוצרי מזון טבעיים בע״מ',
+      isVerified: false,
+    ),
+    Brand(
+      id: 'b-5',
+      name: 'Natural Choice',
+      isVerified: true,
+      lastUpdated: DateTime.utc(2026, 1, 15, 7),
+    ),
+  ];
+
+  /// The next review-queue item shown on Review Next.
+  static const ReviewQueueItem nextQueueItem = ReviewQueueItem(
+    id: 'q-1',
+    name: 'חטיף חלבון Protein Bar בטעם שוקולד',
+    categoryLabel: 'חטיפים',
+    description: 'נא לאמת את רשימת האלרגנים מול האריזה',
+    imageUrl: '',
+    alertLabel: 'מכיל בוטנים',
+  );
+
+  /// My reviews: pending, approved, rejected.
+  static final List<MyReview> myReviews = <MyReview>[
+    MyReview(
+      id: 'mr-1',
+      productName: 'משקה שיבולת שועל Oatly Barista',
+      brandName: 'Oatly',
+      note: 'כתוב "עלול להכיל אגוזים" בתחתית האריזה.',
+      status: ContributionStatus.pending,
+      submittedAt: DateTime.utc(2026, 1, 15, 7),
+    ),
+    MyReview(
+      id: 'mr-2',
+      productName: 'יוגורט יווני 5%',
+      brandName: 'תנובה',
+      status: ContributionStatus.approved,
+      submittedAt: DateTime.utc(2026, 1, 14, 9),
+    ),
+    MyReview(
+      id: 'mr-3',
+      productName: 'טחינה גולמית',
+      note: 'הרכיבים לא תואמים לאריזה',
+      status: ContributionStatus.rejected,
+      submittedAt: DateTime.utc(2026, 1, 12, 9),
+    ),
+  ];
+
+  /// Contribution history: pending, approved, rejected.
+  static final List<ProductContribution> contributions =
+      <ProductContribution>[
+    ProductContribution(
+      id: 'pc-1',
+      productName: 'גרנולה Crunchy Nuts עם שקדים',
+      brandName: 'Natural Choice',
+      status: ContributionStatus.pending,
+      submittedAt: DateTime.utc(2026, 1, 15, 6),
+    ),
+    ProductContribution(
+      id: 'pc-2',
+      productName: 'חומוס אסלי',
+      brandName: 'צבר',
+      status: ContributionStatus.approved,
+      submittedAt: DateTime.utc(2026, 1, 13, 9),
+    ),
+    ProductContribution(
+      id: 'pc-3',
+      productName: 'עוגיות שוקולד צ׳יפס',
+      status: ContributionStatus.rejected,
+      submittedAt: DateTime.utc(2026, 1, 10, 9),
+    ),
+  ];
+
+  /// Favorites tab list: avoid, caution, safe (newest first).
+  static Future<void> seedFavorites(DateTime now) async {
+    await FavoritesService.add(
+      safeProduct,
+      now: now.subtract(const Duration(days: 2)),
+    );
+    await FavoritesService.add(
+      cautionProduct,
+      now: now.subtract(const Duration(days: 1)),
+    );
+    await FavoritesService.add(
+      avoidProduct,
+      now: now.subtract(const Duration(hours: 1)),
+    );
+  }
+
+  /// Drawer version footer ("v1.0.0").
+  static Future<void> mockPackageInfo() async =>
+      PackageInfo.setMockInitialValues(
+        appName: 'app',
+        packageName: 'com.example.app',
+        version: '1.0.0',
+        buildNumber: '1',
+        buildSignature: '',
+      );
 }
