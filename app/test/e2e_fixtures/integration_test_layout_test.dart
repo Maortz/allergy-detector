@@ -5,6 +5,9 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../integration_test/support/harness/e2e_shot.dart';
+import '../../integration_test/support/suite_a/suite_a_shots.dart';
+
 final _directive = RegExp(
   r'''^\s*(?:import|export|part)\s+['"]([^'"]+)['"]''',
   multiLine: true,
@@ -47,5 +50,34 @@ void main() {
           .toList();
       expect(code, [line], reason: path);
     }
+  });
+
+  group('Suite A shots', () {
+    final ids = [for (final s in SuiteAShots.all) s.id];
+
+    test('ids match the #439 pattern and are unique', () {
+      for (final id in ids) {
+        expect(E2eShot.idPattern.hasMatch(id), isTrue, reason: id);
+      }
+      expect(ids.toSet().length, ids.length);
+    });
+
+    test('every Suite A case has at least one shot', () {
+      expect(SuiteAShots.all.map((s) => s.caseId).toSet(), {
+        'ONB-01', 'ONB-02', 'ONB-03', 'ONB-04', 'ONB-05', 'ONB-06', 'ONB-07', //
+        'PRF-01', 'PRF-02', //
+        'SET-01', 'SET-02', 'SET-03', 'SET-04', 'SET-05', //
+        'NAV-01', 'NAV-02',
+      });
+    });
+
+    test('every screen slug exists in the spec tracker', () {
+      final index = File(
+        '../docs/superpowers/specs/2026-05-19-stitch-screens/index.md',
+      ).readAsStringSync();
+      for (final shot in SuiteAShots.all) {
+        expect(index, contains('`${shot.screen}`'), reason: shot.id);
+      }
+    });
   });
 }
