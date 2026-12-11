@@ -329,6 +329,23 @@ void main() {
       expect(e.calls, contains('adb -s emulator-5584 reverse tcp:${e.apiPort} tcp:${e.apiPort}'));
       expect(e.callLines('supabase'), isEmpty);
     });
+    test('finds Chrome for Testing under the system root (dev image layout)', () async {
+      e.writeEnvFile();
+      final cft = '${e.root.path}/opt-cft/158.0.8127.107';
+      Directory('$cft/chrome-linux64').createSync(recursive: true);
+      Directory('$cft/chromedriver-linux64').createSync(recursive: true);
+      File(e.chrome).copySync('$cft/chrome-linux64/chrome');
+      File(e.chromedriver).copySync('$cft/chromedriver-linux64/chromedriver');
+      Process.runSync('chmod', ['+x', '$cft/chrome-linux64/chrome', '$cft/chromedriver-linux64/chromedriver']);
+      final r = await e.run(['web', '--external-backend', poc], env: {
+        'CHROME_EXECUTABLE': '',
+        'CHROMEDRIVER': '',
+        'E2E_CFT_SYSTEM_ROOT': '${e.root.path}/opt-cft',
+      });
+      expect(r.exitCode, 0, reason: '${r.stdout}\n${r.stderr}');
+      expect(e.callLines('flutter drive').single, contains('--chrome-binary=$cft/chrome-linux64/chrome'));
+      expect(e.callLines('chromedriver'), hasLength(1));
+    });
   });
 
   group('goldens', () {

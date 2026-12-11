@@ -101,13 +101,19 @@ e2e_preflight_web() {
     e2e_is_exe "$CHROME_EXECUTABLE" || e2e_die "CHROME_EXECUTABLE=$CHROME_EXECUTABLE is not an executable file"
     E2E_CHROME="$CHROME_EXECUTABLE"
   else
-    local candidate
-    # Newest Chrome for Testing install (see docs/testing/e2e-framework-decision.md).
-    E2E_CHROME="$(
-      for candidate in "$HOME"/.cache/chrome-for-testing/*/chrome-linux64/chrome; do
-        if e2e_is_exe "$candidate"; then printf '%s\n' "$candidate"; fi
-      done | sort -V | tail -n 1
-    )"
+    local candidate cft_root
+    # Newest Chrome for Testing install (see docs/testing/e2e-framework-decision.md):
+    # the user's cache first, then the dev image's system root (#489). The
+    # newest is picked within one root only (sort -V across roots would compare
+    # path prefixes, not versions).
+    for cft_root in "$HOME/.cache/chrome-for-testing" "${E2E_CFT_SYSTEM_ROOT:-/opt/chrome-for-testing}"; do
+      E2E_CHROME="$(
+        for candidate in "$cft_root"/*/chrome-linux64/chrome; do
+          if e2e_is_exe "$candidate"; then printf '%s\n' "$candidate"; fi
+        done | sort -V | tail -n 1
+      )"
+      if [ -n "$E2E_CHROME" ]; then break; fi
+    done
     if [ -z "$E2E_CHROME" ]; then
       for candidate in google-chrome google-chrome-stable chromium chromium-browser; do
         if command -v "$candidate" >/dev/null 2>&1; then
