@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../integration_test/support/checkpoint.dart';
-import '../../test_fixtures/e2e_checkpoints.dart';
+import '../../integration_test/support/e2e_checkpoints.dart';
 
 void main() {
   testWidgets('rejects a checkpoint that is not in E2eCheckpoints.all', (tester) async {

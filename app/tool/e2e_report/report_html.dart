@@ -159,7 +159,7 @@ void _writeRow(StringBuffer out, ReportRow row, bool withStitch) {
 String _meta(ReportRow row) {
   final checkpoint = row.checkpoint;
   if (checkpoint == null) {
-    return 'not in E2eCheckpoints (test_fixtures/e2e_checkpoints.dart)';
+    return 'not in E2eCheckpoints (integration_test/support/e2e_checkpoints.dart)';
   }
   final slug = _escape.convert(checkpoint.screen);
   final specUri = row.specUri;

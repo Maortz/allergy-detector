@@ -1,8 +1,12 @@
 // E2E screenshot checkpoints (#439): the single source of truth for every
 // named screenshot the `integration_test/` suites take with `checkpoint()`
-// (integration_test/support/checkpoint.dart), and for the screen each one
-// shows. The UX review report (`dart scripts/e2e-report.dart`) reads the same
-// list to put each screenshot next to its spec file and Stitch screen ID.
+// (checkpoint.dart, next to this file), and for the screen each one shows.
+// The UX review report (`dart scripts/e2e-report.dart`) reads the same list
+// to put each screenshot next to its spec file and Stitch screen ID.
+//
+// It lives under integration_test/ (not test_fixtures/) because the web
+// build of `flutter drive` roots its file system at integration_test/:
+// a suite cannot import anything outside that folder on Chrome.
 //
 // PURE DART, NO IMPORTS. The report CLI imports this file by relative path
 // and runs on the plain Dart VM, without Flutter. A test pins this.

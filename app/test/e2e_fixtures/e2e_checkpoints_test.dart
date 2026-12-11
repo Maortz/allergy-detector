@@ -2,7 +2,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import '../../test_fixtures/e2e_checkpoints.dart';
+import '../../integration_test/support/e2e_checkpoints.dart';
 import '../../tool/e2e_report/tracker_index.dart';
 
 /// `flutter test` runs from app/.
@@ -52,7 +52,7 @@ void main() {
     expect(E2eCheckpoints.all, contains(E2eCheckpoints.pocOnboarding));
   });
   test('the manifest stays import-free (the report CLI runs without Flutter)', () {
-    final src = File('test_fixtures/e2e_checkpoints.dart').readAsStringSync();
+    final src = File('integration_test/support/e2e_checkpoints.dart').readAsStringSync();
     expect(RegExp(r'^\s*(import|export|part)\s', multiLine: true).hasMatch(src), isFalse);
   });
 }

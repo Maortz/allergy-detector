@@ -6,7 +6,7 @@ This complements the golden tests ([goldens.md](goldens.md)): goldens render in 
 
 ## Taking a checkpoint
 
-1. Register the checkpoint in `app/test_fixtures/e2e_checkpoints.dart`, next to its suite's group:
+1. Register the checkpoint in `app/integration_test/support/e2e_checkpoints.dart`, next to its suite's group:
    - `id`: `<CASE-ID>-<step>`, the suite case ID (for example `ONB-01`) plus a lowercase kebab step name. It is also the PNG file name, so ids are unique across all suites; never reuse one.
    - `screen`: the screen's slug from the spec tracker's §1/§2 tables ([`index.md`](../superpowers/specs/2026-05-19-stitch-screens/index.md)).
    - `description`: one line of English, shown in the report.
@@ -14,8 +14,8 @@ This complements the golden tests ([goldens.md](goldens.md)): goldens render in 
 2. Take it in the suite:
 
    ```dart
-   import '../test_fixtures/e2e_checkpoints.dart';
    import 'support/checkpoint.dart';
+   import 'support/e2e_checkpoints.dart';
 
    // …once the screen is in the state to capture:
    await checkpoint(tester, E2eCheckpoints.pocOnboarding);
@@ -28,6 +28,7 @@ Rules:
 - Pump the screen to the state you want first. Never `pumpAndSettle` on SearchScanScreen (its scan laser animates forever): pump in bounded steps.
 - On Android, the helper converts the Flutter surface to an image once per test before the first screenshot.
 - An unregistered checkpoint, or one already taken in the same suite, throws a `StateError`.
+- The manifest lives under `integration_test/`, not `test_fixtures/`: the web build of `flutter drive` roots its file system at `integration_test/`, so a suite cannot import anything outside that folder on Chrome (`Error when reading 'org-dartlang-app:///…': File not found`).
 
 `app/test/e2e_fixtures/e2e_checkpoints_test.dart` pins the manifest: the id pattern, unique ids, and that every `screen` is a tracker slug with a spec file and a Stitch screen ID.
 

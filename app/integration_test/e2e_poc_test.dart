@@ -22,8 +22,8 @@ import 'package:integration_test/integration_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-import '../test_fixtures/e2e_checkpoints.dart';
 import 'support/checkpoint.dart';
+import 'support/e2e_checkpoints.dart';
 
 /// Minimal allergen catalog served by the fake backend.
 const _fakeAllergens = <Map<String, Object?>>[

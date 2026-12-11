@@ -6,7 +6,7 @@
 import 'dart:io';
 import 'dart:typed_data';
 
-import '../../test_fixtures/e2e_checkpoints.dart';
+import '../../integration_test/support/e2e_checkpoints.dart';
 import 'pixel_diff.dart';
 import 'png.dart';
 import 'run_layout.dart';

@@ -3,7 +3,7 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import '../../test_fixtures/e2e_checkpoints.dart';
+import '../../integration_test/support/e2e_checkpoints.dart';
 import '../../tool/e2e_report/png.dart';
 import '../../tool/e2e_report/report_html.dart';
 import '../../tool/e2e_report/report_model.dart';
