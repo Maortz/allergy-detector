@@ -36,6 +36,10 @@ services:
       - GITHUB_TOKEN=${GH_TOKEN:-}
       # set ENABLE_CRON=1 to auto-start the autonomous orchestrators on boot
       - ENABLE_CRON=${ENABLE_CRON:-0}
+      # marks the dev container: scripts/e2e/run.sh web|android fail fast here
+      # (no Docker socket / emulator; in-container web E2E is #489). The
+      # runner also checks /.dockerenv, so older containers are covered too.
+      - ALLERGY_DEV_CONTAINER=1
       # inject a git credential helper purely via env (no rebuild, no file):
       # any github.com https push/pull authenticates with the PAT above
       - GIT_CONFIG_COUNT=1

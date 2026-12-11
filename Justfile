@@ -187,6 +187,29 @@ e2e-seed:
 e2e-admin $uid:
     dart scripts/seed-e2e.dart --make-admin "$uid"
 
+# --- One-command E2E runner (issue #431, docs/testing/e2e-runner.md) ---
+# Flags: --keep (leave Supabase + emulator running), then optional suites.
+# Fails fast inside the docker/ dev container (run on the host, see #489).
+
+# Backend up + reset + seed, then run integration_test suites on headless Chrome.
+[positional-arguments]
+e2e-web *args:
+    scripts/e2e/run.sh web "$@"
+
+# Backend up + reset + seed, boot/reuse the pixel AVD, run integration_test suites.
+[positional-arguments]
+e2e-android *args:
+    scripts/e2e/run.sh android "$@"
+
+# e2e-web, then e2e-android (one backend reset).
+[positional-arguments]
+e2e *args:
+    scripts/e2e/run.sh all "$@"
+
+# Golden-image tests (flutter test --tags golden from app/), with artifacts.
+goldens:
+    scripts/e2e/run.sh goldens
+
 # --- Diagnostics ---
 
 # Sanity-check the local dev environment.

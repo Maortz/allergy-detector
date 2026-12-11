@@ -29,6 +29,8 @@ A `Justfile` at the repo root wraps the commands above (`just pub-get`/`analyze`
 
 Local E2E backend (issue #427): `just e2e-up` starts and resets the local Supabase stack, writes the git-ignored `app/e2e.env.json` (use it with `flutter run --dart-define-from-file=e2e.env.json`), and runs the schema parity check. `db reset` wipes the stack's data, so point `SUPABASE_WORKDIR` at a scratch copy when a shared stack is running. See `docs/testing/local-supabase-e2e.md` for emulator `adb reverse`, ports and teardown.
 
+One-command E2E runner (issue #431): `scripts/e2e/run.sh <web|android|all|goldens> [--keep] [suite ...]`, or `just e2e-web` / `just e2e-android` / `just e2e` / `just goldens`. Run it from the **repo root**, not `app/` (it `cd`s into `app/` itself for `flutter drive` / `flutter test`). It brings up, resets and seeds the local stack (a shared stack's data is wiped, so use `SUPABASE_WORKDIR` for a scratch copy), runs the `integration_test` suites with `--dart-define-from-file` + `E2E=true`, writes artifacts to the git-ignored `build/e2e/<timestamp>/<platform>/`, and stops only what it started (`--keep` leaves Supabase and the emulator up). Inside the `docker/` container, `web`/`android` fail fast (run them on the host, #489); `goldens` works there. See `docs/testing/e2e-runner.md`.
+
 ## Docker (dangerous mode)
 
 All commands run from `docker/`. The container is the intended environment for Claude running with `--dangerously-skip-permissions`.
@@ -79,6 +81,7 @@ The pipeline auto-merges at most one `agent/` PR per cycle after it has stayed R
 - Runs as non-root `dev` (UID 1001) — required for `--dangerously-skip-permissions`.
 - `pub-cache` / `gradle-cache` volumes survive rebuilds.
 - No Android emulator; image builds APKs and runs tests/analyze only.
+- `ALLERGY_DEV_CONTAINER=1` (set in `docker-compose.yml`) marks the container; the E2E runner refuses `web`/`android` there (host only until #489).
 - Web dev server inside container: `flutter run -d web-server --web-port 8080 --web-hostname 0.0.0.0` (add `ports: ["8080:8080"]` to compose service to reach from host).
 - Entrypoint deep-merges `claude-settings.seed.json` into `~/.claude/settings.json` on each start (seed wins for keys it defines).
 
