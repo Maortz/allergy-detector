@@ -36,10 +36,13 @@ RUN curl -fsSL https://github.com/aptible/supercronic/releases/latest/download/s
 # pinned Chrome for Testing + the same-version chromedriver. run.sh finds them
 # under /opt/chrome-for-testing/<version>/. Chrome's runtime libs come from the
 # archive's own deb.deps via apt-get satisfy (handles noble's t64 renames).
+# Both just and Chrome for Testing are pinned; bump the ARGs deliberately.
+ARG JUST_VERSION=1.59.0
 ARG CFT_VERSION=158.0.8127.107
 RUN apt-get update \
     && apt-get install -y --no-install-recommends socat unzip \
-    && curl --proto '=https' --tlsv1.2 -sSf https://just.systems/install.sh | bash -s -- --to /usr/local/bin \
+    && curl --proto '=https' --tlsv1.2 -sSf https://just.systems/install.sh | bash -s -- --tag "${JUST_VERSION}" --to /usr/local/bin \
+    && just --version \
     && mkdir -p /opt/chrome-for-testing/${CFT_VERSION} \
     && curl -fsSL -o /tmp/chrome-linux64.zip https://storage.googleapis.com/chrome-for-testing-public/${CFT_VERSION}/linux64/chrome-linux64.zip \
     && curl -fsSL -o /tmp/chromedriver-linux64.zip https://storage.googleapis.com/chrome-for-testing-public/${CFT_VERSION}/linux64/chromedriver-linux64.zip \

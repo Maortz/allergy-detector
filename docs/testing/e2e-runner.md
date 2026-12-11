@@ -153,7 +153,7 @@ The runner detects the container through `ALLERGY_DEV_CONTAINER=1` (set by `dock
 - `android` / `all` → `emulator not available in container — run e2e-android / e2e on the host; e2e-web works here against the host's backend (docs/testing/e2e-runner.md)`, exit 3.
 - `goldens` works.
 
-The image ships Chrome for Testing 158.0.8127.107 + the matching chromedriver under `/opt/chrome-for-testing` (Dockerfile `ARG CFT_VERSION`), plus `socat` and `just`. The compose file adds `extra_hosts: host.docker.internal:host-gateway` and `shm_size: 1gb` (headless Chrome crashes with the default 64 MB `/dev/shm`). This needs an image rebuilt after #489 (`docker compose build`) and a recreated container (`docker compose up -d --force-recreate`).
+The image ships Chrome for Testing 158.0.8127.107 + the matching chromedriver under `/opt/chrome-for-testing` (Dockerfile `ARG CFT_VERSION`), plus `socat` and `just` 1.59.0 (Dockerfile `ARG JUST_VERSION`). The compose file adds `extra_hosts: host.docker.internal:host-gateway` and `shm_size: 1gb` (headless Chrome crashes with the default 64 MB `/dev/shm`). This needs an image rebuilt after #489 (`docker compose build`) and a recreated container (`docker compose up -d --force-recreate`).
 
 For an isolated host stack, `E2E_ENV_FILE` must point inside the repo (the bind mount), e.g. `E2E_ENV_FILE=app/e2e.scratch.env.json`; the forward follows the file's port.
 
