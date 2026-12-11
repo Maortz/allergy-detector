@@ -58,7 +58,7 @@ void main() {
       ),
       arrange: (t) async {
         await t.ensureVisible(find.text('התנתק מהחשבון'));
-        await t.pumpAndSettle();
+        await settleGolden(t);
         await t.tap(find.text('התנתק מהחשבון'));
         await settleGolden(t);
       },

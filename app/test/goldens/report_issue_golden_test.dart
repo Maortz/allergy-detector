@@ -39,7 +39,7 @@ void main() {
       variants: GoldenVariant.phoneThemes,
       arrange: (t) async {
         await t.ensureVisible(find.text('שלח דיווח לבדיקה'));
-        await t.pumpAndSettle();
+        await settleGolden(t);
         await t.tap(find.text('שלח דיווח לבדיקה'));
         await settleGolden(t);
       },

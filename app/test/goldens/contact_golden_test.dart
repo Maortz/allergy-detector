@@ -16,7 +16,7 @@ void main() {
 
   Future<void> tapSend(WidgetTester t) async {
     await t.ensureVisible(find.text('שלח הודעה'));
-    await t.pumpAndSettle();
+    await settleGolden(t);
     await t.tap(find.text('שלח הודעה'));
     await t.pump();
   }
@@ -46,11 +46,11 @@ void main() {
         await t.enterText(fields.last, 'שלום, מצאתי מוצר עם רשימת רכיבים חסרה.');
         FocusManager.instance.primaryFocus?.unfocus();
         await t.ensureVisible(find.byType(DropdownButtonFormField<String>));
-        await t.pumpAndSettle();
+        await settleGolden(t);
         await t.tap(find.byType(DropdownButtonFormField<String>));
-        await t.pumpAndSettle();
+        await settleGolden(t);
         await t.tap(find.text('תמיכה טכנית').last);
-        await t.pumpAndSettle();
+        await settleGolden(t);
         await tapSend(t);
         await settleGolden(t);
       },
