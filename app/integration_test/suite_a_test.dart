@@ -11,6 +11,7 @@
 //    docs/testing/e2e-suites.md, also for Android on your own emulator).
 // 4. Cases do not depend on each other and may run alone.
 import 'package:app/core/prefs_keys.dart';
+import 'package:app/models/allergen.dart';
 import 'package:app/screens/onboarding_screen.dart';
 import 'package:app/theme/app_spacing.dart';
 import 'package:app/widgets/allergen_card.dart';
@@ -25,6 +26,8 @@ import 'support/harness/e2e_screenshots.dart';
 import 'support/harness/e2e_waits.dart';
 import 'support/pages/main_shell_page.dart';
 import 'support/pages/onboarding_page.dart';
+import 'support/pages/product_flow_page.dart';
+import 'support/pages/settings_page.dart';
 import 'support/suite_a/suite_a_shots.dart';
 
 const _onboardingName = 'דנה בדיקה';
@@ -199,6 +202,90 @@ void main() {
       expect(page.counter(0), findsOneWidget);
       await takeShot(tester, SuiteAShots.onb07Recovered);
       await page.expectCatalogComplete();
+    });
+  });
+
+  group('Allergen profile', () {
+    testWidgets(
+        'PRF-01 adding sesame turns the sesame-only fixture from Safe to Avoid',
+        (tester) async {
+      final app = await E2eApp.launch(tester, persona: E2ePersona.peanutMilk);
+      final flow = ProductFlowPage(app);
+      final settings = SettingsPage(tester);
+      final shell = MainShellPage(tester);
+
+      const product = E2eProducts.unselectedOnly;
+      expect(product.allergens.map((a) => a.allergenId),
+          [E2eAllergens.sesameId]);
+      expect(E2ePersona.peanutMilk.expectedStatus(product), FixtureStatus.safe);
+
+      // Before.
+      await flow.searchAndOpen(product);
+      expect(flow.status(AllergenStatus.safe), findsOneWidget);
+      await takeShot(tester, SuiteAShots.prf01BeforeSafe);
+      await shell.backToShellRoot();
+
+      // Change.
+      await settings.open();
+      await settings.openAllergenManagement();
+      expect(settings.managedCounter(2), findsOneWidget);
+      await settings.toggleManagedAllergen(E2eAllergens.sesame.nameHe);
+      expect(settings.managedCounter(3), findsOneWidget);
+      await takeShot(tester, SuiteAShots.prf01Management);
+      await app.waitForPrefs(
+        (p) =>
+            p
+                .getStringList(PrefsKeys.selectedAllergenIds)
+                ?.contains(E2eAllergens.sesameId) ??
+            false,
+        reason: 'sesame saved',
+      );
+      await shell.backToShellRoot();
+
+      // After. peanutMilk's default filter hides Avoid from lists
+      // (settings-profile §5.3), so open by barcode.
+      await flow.openByBarcode(product.barcode);
+      expect(flow.status(AllergenStatus.avoid), findsOneWidget);
+      expect(flow.status(AllergenStatus.safe), findsNothing);
+      await takeShot(tester, SuiteAShots.prf01AfterAvoid);
+    });
+
+    testWidgets(
+        'PRF-02 removing peanut means the peanut-only fixture is no longer '
+        'Avoid', (tester) async {
+      final app = await E2eApp.launch(tester, persona: E2ePersona.peanutMilk);
+      final flow = ProductFlowPage(app);
+      final settings = SettingsPage(tester);
+      final shell = MainShellPage(tester);
+
+      const product = E2eProducts.containsPeanut;
+      expect(product.barcode, E2eBarcodes.known);
+
+      // Before.
+      await flow.openByBarcode(product.barcode);
+      expect(flow.status(AllergenStatus.avoid), findsOneWidget);
+      await takeShot(tester, SuiteAShots.prf02BeforeAvoid);
+      await shell.backToShellRoot();
+
+      // Change.
+      await settings.open();
+      await settings.openAllergenManagement();
+      await settings.toggleManagedAllergen(E2eAllergens.peanuts.nameHe);
+      expect(settings.managedCounter(1), findsOneWidget);
+      await app.waitForPrefs(
+        (p) => !(p
+                .getStringList(PrefsKeys.selectedAllergenIds)
+                ?.contains(E2eAllergens.peanutsId) ??
+            true),
+        reason: 'peanuts removed',
+      );
+      await shell.backToShellRoot();
+
+      // After: the product contains peanut only, and dairy is still selected.
+      await flow.openByBarcode(product.barcode);
+      expect(flow.status(AllergenStatus.avoid), findsNothing);
+      expect(flow.status(AllergenStatus.safe), findsOneWidget);
+      await takeShot(tester, SuiteAShots.prf02AfterSafe);
     });
   });
 }
