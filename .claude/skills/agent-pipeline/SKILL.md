@@ -2,20 +2,21 @@
 name: agent-pipeline
 description: >
   Use when running the full autonomous development pipeline on the allergy-detector
-  repo in an endless loop: implement issues, review PRs, address review comments,
-  then re-trigger CI for merge-ready PRs — in that order, each drained to
-  completion before moving to the next. Triggers on
-  /agent-pipeline, "run full pipeline", "run all orchestrators", or when invoked
-  from the cron watchdog. Loops forever with backoff between full cycles.
+  repo in an endless loop: unblock issues whose blockers closed, implement issues,
+  review PRs, address review comments, then merge-verdict (re-trigger CI, auto-merge
+  PRs that stayed ready through the quiet window) — in that order, each drained to
+  completion before moving to the next. Triggers on /agent-pipeline, "run full
+  pipeline", "run all orchestrators", or when invoked from the cron watchdog. Loops
+  forever, waiting for a repo change between cycles.
 ---
 
 # Agent Pipeline
 
 ## Overview
 
-Endless pipeline loop. Each stage runs until it has nothing left to do, then the next stage starts. After all four stages are drained, wait (backoff) and restart from stage 1.
+Endless pipeline loop. Each stage runs until it has nothing left to do, then the next stage starts. After all stages are drained, block on `scripts/pipeline/wait-for-change.sh` until the repo changes (or a heartbeat timeout), then restart from stage 0.
 
-**Stage order:** implement → review → address comments → merge-verdict
+**Stage order:** unblock → implement → review → address comments → merge-verdict (incl. auto-merge)
 
 Runs as a persistent window in the tmux `claude` session. Cron is a watchdog only — if the window dies, cron recreates it within the hour. `flock` prevents duplicate instances.
 
@@ -25,12 +26,21 @@ Runs as a persistent window in the tmux `claude` session. Cron is a watchdog onl
 
 ```
 loop forever:
+  stage 0: scripts/pipeline/promote-unblocked.sh  (blocked → agent-ready when blockers are done)
   stage 1: drain issue-implementer
   stage 2: drain review-orchestrator
   stage 3: drain review-response-orchestrator
-  stage 4: merge-verdict (audit review gate + re-trigger CI for review-passing PRs)
-  backoff (default: 30 min)
+  stage 4: merge-verdict (audit gates, re-trigger CI, auto-merge at most one PR)
+  wait:    scripts/pipeline/wait-for-change.sh  (exits on change or heartbeat)
 ```
+
+**Skip stages with nothing to do.** Before dispatching stages 1–4, take one cheap look: open PRs (`gh pr list --json number,headRefOid,mergeable,isDraft`) and open `agent-ready` issues. Dispatch stage 1 only if an `agent-ready` issue has no open PR; stages 2–4 only if a non-draft PR is open. Dispatching an agent that finds nothing costs a full agent start-up.
+
+### Stage 0 — Unblock issues
+
+Run `scripts/pipeline/promote-unblocked.sh` (one command, no agent). It swaps `blocked` for `agent-ready` on every open issue whose `Blocked by #…` line lists only done blockers (issues closed as completed, merged PRs), and comments which blockers closed. It never touches `needs-human-decision` issues or issues without a `Blocked by` line, and it reports — does not promote — an issue whose blocker was closed as not planned. Copy any `NEEDS HUMAN` line into the cycle summary.
+
+The maintainer approved this rule (2026-12-10): a `blocked` epic sub-issue whose blockers are all done may be made `agent-ready` without asking.
 
 ### Stage 1 — Implement issues
 
@@ -53,22 +63,28 @@ Dispatch a **fresh general-purpose (opus) agent** with this brief:
 
 On `FAILED`: log, continue to stage 4. **Surface the blocked report** (PRs labeled `needs-human-decision`) to the maintainer in the cycle summary.
 
-### Stage 4 — Merge verdict (CI re-trigger)
+### Stage 4 — Merge verdict (CI re-trigger + auto-merge)
 
 Dispatch a **fresh general-purpose (sonnet) agent** with this brief:
-> You are running the `merge-verdict` skill in Maortz/allergy-detector. Read `.claude/skills/merge-verdict/SKILL.md`. Execute it **once** over all currently-open non-draft PRs: audit the review gate, then for review-passing PRs lacking a green CI run on their current head, enable the `CI` workflow, push an empty commit to re-trigger it, wait until each run is queued, then disable the workflow again. Post verdict comments. NEVER merge, approve, or request-changes. This is a single pass — do NOT loop. The outer pipeline handles cycling. Return exactly: `DONE`, `STOPPED <reason>`, or `FAILED <reason>` as your last line.
+> You are running the `merge-verdict` skill in Maortz/allergy-detector. Read `.claude/skills/merge-verdict/SKILL.md`. Execute it **once** over all currently-open non-draft PRs: audit the review and conflict gates, push an empty commit to re-trigger CI on review-passing PRs lacking a green run on their current head, post verdict comments, then run Phase D (auto-merge): merge **at most one** PR, and only one that meets every Phase D condition, including the quiet window. Never approve or request-changes, never merge outside Phase D. This is a single pass — do NOT loop. The outer pipeline handles cycling. Return exactly: `DONE`, `STOPPED <reason>`, or `FAILED <reason>` as your last line, preceded by `MERGED #<n>` if Phase D merged a PR.
 
-On `FAILED`: log, continue to backoff. Re-triggered CI runs finish during the backoff window, so the next cycle's stage 2/4 see fresh check results.
+On `FAILED`: log, continue to the wait. After a `MERGED #<n>`, the next cycle's stage 0 may unblock issues and stage 3 resolves conflicts the merge caused in the other open PRs.
 
-### Backoff + pause check
+### Wait for change + pause check
 
-After all four stages complete (or are skipped): **sleep 60 minutes**.
+After all stages complete (or are skipped), run the watcher **in the background** and act only when it exits:
 
-Then, before starting the next cycle, check the pause gate:
-- If `/tmp/cron-paused` exists → keep sleeping in 5-minute increments, printing "paused — waiting..." each time, until the file is removed.
-- Once clear → proceed to stage 1.
+```
+scripts/pipeline/wait-for-change.sh --interval 300 --max <MAX>
+```
 
-Rationale: gives CI time to run on newly-pushed branches, GitHub to process new review comments, and avoids hammering the API in a tight loop when there genuinely is no work. Pause gate allows interrupting between cycles without killing the tmux window.
+- `MAX` = **3900** (65 min) when a PR is READY and waiting out the Phase D quiet window, so the merge happens soon after the window ends; otherwise **14400** (4 h heartbeat).
+- It polls every 5 minutes with three `gh` calls and prints `changed` or `timeout`. Either way, start the next cycle at stage 0.
+- It honours the pause gate itself: while `/tmp/cron-paused` exists it never exits and prints `paused — waiting...` every 5 minutes. A change made during the pause is picked up as soon as the file is removed.
+
+Rationale: the cycle starts within 5 minutes of a merge, push, review, CI result or new `agent-ready` issue, and costs no model turns while nothing happens. The heartbeat catches anything the watcher does not track, such as the end of the quiet window.
+
+**Report only on change.** When a cycle did nothing (every stage skipped or found no work), do not message the maintainer; just start the watcher again. When something happened, summarise what changed and what still needs the maintainer.
 
 ---
 
@@ -76,9 +92,10 @@ Rationale: gives CI time to run on newly-pushed branches, GitHub to process new 
 
 | Situation | Action |
 |-----------|--------|
+| Stage 0 script fails | Log, continue to stage 1 |
 | Stage 1 FAILED | Log, continue to stage 2 |
 | Stage 2 FAILED ×2 consecutive | Log, continue to stage 3 |
 | Stage 3 FAILED | Log, continue to stage 4 |
-| Stage 4 FAILED | Log, continue to backoff |
+| Stage 4 FAILED | Log, continue to the wait |
 | Any stage STOPPED | Normal — move to next stage |
 | 5+ consecutive full-cycle failures | STOP and report — something systemic is broken |

@@ -126,6 +126,14 @@ Use the **superpowers:writing-plans** skill to produce a complete implementation
 - Note staff-level standards throughout: business logic OUT of widgets, idiomatic Dart, `const` constructors, correct disposal, theme tokens (`AppColors`/`AppTypography`/`AppSpacing`), Hebrew RTL-first
 - Write `<repo>` for the repository root in every path and command (e.g. `git -C <repo> status`, `env -C <repo>/app flutter test`, `<repo>/.claude/worktrees/issue-N` for a worktree). Never write an absolute local path: not the checkout location, not anything under your home directory (write home-relative tool paths such as an SDK as `$HOME/...`). The same rule covers every text you commit or publish: plans, specs, PR bodies, issue comments. Before returning, `git grep -n --untracked -e "/hom[e]/" -- docs` must print nothing. The `[e]` spelling lets a plan quote this check without matching its own text. Elsewhere in prose, describe home paths without writing them out
 
+- **Shared hotspot files.** Several PRs are usually open at once and merge one by one, so edits to shared files are where merge conflicts come from. Before planning edits to any file below, list the open PRs that also change it, one command per PR: `gh pr list --repo Maortz/allergy-detector --state open --json number --jq '.[].number'`, then `gh pr diff <n> --repo Maortz/allergy-detector --name-only`. Then plan the edits as follows:
+  - `app/test/a11y/ux_guidelines_test.dart` (per-screen `skips:` lists) and `app/test/a11y/ux_known_issues.dart`: remove a skip only for a screen this change fixes; add a new constant next to related ones, never at the end of the file, where every PR appends and collides.
+  - `docs/superpowers/specs/2026-05-19-stitch-screens/index.md`: change only the rows of screens this issue touches.
+  - Design-decision numbers (`DD-<n>`): take the next number free on master **and** in every open PR (`gh pr diff <n> --repo Maortz/allergy-detector` and look for `DD-`). Two open PRs once both claimed DD-18.
+  - Golden images (`app/test/goldens/images/`): regenerate only the images of screens this change alters, and name them in the PR body. Auto-merge merges PRs that change goldens after the others.
+
+  If an open PR already edits the same lines (for example the same screen's `skips:` list), note it in the plan's risks so the execution agent expects a conflict.
+
 Save to: `docs/superpowers/plans/YYYY-MM-DD-issue-N-<short-slug>.md`
 
 Cannot produce a complete, non-placeholder plan → release claim → return `FAILED <reason>`.

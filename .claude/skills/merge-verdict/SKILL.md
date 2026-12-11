@@ -6,21 +6,25 @@ description: >
   merge readiness", "give merge verdict", or when asked to audit open PRs for
   merge eligibility. First audits the review gate (reviewed + threads resolved)
   for every PR; then, for review-passing PRs lacking a green CI run, pushes an
-  empty commit to re-trigger CI. Never merges or approves.
+  empty commit to re-trigger CI; finally auto-merges at most one pipeline PR that
+  has stayed READY through a 60-minute quiet window. Never approves.
 ---
 
 # Merge Verdict
 
 ## Overview
 
-Two phases:
+Three phases:
 
 1. **Audit the review gate** for every open PR (read-only).
 2. **Re-trigger CI** for PRs that pass review but have no current green CI run.
    This pushes an empty commit to each affected PR branch to fire a new run.
+3. **Auto-merge (Phase D)** at most one PR per pass, only when it meets every
+   condition in step 6, including the quiet window.
 
-Never merge, approve, or request-changes. The only writes this skill performs
-are: verdict comments on PRs and empty commits on PR branches.
+Never approve or request-changes, and never merge outside Phase D. The only
+writes this skill performs are: verdict comments on PRs, empty commits on PR
+branches, and the single Phase D squash-merge.
 
 ## Gates
 
@@ -48,8 +52,8 @@ re-check next cycle.
 
 A PR is **READY TO MERGE** when it passes the review gate AND the conflict gate
 AND has a green CI run on its current head SHA. CI is **green** when every
-required check (`build`, `apk`) is `SUCCESS`/`NEUTRAL` on the current
-`headRefOid`. A PR with no run, a stale run (run SHA ≠ current head), a failed
+required check (the three CI jobs listed below) is `SUCCESS`/`NEUTRAL` on the
+current `headRefOid`. A PR with no run, a stale run (run SHA ≠ current head), a failed
 run, or a pending run is **not green** and (if it also passes review + conflict
 gates) is a candidate for re-trigger.
 
@@ -171,14 +175,72 @@ Anti-spam: before posting, check the PR's most recent comment — if it already
 carries an identical verdict, skip the post.
 
 Verdict bodies:
-- `✅ **READY TO MERGE** — reviewed, all threads resolved, no conflicts, CI green.`
+- `✅ **READY TO MERGE** — reviewed, all threads resolved, no conflicts, CI green.` followed by a new line with the marker `<!-- merge-verdict:READY:<headRefOid> -->`. Phase D reads the marker to time the quiet window, so never omit it.
+- `✅ **READY — awaiting maintainer** — <reason>.` followed by the same marker. Use it instead of the plain READY body when the PR passes every gate but Phase D must not merge it (see step 6, condition 5).
 - `🔄 **CI RE-TRIGGERED** — review passed, no conflicts; CI was missing/stale/failed, fresh run queued. Not ready until it goes green.`
 - `⏳ **NOT READY (mergeability unknown)** — review passed and CI is green on head \`{sha}\`, but GitHub has not yet computed mergeability. Re-check next cycle.`
 - `❌ **NOT READY (conflicts)** — branch has merge conflicts with master; rebase or merge master in before CI can run / it can merge.`
 - `❌ **NOT READY (review)** — <reason: "no review yet" / "<N> unresolved blocking thread(s): <brief description — include whether agent replied with reasoning or thread is fully unaddressed>">`
 - `❌ **NOT READY (hold)** — maintainer hold: <quote the hold comment>.`
 
-### 6 — Print summary
+### 6 — Phase D: auto-merge (at most one PR per pass)
+
+The maintainer approved auto-merge on 2026-12-10, with a quiet window so they
+can step in before a merge. Settings:
+
+- `QUIET_MINUTES = 60` — how long a PR must stay READY, untouched, before it
+  merges. The maintainer may lower it (or set it to 0) once auto-merge has
+  proven itself; change only this value.
+- Kill switch: if the file `/tmp/automerge-off` exists, skip Phase D entirely
+  and say so in the summary. The pause file `/tmp/cron-paused` stops the whole
+  pipeline; this one stops only merging.
+
+A PR is an **auto-merge candidate** only when **every** condition holds:
+
+1. It is `✅ READY` in this pass: review gate, conflict gate (`MERGEABLE`) and
+   all three required CI jobs `SUCCESS`/`NEUTRAL` on the current `headRefOid`.
+2. Its head branch starts with `agent/` (the only reliable sign of a pipeline
+   PR; `author.login` is always the maintainer). Other PRs are the maintainer's
+   to merge.
+3. **Quiet window.** The window starts at the later of:
+   - the oldest PR comment containing `<!-- merge-verdict:READY:<current headRefOid> -->`
+     (a new commit changes the SHA, so it restarts the window), and
+   - the newest review, review-thread comment, or PR comment that is not one
+     of merge-verdict's own verdicts.
+
+   It must have started at least `QUIET_MINUTES` ago. No such READY comment
+   yet (e.g. it is being posted in this very pass) → not a candidate yet.
+4. No `needs-human-decision` label, and no maintainer hold comment
+   (`hold:` / `do not merge`).
+5. **No open question for the maintainer.** Read the PR body and every comment.
+   If any of them asks the maintainer to decide or sign off (design sign-off, a
+   product or UX trade-off, "maintainer decision", "needs your call", a
+   behaviour change flagged for approval) and the maintainer has not answered
+   it in a later comment, the PR is not a candidate. Post
+   `✅ **READY — awaiting maintainer** — <the question>` (with the marker)
+   instead of the plain READY body. When unsure, do not merge.
+6. Base branch is `master` and the PR is not a draft.
+
+**Pick one.** If several PRs are candidates, merge only one this pass:
+first a PR that does **not** change golden images (`app/test/goldens/images/`),
+then the lowest PR number. Golden PRs go last because every UI merge before
+them can invalidate their images. After one merge, stop Phase D: the merge can
+put conflicts in the other PRs, and the next pipeline cycle resolves them,
+re-reviews and re-runs CI before they can merge.
+
+**Merge**, guarding against a head that moved since the audit:
+
+```bash
+gh pr merge <n> --repo Maortz/allergy-detector --squash --match-head-commit <headRefOid>
+```
+
+Then confirm with `gh pr view <n> --json state --jq .state` that it reads
+`MERGED`, and comment on the PR:
+`🔀 **AUTO-MERGED** — READY on \`<sha>\` for <minutes> min with no activity; squash-merged by the pipeline.`
+If the merge fails (head moved, checks changed, GitHub refused), do not retry
+in this pass; record the error in the summary.
+
+### 7 — Print summary
 
 ```
 PR    | Title                  | Verdict
@@ -191,7 +253,8 @@ PR    | Title                  | Verdict
 ```
 
 Verdict values:
-- `✅ READY` — passed review + conflict gates and CI already green on head SHA.
+- `🔀 AUTO-MERGED` — Phase D merged it this pass.
+- `✅ READY` — passed review + conflict gates and CI already green on head SHA. Add `(quiet window: <N> min left)` or `(awaiting maintainer: <question>)` when Phase D did not merge it.
 - `🔄 CI re-triggered (pending)` — passed review + conflict gates, CI was
   missing/stale/failed, a fresh run was queued this run.
 - `⏳ mergeability unknown` — review passed, CI green, but `mergeable == UNKNOWN`; re-check next cycle.
@@ -202,9 +265,10 @@ Verdict values:
 
 ## Constraints
 
-- Never merge, approve, request-changes, or edit application code.
-- The only writes allowed: verdict comments on PRs and empty commits on candidate
-  PR branches. Nothing else.
+- Never approve, request-changes, or edit application code. Never merge
+  except through Phase D, and never more than one PR per pass.
+- The only writes allowed: verdict comments on PRs, empty commits on candidate
+  PR branches, and the Phase D squash-merge with its comment. Nothing else.
 - Pushing an empty commit advances `headRefOid`; if branch protection has
   "dismiss stale reviews" enabled this re-opens the review gate next run. That
   is acceptable — the PR simply isn't READY until re-reviewed.
