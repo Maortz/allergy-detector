@@ -78,6 +78,11 @@ abstract final class SuiteBShots {
     screen: 'product-details-safe',
     description: 'Sesame-only product is Safe',
   );
+  static const src12Row = E2eShot(
+    id: 'SRC-12-row',
+    screen: 'active-search-results',
+    description: 'No allergens selected: every-allergen row is Safe',
+  );
   static const src12EveryAllergen = E2eShot(
     id: 'SRC-12-every-allergen-safe',
     screen: 'product-details-safe',
@@ -181,6 +186,7 @@ abstract final class SuiteBShots {
     src09Ingredients,
     src10ContainsWins,
     src11Unselected,
+    src12Row,
     src12EveryAllergen,
     src13LongNameRow,
     src13LongName,
