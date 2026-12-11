@@ -1,0 +1,411 @@
+// Tests for scripts/e2e/run.sh (issue #431). They run the REAL script with
+// stub executables first on PATH, so no Docker, emulator, Chrome or Supabase
+// is ever touched. includeParentEnvironment is false so a run inside the
+// docker/ dev container (ALLERGY_DEV_CONTAINER=1, /.dockerenv) still tests
+// the host path.
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+
+final String runnerPath = File('../scripts/e2e/run.sh').absolute.path;
+
+const String webContainerMessage =
+    'Docker / Supabase not reachable in container — run E2E on the host (see #489)';
+const String androidContainerMessage = 'emulator not available in container';
+
+Future<int> freePort() async {
+  final socket = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+  final port = socket.port;
+  await socket.close();
+  return port;
+}
+
+class RunnerEnv {
+  RunnerEnv._(this.root, this.apiPort, this.driverPort);
+
+  final Directory root;
+  final int apiPort;
+  final int driverPort;
+
+  String get stubs => '${root.path}/stubs';
+  String get state => '${root.path}/state';
+  String get artifacts => '${root.path}/artifacts';
+  String get workdir => '${root.path}/stack';
+  String get envFile => '${root.path}/e2e.env.json';
+  String get chrome => '${root.path}/chrome';
+  String get chromedriver => '${root.path}/chromedriver';
+  String get kvm => '${root.path}/kvm';
+  String get sdk => '${root.path}/sdk';
+
+  static Future<RunnerEnv> create() async {
+    final root = await Directory.systemTemp.createTemp('e2e_runner_test');
+    final env = RunnerEnv._(root, await freePort(), await freePort());
+    for (final dir in [env.stubs, env.state, '${env.workdir}/supabase', '${env.sdk}/emulator']) {
+      Directory(dir).createSync(recursive: true);
+    }
+    File('${env.workdir}/supabase/config.toml').writeAsStringSync(
+      'project_id = "e2e-runner-test"\n\n[api]\nenabled = true\nport = ${env.apiPort}\n\n[db]\nport = 1\n',
+    );
+    File(env.kvm).writeAsStringSync('');
+    const log = r'echo "$(basename "$0") $*" >> "$STUB_STATE/calls.log"';
+    env.stub('${env.stubs}/docker', '''
+$log
+case "\$1" in
+  info) exit "\${STUB_DOCKER_INFO_EXIT:-0}" ;;
+  inspect) if [ -e "\$STUB_STATE/running" ]; then echo true; else echo false; fi ;;
+esac
+exit 0''');
+    env.stub('${env.stubs}/supabase', '''
+$log
+case " \$* " in
+  *" start "*) touch "\$STUB_STATE/running" ;;
+  *" stop "*) rm -f "\$STUB_STATE/running" ;;
+  *" status "*) printf 'API_URL="%s"\\nANON_KEY="anon-key"\\nSERVICE_ROLE_KEY="service-key"\\n' "\${STUB_API_URL:-http://127.0.0.1:\$STUB_API_PORT}" ;;
+esac
+exit 0''');
+    env.stub('${env.stubs}/flutter',
+        'echo "flutter \$* | pwd=\$PWD | shots=\${E2E_SCREENSHOT_DIR:-} | outputs=\${FLUTTER_TEST_OUTPUTS_DIR:-}" >> "\$STUB_STATE/calls.log"\n'
+        'exit "\${STUB_FLUTTER_EXIT:-0}"');
+    env.stub('${env.stubs}/dart', '$log\nexit 0');
+    // "Ready" only once the chromedriver stub has logged, so a fast run can
+    // never kill it before its calls.log line exists.
+    env.stub('${env.stubs}/curl', r'exec grep -q "^chromedriver " "$STUB_STATE/calls.log"');
+    env.stub('${env.stubs}/adb', '''
+$log
+case "\$*" in
+  devices) printf 'List of devices attached\\n'; if [ -n "\${STUB_ADB_DEVICES:-}" ]; then printf '%b\\n' "\$STUB_ADB_DEVICES"; fi ;;
+  *"emulator-5584 wait-for-device"*) for i in \$(seq 50); do grep -q "^emulator -avd" "\$STUB_STATE/calls.log" 2>/dev/null && break; sleep 0.1; done ;;
+  *"getprop sys.boot_completed"*) echo 1 ;;
+esac
+exit 0''');
+    env.stub('${env.sdk}/emulator/emulator', '''
+$log
+if [ "\$1" = "-list-avds" ]; then printf '%s\\n' "\${STUB_AVDS:-pixel}"; fi
+exit 0''');
+    env.stub(env.chrome, 'echo "Google Chrome for Testing \${STUB_CHROME_VERSION:-158.0.8127.107}"');
+    env.stub(env.chromedriver, '''
+if [ "\$1" = "--version" ]; then echo "ChromeDriver \${STUB_DRIVER_VERSION:-158.0.8127.107} (deadbeef)"; exit 0; fi
+$log
+exec sleep 30''');
+    return env;
+  }
+
+  void stub(String path, String body) {
+    File(path).writeAsStringSync('#!/bin/bash\n$body\n');
+    Process.runSync('chmod', ['+x', path]);
+  }
+
+  String get calls {
+    final f = File('$state/calls.log');
+    return f.existsSync() ? f.readAsStringSync() : '';
+  }
+
+  List<String> callLines(String prefix) =>
+      calls.split('\n').where((l) => l.startsWith(prefix)).toList();
+
+  /// The single timestamped run directory under [artifacts].
+  Directory get runDir {
+    final dirs = Directory(artifacts).listSync().whereType<Directory>().toList();
+    expect(dirs, hasLength(1));
+    expect(dirs.single.path.split('/').last, matches(RegExp(r'^\d{8}T\d{6}Z$')));
+    return dirs.single;
+  }
+
+  Future<ProcessResult> run(List<String> args, {Map<String, String> env = const {}}) {
+    return Process.run(
+      '/bin/bash',
+      [runnerPath, ...args],
+      includeParentEnvironment: false,
+      environment: {
+        'PATH': '$stubs:/usr/bin:/bin',
+        'HOME': root.path,
+        'STUB_STATE': state,
+        'STUB_API_PORT': '$apiPort',
+        'E2E_DOCKERENV': '${root.path}/no-dockerenv',
+        'E2E_ARTIFACTS_ROOT': artifacts,
+        'SUPABASE_WORKDIR': workdir,
+        'E2E_ENV_FILE': envFile,
+        'CHROME_EXECUTABLE': chrome,
+        'CHROMEDRIVER': chromedriver,
+        'E2E_CHROMEDRIVER_PORT': '$driverPort',
+        'ANDROID_HOME': sdk,
+        'E2E_KVM_DEVICE': kvm,
+        'E2E_BOOT_TIMEOUT': '10',
+        ...env,
+      },
+    );
+  }
+
+  void dispose() => root.deleteSync(recursive: true);
+}
+
+void main() {
+  late RunnerEnv e;
+  setUp(() async => e = await RunnerEnv.create());
+  tearDown(() => e.dispose());
+
+  group('usage', () {
+    test('--help prints usage and exits 0', () async {
+      final r = await e.run(['--help']);
+      expect(r.exitCode, 0);
+      expect(r.stdout, contains('Usage: scripts/e2e/run.sh <web|android|all|goldens> [--keep] [suite ...]'));
+    });
+    test('no target exits 2', () async {
+      expect((await e.run([])).exitCode, 2);
+    });
+    test('unknown target exits 2', () async {
+      final r = await e.run(['bogus']);
+      expect(r.exitCode, 2);
+      expect(r.stderr, contains("unknown target 'bogus'"));
+    });
+    test('unknown option exits 2', () async {
+      final r = await e.run(['web', '--bogus']);
+      expect(r.exitCode, 2);
+      expect(r.stderr, contains("unknown option '--bogus'"));
+    });
+    test('missing suite exits 2 before touching the backend', () async {
+      final r = await e.run(['web', 'nope_test.dart']);
+      expect(r.exitCode, 2);
+      expect(r.stderr, contains('suite not found: nope_test.dart'));
+      expect(e.calls, isNot(contains('supabase')));
+    });
+    test('goldens rejects suite arguments', () async {
+      expect((await e.run(['goldens', 'e2e_poc_test.dart'])).exitCode, 2);
+    });
+  });
+
+  group('dev container', () {
+    test('web fails fast via ALLERGY_DEV_CONTAINER', () async {
+      final r = await e.run(['web'], env: {'ALLERGY_DEV_CONTAINER': '1'});
+      expect(r.exitCode, 3);
+      expect(r.stderr, contains(webContainerMessage));
+      expect(e.calls, isEmpty);
+    });
+    test('android fails fast via the /.dockerenv marker', () async {
+      final marker = File('${e.root.path}/dockerenv')..writeAsStringSync('');
+      final r = await e.run(['android'], env: {'E2E_DOCKERENV': marker.path});
+      expect(r.exitCode, 3);
+      expect(r.stderr, contains(androidContainerMessage));
+      expect(e.calls, isEmpty);
+    });
+    test('all fails fast with the web message', () async {
+      final r = await e.run(['all'], env: {'ALLERGY_DEV_CONTAINER': '1'});
+      expect(r.exitCode, 3);
+      expect(r.stderr, contains(webContainerMessage));
+    });
+    test('--help still works in the container', () async {
+      expect((await e.run(['web', '--help'], env: {'ALLERGY_DEV_CONTAINER': '1'})).exitCode, 0);
+    });
+    test('goldens runs in the container', () async {
+      final r = await e.run(['goldens'], env: {'ALLERGY_DEV_CONTAINER': '1'});
+      expect(r.exitCode, 0);
+      expect(e.callLines('flutter test --tags golden'), hasLength(1));
+    });
+  });
+
+  group('goldens', () {
+    test('runs flutter test --tags golden from app/ with a JSON report', () async {
+      final r = await e.run(['goldens']);
+      expect(r.exitCode, 0);
+      final dir = e.runDir.path;
+      final line = e.callLines('flutter ').single;
+      expect(line, contains('flutter test --tags golden --file-reporter json:$dir/goldens/results.json'));
+      expect(line, matches(RegExp(r'pwd=\S+/app ')));
+      expect(File('$dir/goldens/flutter_test.log').existsSync(), isTrue);
+      expect(r.stdout, contains('E2E artifacts: $dir'));
+      expect(e.calls, isNot(contains('docker')));
+    });
+    test('a golden failure exits 1', () async {
+      expect((await e.run(['goldens'], env: {'STUB_FLUTTER_EXIT': '1'})).exitCode, 1);
+    });
+  });
+
+  group('preflight', () {
+    test('Docker not running', () async {
+      final r = await e.run(['web'], env: {'STUB_DOCKER_INFO_EXIT': '1'});
+      expect(r.exitCode, 3);
+      expect(r.stderr, contains('Docker is not running'));
+      expect(e.calls, isNot(contains('supabase --workdir')));
+    });
+    test('API port busy while the stack is down', () async {
+      final busy = await ServerSocket.bind(InternetAddress.loopbackIPv4, e.apiPort);
+      addTearDown(busy.close);
+      final r = await e.run(['web']);
+      expect(r.exitCode, 3);
+      expect(r.stderr, contains('port ${e.apiPort} is busy'));
+    });
+    test("a running stack's own port is not reported busy", () async {
+      File('${e.state}/running').writeAsStringSync('');
+      final busy = await ServerSocket.bind(InternetAddress.loopbackIPv4, e.apiPort);
+      addTearDown(busy.close);
+      final r = await e.run(['web'], env: {'STUB_DRIVER_VERSION': '157.0.1.2'});
+      expect(r.exitCode, 3);
+      expect(r.stderr, isNot(contains('is busy')));
+      expect(r.stderr, contains('different major versions'));
+    });
+    test('CHROME_EXECUTABLE that is not executable', () async {
+      final r = await e.run(['web'], env: {'CHROME_EXECUTABLE': '${e.root.path}/missing-chrome'});
+      expect(r.exitCode, 3);
+      expect(r.stderr, contains('CHROME_EXECUTABLE=${e.root.path}/missing-chrome is not an executable file'));
+    });
+    test('Chrome / chromedriver major version mismatch', () async {
+      final r = await e.run(['web'], env: {'STUB_DRIVER_VERSION': '157.0.1.2'});
+      expect(r.exitCode, 3);
+      expect(r.stderr, contains('Chrome 158.0.8127.107 and chromedriver 157.0.1.2 have different major versions'));
+    });
+    test('chromedriver port busy', () async {
+      final busy = await ServerSocket.bind(InternetAddress.loopbackIPv4, e.driverPort);
+      addTearDown(busy.close);
+      final r = await e.run(['web']);
+      expect(r.exitCode, 3);
+      expect(r.stderr, contains('chromedriver port ${e.driverPort} is busy'));
+    });
+    test('KVM unavailable', () async {
+      final r = await e.run(['android'], env: {'E2E_KVM_DEVICE': '${e.root.path}/no-kvm'});
+      expect(r.exitCode, 3);
+      expect(r.stderr, contains('KVM unavailable: ${e.root.path}/no-kvm does not exist'));
+    });
+    test('AVD missing', () async {
+      final r = await e.run(['android'], env: {'STUB_AVDS': 'other_avd'});
+      expect(r.exitCode, 3);
+      expect(r.stderr, contains("AVD 'pixel' not found"));
+    });
+    test('emulator binary missing', () async {
+      final r = await e.run(['android'], env: {'ANDROID_HOME': '${e.root.path}/no-sdk'});
+      expect(r.exitCode, 3);
+      expect(r.stderr, contains('Android emulator binary not found'));
+    });
+    test('all checks android preflight before starting anything', () async {
+      final r = await e.run(['all'], env: {'STUB_AVDS': 'other_avd'});
+      expect(r.exitCode, 3);
+      expect(e.calls, isNot(contains('supabase --workdir')));
+    });
+  });
+
+  group('runs', () {
+    const poc = 'integration_test/e2e_poc_test.dart';
+
+    test('android: starts, runs and tears down what it started', () async {
+      final r = await e.run(['android', poc]);
+      expect(r.exitCode, 0, reason: '${r.stdout}\n${r.stderr}');
+      final calls = e.calls;
+      final emu = e.callLines('emulator -avd').single;
+      for (final flag in ['-avd pixel', '-port 5584', '-no-window', '-no-audio', '-no-snapshot-save']) {
+        expect(emu, contains(flag));
+      }
+      expect(calls, contains('adb -s emulator-5584 reverse tcp:${e.apiPort} tcp:${e.apiPort}'));
+      final drive = e.callLines('flutter drive').single;
+      expect(drive, contains('--driver=test_driver/integration_test.dart --target=$poc -d emulator-5584'));
+      expect(drive, contains('--dart-define-from-file=${e.envFile}'));
+      expect(drive, contains('--dart-define=E2E=true'));
+      final order = [
+        'supabase --workdir ${e.workdir} start',
+        'supabase --workdir ${e.workdir} db reset --local --yes',
+        'dart tool/schema_parity.dart',
+        'dart scripts/seed-e2e.dart',
+        'flutter drive',
+        'adb -s emulator-5584 reverse --remove tcp:${e.apiPort}',
+        'adb -s emulator-5584 emu kill',
+        'supabase --workdir ${e.workdir} stop',
+      ].map(calls.indexOf).toList();
+      expect(order, everyElement(greaterThanOrEqualTo(0)));
+      expect(order, orderedEquals([...order]..sort()));
+    });
+
+    test('android: artifacts land in build/e2e/<ts>/android/<suite>', () async {
+      final r = await e.run(['android', poc]);
+      final dir = e.runDir.path;
+      expect(File('$dir/android/e2e_poc_test/flutter_drive.log').existsSync(), isTrue);
+      expect(File('$dir/backend.log').existsSync(), isTrue);
+      expect(File('$dir/summary.txt').readAsStringSync(), contains('PASS android e2e_poc_test'));
+      final drive = e.callLines('flutter drive').single;
+      expect(drive, contains('shots=$dir/android/e2e_poc_test/screenshots'));
+      expect(drive, contains('outputs=$dir/android/e2e_poc_test'));
+      expect(r.stdout, contains('E2E artifacts: $dir'));
+    });
+
+    test('--keep leaves the started stack and emulator running', () async {
+      final r = await e.run(['android', '--keep', poc]);
+      expect(r.exitCode, 0);
+      expect(e.calls, isNot(contains(' stop')));
+      expect(e.calls, isNot(contains('emu kill')));
+      expect(e.calls, isNot(contains('reverse --remove')));
+    });
+
+    test('reuses a running stack and emulator without stopping them', () async {
+      File('${e.state}/running').writeAsStringSync('');
+      final r = await e.run(['android', poc], env: {
+        'STUB_ADB_DEVICES': r'emulator-5554\tdevice',
+        'E2E_KVM_DEVICE': '${e.root.path}/no-kvm', // not checked when reusing
+      });
+      expect(r.exitCode, 0, reason: '${r.stdout}\n${r.stderr}');
+      expect(r.stdout, contains('WARNING'));
+      expect(e.callLines('emulator -avd'), isEmpty);
+      expect(e.callLines('flutter drive').single, contains('-d emulator-5554'));
+      expect(e.calls, contains('adb -s emulator-5554 reverse --remove tcp:${e.apiPort}'));
+      expect(e.calls, isNot(contains('emu kill')));
+      expect(e.calls, isNot(contains('supabase --workdir ${e.workdir} stop')));
+    });
+
+    test('production SUPABASE_* in the environment never reach flutter', () async {
+      final r = await e.run(['android', poc], env: {
+        'SUPABASE_URL': 'https://prod.example.supabase.co',
+        'SUPABASE_KEY': 'prod-key',
+      });
+      expect(r.exitCode, 0);
+      for (final line in e.callLines('flutter')) {
+        expect(line, isNot(contains('prod.example')));
+        expect(line, isNot(contains('prod-key')));
+        expect(line, isNot(contains('SUPABASE_URL=')));
+      }
+    });
+
+    test('refuses a non-local API URL before running suites', () async {
+      final r = await e.run(['android', poc], env: {'STUB_API_URL': 'https://prod.example.supabase.co'});
+      expect(r.exitCode, 3);
+      expect(e.callLines('flutter drive'), isEmpty);
+      expect(e.calls, contains('supabase --workdir ${e.workdir} stop'));
+      expect(r.stdout, contains('E2E artifacts:'));
+    });
+
+    test('failing suite exits 1 and still tears down', () async {
+      final r = await e.run(['android', poc], env: {'STUB_FLUTTER_EXIT': '1'});
+      expect(r.exitCode, 1);
+      expect(File('${e.runDir.path}/summary.txt').readAsStringSync(), contains('FAIL android e2e_poc_test'));
+      expect(e.calls, contains('adb -s emulator-5584 emu kill'));
+      expect(e.calls, contains('supabase --workdir ${e.workdir} stop'));
+      expect(r.stdout, contains('E2E artifacts:'));
+    });
+
+    test('web: chromedriver + headless Chrome drive', () async {
+      final r = await e.run(['web', poc]);
+      expect(r.exitCode, 0, reason: '${r.stdout}\n${r.stderr}');
+      expect(e.calls, contains('chromedriver --port=${e.driverPort}'));
+      final drive = e.callLines('flutter drive').single;
+      for (final part in [
+        '--target=$poc -d web-server',
+        '--browser-name=chrome',
+        '--chrome-binary=${e.chrome}',
+        '--headless',
+        '--browser-dimension=412x915',
+        '--driver-port=${e.driverPort}',
+        '--dart-define-from-file=${e.envFile}',
+        '--dart-define=E2E=true',
+      ]) {
+        expect(drive, contains(part));
+      }
+      expect(File('${e.runDir.path}/web/e2e_poc_test/flutter_drive.log').existsSync(), isTrue);
+      expect(e.callLines('adb'), isEmpty);
+    });
+
+    test('all: backend once, web then android', () async {
+      final r = await e.run(['all', poc]);
+      expect(r.exitCode, 0, reason: '${r.stdout}\n${r.stderr}');
+      expect(e.callLines('supabase --workdir ${e.workdir} db reset'), hasLength(1));
+      final calls = e.calls;
+      expect(calls.indexOf('-d web-server'), lessThan(calls.indexOf('-d emulator-5584')));
+      expect(Directory('${e.runDir.path}/web').existsSync(), isTrue);
+      expect(Directory('${e.runDir.path}/android').existsSync(), isTrue);
+    });
+  });
+}

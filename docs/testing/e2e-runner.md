@@ -1,0 +1,160 @@
+# One-command E2E runner (issue #431)
+
+Part of epic #425. One command per target brings up, resets and seeds the local Supabase stack, runs the `app/integration_test` suites with `flutter drive` (headless Chrome or an Android emulator), collects artifacts and tears down only what it started. It wraps the #427 backend ([local-supabase-e2e.md](local-supabase-e2e.md)), the #428 seed ([`scripts/README.md`](../../scripts/README.md)) and the #426 `flutter drive` commands ([e2e-framework-decision.md](e2e-framework-decision.md)).
+
+## Commands
+
+| `just` recipe | Script |
+|---|---|
+| `just e2e-web` | `scripts/e2e/run.sh web` |
+| `just e2e-android` | `scripts/e2e/run.sh android` |
+| `just e2e` | `scripts/e2e/run.sh all` |
+| `just goldens` | `scripts/e2e/run.sh goldens` |
+
+Run from the repo root. The script `cd`s into `app/` itself for `flutter drive` / `flutter test`.
+
+```
+Usage: scripts/e2e/run.sh <web|android|all|goldens> [--keep] [suite ...]
+```
+
+- `--keep`: leave the Supabase stack and the emulator running afterwards (see [Teardown and --keep](#teardown-and---keep)).
+- Suites: `integration_test/x_test.dart` or bare `x_test.dart`, relative to `app/`. Default: every `app/integration_test/*_test.dart`, sorted. An unknown suite exits 2 before anything runs. `goldens` takes no suites.
+- `-h` / `--help` prints the usage (also inside the container).
+- Recipe arguments are passed through: `just e2e-web --keep e2e_poc_test.dart`.
+
+Exit codes:
+
+| Code | Meaning |
+|---|---|
+| 0 | All suites (or goldens) passed |
+| 1 | At least one suite (or goldens) failed |
+| 2 | Usage error (unknown target/option, missing suite) |
+| 3 | Environment, preflight or backend failure, including the dev-container fail-fast |
+
+Errors go to stderr as `e2e: <message>`.
+
+## What each target does
+
+**`web`**
+
+1. Preflight: `flutter`, `dart`, Docker (installed and running), the Supabase CLI, the stack's API port, `curl`, Chrome + chromedriver (found, same major version), the chromedriver port.
+2. `scripts/e2e/supabase-up.sh` (start, `db reset --local`, write the env file).
+3. `scripts/e2e/check-schema-parity.sh`.
+4. `dart scripts/seed-e2e.dart`.
+5. Start chromedriver on port 4444 and wait for `/status`.
+6. One `flutter drive -d web-server --browser-name=chrome --chrome-binary=<chrome> --headless --browser-dimension=412x915 --driver-port=4444 …` per suite.
+7. Teardown.
+
+**`android`**
+
+1. Preflight: the same backend checks, then `adb`. If an emulator is already running (`adb devices`), it is reused and the remaining checks are skipped. Otherwise: the emulator binary, KVM and the AVD.
+2. The same backend steps as `web`.
+3. Reuse the running emulator, or boot `pixel` on console port 5584 with `-no-window -no-audio -no-snapshot-save -no-boot-anim -read-only -gpu swiftshader_indirect`.
+4. Wait for `sys.boot_completed`.
+5. `adb reverse tcp:54321 tcp:54321` (the stack's API port), so the env file's `127.0.0.1` URL works on the device.
+6. One `flutter drive -d <serial>` per suite.
+7. `adb logcat -d` into the artifacts, then teardown.
+
+**`all`**: preflight for both targets first, the backend once, then the `web` suites, then the `android` suites. A failing web suite does not stop the Android run.
+
+**`goldens`**: `flutter test --tags golden` from `app/`, with a JSON report and the log in the artifacts. It needs no backend and also runs inside the dev container. See [goldens.md](goldens.md).
+
+Every `flutter drive` gets `--dart-define-from-file=<E2E_ENV_FILE>` and `--dart-define=E2E=true`. The runner never reads or forwards `SUPABASE_URL` / `SUPABASE_KEY` from the environment (docker-compose sets them), and it aborts before any suite if the env file does not point at `http://127.0.0.1:<port>` or `http://localhost:<port>`.
+
+## Shared stack warning
+
+The backend step runs `supabase db reset`, which **wipes** the stack at `SUPABASE_WORKDIR` (default: the repo's stack on 54321). A stack that is already running is reset (the runner prints a `WARNING`) and is left running afterwards.
+
+To keep a shared stack's data, use the isolated-stack recipe from [local-supabase-e2e.md](local-supabase-e2e.md#isolated-stack-leave-a-shared-stack-alone) and point the runner at it:
+
+```bash
+SUPABASE_WORKDIR=<scratch> E2E_ENV_FILE=<scratch>/e2e.env.json scripts/e2e/run.sh web
+```
+
+## Teardown and --keep
+
+By default, the EXIT trap stops only what this run started, even after a failing suite, a backend failure or Ctrl-C:
+
+- chromedriver: always stopped.
+- the `adb reverse` the runner added: removed (also on a reused emulator).
+- the AVD, if the runner booted it: `adb emu kill`. A reused emulator is never killed.
+- the Supabase stack, if the runner started it: `supabase --workdir <workdir> stop`. A stack that was already running is left running.
+
+With `--keep`, the stack, the emulator and the `adb reverse` stay up, and the runner prints the commands to stop them. chromedriver is still stopped.
+
+## Artifacts
+
+Every run (except usage errors and fail-fast) writes to the git-ignored `build/e2e/<UTC yyyymmddThhmmssZ>/` at the repo root (`/build/` in `.gitignore`):
+
+```
+build/e2e/<UTC yyyymmddThhmmssZ>/
+  backend.log                                supabase-up + parity + seed output
+  summary.txt                                one "PASS|FAIL <platform> <suite>" line per suite
+  web/chromedriver.log
+  web/<suite>/flutter_drive.log
+  web/<suite>/screenshots/*.png              driver screenshots (E2E_SCREENSHOT_DIR)
+  web/<suite>/failure_screenshots/           flutter drive --screenshot (on failure / timeout)
+  web/<suite>/integration_response_data.json (FLUTTER_TEST_OUTPUTS_DIR)
+  android/emulator.log                       only when the runner booted the AVD
+  android/logcat.txt
+  android/<suite>/...                        same as web
+  goldens/flutter_test.log
+  goldens/results.json                       flutter test --file-reporter json
+  goldens/failures/                          copied from app/test/goldens/failures when present
+```
+
+`integration_response_data.json` is the machine-readable result of a suite. The driver (`app/test_driver/integration_test.dart`) writes it on failure too. The run ends by printing `summary.txt` and the line `E2E artifacts: <path>`.
+
+## Failure modes
+
+| Message (stderr, `e2e: …`) | Fix |
+|---|---|
+| `Docker not found on PATH — install Docker` | Install Docker. |
+| `Docker is not running (docker info failed) …` | Start the daemon. If you were just added to the `docker` group, open a new login shell. |
+| `Supabase CLI not found on PATH` | Install the Supabase CLI. |
+| `port 54321 is busy but Supabase project '<id>' is not running …` | Another process (often another Supabase project) holds the API port. Run `supabase stop` in its directory, or use an isolated stack (`SUPABASE_WORKDIR`). |
+| `Chrome not found …` / `CHROME_EXECUTABLE=… is not an executable file` | Install Chrome for Testing (see [e2e-framework-decision.md](e2e-framework-decision.md)) or set `CHROME_EXECUTABLE`. |
+| `chromedriver not found …` / `CHROMEDRIVER=… is not an executable file` | Install chromedriver next to Chrome for Testing, or set `CHROMEDRIVER`. |
+| `Chrome <v> and chromedriver <v> have different major versions …` | Install matching versions. |
+| `chromedriver port 4444 is busy …` | Stop the process holding it, or set `E2E_CHROMEDRIVER_PORT`. |
+| `KVM unavailable: /dev/kvm does not exist …` | Enable VT-x/AMD-V in the BIOS and load the `kvm` module. |
+| `KVM unavailable: no read/write access to /dev/kvm …` | Add yourself to the `kvm` group and log in again. |
+| `AVD 'pixel' not found …` | Create it in Android Studio, or set `E2E_AVD`. |
+| `Android emulator binary not found …` | Install the Android SDK emulator, or set `ANDROID_HOME` / `ANDROID_SDK_ROOT`. |
+| `adb not found on PATH …` | Install the Android SDK platform-tools. |
+| `emulator <serial> did not finish booting within <n>s …` | See `android/emulator.log`; raise `E2E_BOOT_TIMEOUT`. |
+| `backend setup failed — see <run>/backend.log` | Read `backend.log` (start, reset, parity or seed failed). |
+| `<env file> does not point at a local stack` | The env file is not a local URL; re-run `scripts/e2e/supabase-up.sh`. |
+
+## Inside the docker/ dev container
+
+The runner detects the container through `ALLERGY_DEV_CONTAINER=1` (set by `docker/docker-compose.yml`) or Docker's `/.dockerenv` marker. There is no Docker socket and no emulator there, so:
+
+- `web` / `all` → `Docker / Supabase not reachable in container — run E2E on the host (see #489)`, exit 3.
+- `android` → `emulator not available in container — run e2e-android on the host (see #489)`, exit 3.
+- `goldens` works.
+
+Running web E2E inside the container is follow-up #489.
+
+## Environment variables
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `SUPABASE_WORKDIR` | `<repo>` | Directory containing `supabase/` (exported to the #427/#428 scripts) |
+| `E2E_ENV_FILE` | `<repo>/app/e2e.env.json` | dart-define file written by `supabase-up.sh` (exported) |
+| `E2E_ARTIFACTS_ROOT` | `<repo>/build/e2e` | Artifacts root |
+| `CHROME_EXECUTABLE` | auto | Chrome binary. Auto: the newest `~/.cache/chrome-for-testing/*/chrome-linux64/chrome`, else `google-chrome`, `google-chrome-stable`, `chromium`, `chromium-browser` on `PATH` |
+| `CHROMEDRIVER` | auto | chromedriver binary. Auto: `chromedriver-linux64/chromedriver` next to Chrome for Testing, else `chromedriver` on `PATH`, else `$CHROMEWEBDRIVER/chromedriver` |
+| `E2E_CHROMEDRIVER_PORT` | `4444` | chromedriver port and `--driver-port` |
+| `E2E_BROWSER_DIMENSION` | `412x915` | `--browser-dimension` |
+| `E2E_AVD` | `pixel` | AVD to boot |
+| `E2E_EMULATOR_PORT` | `5584` | Console port of a booted AVD → serial `emulator-<port>` |
+| `E2E_BOOT_TIMEOUT` | `300` | Seconds to wait for `sys.boot_completed` |
+| `E2E_KVM_DEVICE` | `/dev/kvm` | KVM device checked before booting |
+| `E2E_SUITE_TIMEOUT` | `900` | `flutter drive --timeout` |
+| `ALLERGY_DEV_CONTAINER` | unset | `1` = in the docker/ dev container (set by `docker/docker-compose.yml`) |
+| `E2E_DOCKERENV` | `/.dockerenv` | Docker's container marker file |
+
+## Tests
+
+`app/test/tool/e2e_runner_script_test.dart` runs the real script with stub executables (docker, supabase, flutter, dart, adb, emulator, chrome, chromedriver, curl) first on `PATH`. It covers usage, the container fail-fast, every preflight failure, full fake web/android/all runs, artifacts and teardown, with no Docker, emulator or Chrome. It is part of `flutter test`, and so of CI's blocking Test step.

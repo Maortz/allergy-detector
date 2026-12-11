@@ -8,6 +8,8 @@ Part of epic #425. Runs the real app (web and Android emulator) against a local 
 just e2e-up            # or: scripts/e2e/supabase-up.sh, then scripts/e2e/check-schema-parity.sh
 ```
 
+To bring the backend up **and** run the E2E suites (web, Android, or both) in one go, use the runner: [e2e-runner.md](e2e-runner.md) (`just e2e-web`, `just e2e-android`, `just e2e`).
+
 `scripts/e2e/supabase-up.sh`:
 
 1. `supabase start`: a no-op when the stack is already running.
