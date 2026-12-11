@@ -15,12 +15,14 @@
 //
 // Only a local stack (127.0.0.1 / localhost) is ever written to.
 //
-// Exit codes: 0 ok / help / dry run; 1 a request failed; 2 usage, guard
+// Exit codes: 0 ok / help / dry run; 1 a request failed or timed out
+// (connect: seedConnectTimeout, response: seedResponseTimeout); 2 usage, guard
 // refusal or `supabase status` failure.
 //
 // The fixture data lives in `test_fixtures/e2e_fixture_data.dart`; see
 // `scripts/README.md`. No `package:` imports: this runs on the plain Dart VM.
 
+import 'dart:async';
 import 'dart:io';
 
 import 'e2e_seed/http_sender.dart';
@@ -72,6 +74,9 @@ Future<void> main(List<String> args) async {
     stderr.writeln(e);
     exitCode = 1;
   } on IOException catch (e) {
+    stderr.writeln('request failed: $e');
+    exitCode = 1;
+  } on TimeoutException catch (e) {
     stderr.writeln('request failed: $e');
     exitCode = 1;
   }
@@ -128,7 +133,7 @@ Future<void> _withSender(
   SeedConfig config,
   Future<void> Function(SendRequest send) body,
 ) async {
-  final client = HttpClient();
+  final client = seedHttpClient();
   try {
     await body(httpSender(client, serviceRoleKey: config.serviceRoleKey));
   } finally {
