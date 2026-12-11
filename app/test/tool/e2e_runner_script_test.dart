@@ -69,7 +69,19 @@ exit 0''');
     env.stub('${env.stubs}/dart', '$log\nexit 0');
     // "Ready" only once the chromedriver stub has logged, so a fast run can
     // never kill it before its calls.log line exists.
-    env.stub('${env.stubs}/curl', r'exec grep -q "^chromedriver " "$STUB_STATE/calls.log"');
+    env.stub('${env.stubs}/curl', '''
+case "\$*" in
+  *"/auth/v1/health"*)
+    $log
+    if [ -n "\${STUB_WAIT_FORWARD:-}" ]; then for i in \$(seq 50); do grep -q "^socat " "\$STUB_STATE/calls.log" 2>/dev/null && break; sleep 0.1; done; fi
+    printf '%s' "\${STUB_BACKEND_HTTP:-200}"
+    exit 0 ;;
+esac
+exec grep -q "^chromedriver " "\$STUB_STATE/calls.log"''');
+    env.stub('${env.stubs}/socat', '''
+$log
+echo \$\$ > "\$STUB_STATE/socat.pid"
+exec sleep 30''');
     env.stub('${env.stubs}/adb', '''
 $log
 case "\$*" in
@@ -102,6 +114,11 @@ exec sleep 30''');
 
   List<String> callLines(String prefix) =>
       calls.split('\n').where((l) => l.startsWith(prefix)).toList();
+
+  /// Writes the env file a host `just e2e-up` would have written.
+  void writeEnvFile([String? url]) => File(envFile).writeAsStringSync(
+        '{\n  "SUPABASE_URL": "${url ?? 'http://127.0.0.1:$apiPort'}",\n  "SUPABASE_KEY": "anon-key"\n}\n',
+      );
 
   /// The single timestamped run directory under [artifacts].
   Directory get runDir {
@@ -148,7 +165,7 @@ void main() {
     test('--help prints usage and exits 0', () async {
       final r = await e.run(['--help']);
       expect(r.exitCode, 0);
-      expect(r.stdout, contains('Usage: scripts/e2e/run.sh <web|android|all|goldens> [--keep] [suite ...]'));
+      expect(r.stdout, contains('Usage: scripts/e2e/run.sh <web|android|all|goldens> [--keep] [--external-backend] [suite ...]'));
     });
     test('no target exits 2', () async {
       expect((await e.run([])).exitCode, 2);
@@ -171,6 +188,11 @@ void main() {
     });
     test('goldens rejects suite arguments', () async {
       expect((await e.run(['goldens', 'e2e_poc_test.dart'])).exitCode, 2);
+    });
+    test('goldens rejects --external-backend', () async {
+      final r = await e.run(['goldens', '--external-backend']);
+      expect(r.exitCode, 2);
+      expect(r.stderr, contains('--external-backend does not apply to goldens'));
     });
   });
 
@@ -200,6 +222,63 @@ void main() {
       final r = await e.run(['goldens'], env: {'ALLERGY_DEV_CONTAINER': '1'});
       expect(r.exitCode, 0);
       expect(e.callLines('flutter test --tags golden'), hasLength(1));
+    });
+  });
+
+  group('external backend', () {
+    const poc = 'integration_test/e2e_poc_test.dart';
+
+    test('web skips up, reset and seed and checks the stack first', () async {
+      e.writeEnvFile();
+      final r = await e.run(['web', '--external-backend', poc]);
+      expect(r.exitCode, 0, reason: '${r.stdout}\n${r.stderr}');
+      expect(e.callLines('supabase'), isEmpty);
+      expect(e.callLines('docker'), isEmpty);
+      expect(e.callLines('dart scripts/seed-e2e.dart'), isEmpty);
+      expect(e.callLines('socat'), isEmpty);
+      expect(e.callLines('curl').single, contains('http://127.0.0.1:${e.apiPort}/auth/v1/health'));
+      final calls = e.calls;
+      expect(calls.indexOf('curl'), lessThan(calls.indexOf('chromedriver --port')));
+      final drive = e.callLines('flutter drive').single;
+      expect(drive, contains('--dart-define-from-file=${e.envFile}'));
+      expect(drive, contains('--dart-define=E2E=true'));
+      expect(r.stdout, contains('e2e: using the external backend at http://127.0.0.1:${e.apiPort} (no up / reset / seed)'));
+      expect(File('${e.runDir.path}/summary.txt').readAsStringSync(), contains('PASS web e2e_poc_test'));
+    });
+    test('a localhost env file works and is probed on 127.0.0.1', () async {
+      e.writeEnvFile('http://localhost:${e.apiPort}');
+      final r = await e.run(['web', '--external-backend', poc]);
+      expect(r.exitCode, 0, reason: '${r.stdout}\n${r.stderr}');
+      expect(e.callLines('curl').single, contains('http://127.0.0.1:${e.apiPort}/auth/v1/health'));
+    });
+    test('missing env file exits 3 before anything runs', () async {
+      final r = await e.run(['web', '--external-backend', poc]);
+      expect(r.exitCode, 3);
+      expect(r.stderr, contains('${e.envFile} not found — bring the backend up on the host first: just e2e-up, then just e2e-seed'));
+      expect(e.calls, isEmpty);
+    });
+    test('a non-local env file is refused', () async {
+      e.writeEnvFile('https://prod.example.supabase.co');
+      final r = await e.run(['web', '--external-backend', poc]);
+      expect(r.exitCode, 3);
+      expect(r.stderr, contains('${e.envFile} does not point at a local stack'));
+      expect(e.callLines('flutter drive'), isEmpty);
+    });
+    test('a stack that is down exits 3 before chromedriver', () async {
+      e.writeEnvFile();
+      final r = await e.run(['web', '--external-backend', poc], env: {'STUB_BACKEND_HTTP': '000'});
+      expect(r.exitCode, 3);
+      expect(r.stderr, contains('external Supabase backend not reachable at http://127.0.0.1:${e.apiPort} — on the host run: just e2e-up, then just e2e-seed'));
+      expect(e.callLines('chromedriver'), isEmpty);
+      expect(e.callLines('flutter drive'), isEmpty);
+      expect(r.stdout, contains('E2E artifacts:'));
+    });
+    test('android reverses the env file port and never stops a stack', () async {
+      e.writeEnvFile();
+      final r = await e.run(['android', '--external-backend', poc]);
+      expect(r.exitCode, 0, reason: '${r.stdout}\n${r.stderr}');
+      expect(e.calls, contains('adb -s emulator-5584 reverse tcp:${e.apiPort} tcp:${e.apiPort}'));
+      expect(e.callLines('supabase'), isEmpty);
     });
   });
 

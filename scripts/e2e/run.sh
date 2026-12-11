@@ -18,10 +18,11 @@ repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 app_dir="$repo_root/app"
 # shellcheck source=scripts/e2e/run-lib.sh
 source "$(dirname "${BASH_SOURCE[0]}")/run-lib.sh"
+E2E_BACKEND_HOST="${E2E_BACKEND_HOST:-host.docker.internal}"
 
 usage() {
   cat <<'EOF'
-Usage: scripts/e2e/run.sh <web|android|all|goldens> [--keep] [suite ...]
+Usage: scripts/e2e/run.sh <web|android|all|goldens> [--keep] [--external-backend] [suite ...]
 
 Targets:
   web       backend up + reset + seed, then integration_test suites on headless Chrome
@@ -30,8 +31,11 @@ Targets:
   goldens   golden-image tests (flutter test --tags golden from app/)
 
 Options:
-  --keep     leave the Supabase stack and the emulator running afterwards
-  -h, --help print this help
+  --keep              leave the Supabase stack and the emulator running afterwards
+  --external-backend  use a stack that is already up and seeded (host: just e2e-up,
+                      then just e2e-seed) through E2E_ENV_FILE; no up, reset or seed.
+                      Implied for web inside the docker/ dev container.
+  -h, --help          print this help
 
 Suites: integration_test/<name>_test.dart or <name>_test.dart (relative to
 app/). Default: every app/integration_test/*_test.dart.
@@ -59,10 +63,12 @@ done
 
 target=""
 keep=0
+external=0
 suite_args=()
 for arg in "$@"; do
   case "$arg" in
     --keep) keep=1 ;;
+    --external-backend) external=1 ;;
     -*) usage_error "unknown option '$arg'" ;;
     *)
       if [ -z "$target" ]; then
@@ -77,6 +83,9 @@ for arg in "$@"; do
   esac
 done
 [ -n "$target" ] || usage_error "missing target"
+if [ "$target" = goldens ] && [ "$external" -eq 1 ]; then
+  usage_error "--external-backend does not apply to goldens"
+fi
 
 # --- Suites ------------------------------------------------------------------
 suites=()
@@ -121,8 +130,13 @@ fi
 
 # --- Preflight (everything is checked before any backend step) --------------
 workdir="${SUPABASE_WORKDIR:-$repo_root}"
-e2e_read_stack_config "$workdir"
-e2e_preflight_backend
+env_file="${E2E_ENV_FILE:-$repo_root/app/e2e.env.json}"
+if [ "$external" -eq 1 ]; then
+  e2e_preflight_external "$env_file"
+else
+  e2e_read_stack_config "$workdir"
+  e2e_preflight_backend
+fi
 case "$target" in
   web) e2e_preflight_web ;;
   android) e2e_preflight_android ;;
@@ -133,7 +147,6 @@ case "$target" in
 esac
 
 # --- State + teardown --------------------------------------------------------
-env_file="${E2E_ENV_FILE:-$repo_root/app/e2e.env.json}"
 export SUPABASE_WORKDIR="$workdir" E2E_ENV_FILE="$env_file"
 started_supabase=0
 booted_emulator=0
@@ -187,19 +200,28 @@ trap teardown EXIT
 trap 'exit 130' INT TERM
 
 # --- Backend (once, also for `all`) -------------------------------------------
-if e2e_stack_running; then
-  echo "e2e: WARNING: Supabase project '$E2E_PROJECT_ID' is already running; db reset will wipe its data and it is left running afterwards"
+if [ "$external" -eq 1 ]; then
+  backend_url="http://127.0.0.1:$E2E_API_PORT"
+  via=""
+  # (Task 2: container forward goes here and sets via)
+  e2e_backend_healthy "$E2E_API_PORT" ||
+    e2e_die "external Supabase backend not reachable at $backend_url$via — on the host run: just e2e-up, then just e2e-seed"
+  echo "e2e: using the external backend at $backend_url (no up / reset / seed)"
 else
-  started_supabase=1
-fi
+  if e2e_stack_running; then
+    echo "e2e: WARNING: Supabase project '$E2E_PROJECT_ID' is already running; db reset will wipe its data and it is left running afterwards"
+  else
+    started_supabase=1
+  fi
 
-backend_step() {
-  (cd "$repo_root" && "$@") 2>&1 | tee -a "$run_dir/backend.log"
-}
-if ! backend_step scripts/e2e/supabase-up.sh ||
-  ! backend_step scripts/e2e/check-schema-parity.sh ||
-  ! backend_step dart scripts/seed-e2e.dart; then
-  e2e_die "backend setup failed — see $run_dir/backend.log"
+  backend_step() {
+    (cd "$repo_root" && "$@") 2>&1 | tee -a "$run_dir/backend.log"
+  }
+  if ! backend_step scripts/e2e/supabase-up.sh ||
+    ! backend_step scripts/e2e/check-schema-parity.sh ||
+    ! backend_step dart scripts/seed-e2e.dart; then
+    e2e_die "backend setup failed — see $run_dir/backend.log"
+  fi
 fi
 
 # Never run the app against anything but a local stack. Only the env file and
