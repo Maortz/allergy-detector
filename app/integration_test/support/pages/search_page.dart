@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:app/core/app_keys.dart';
 import 'package:app/models/allergen.dart';
 import 'package:app/screens/product_details.dart';
@@ -77,9 +79,10 @@ final class SearchPage {
   double get scrollOffset =>
       tester.state<ScrollableState>(list).position.pixels;
 
-  /// The computed status of every built result row.
-  List<AllergenStatus> get listedStatuses =>
-      [for (final c in tester.widgetList<ProductCard>(cards)) c.status];
+  /// The product names of the result rows built right now (the list is lazy:
+  /// rows far below the viewport are not built).
+  List<String> get builtNames =>
+      [for (final c in tester.widgetList<ProductCard>(cards)) c.product.nameHe];
 
   Finder get _skeleton =>
       find.descendant(of: screen, matching: find.byType(SearchLoadingSkeleton));
@@ -117,10 +120,42 @@ final class SearchPage {
     await _waitForLoad('the results after retry');
   }
 
+  /// Scrolls [p]'s row into view, whether it sits above or below. Rows are
+  /// sorted by the backend, so callers never assume an order.
   Future<void> scrollTo(FixtureProduct p) async {
+    if (row(p).evaluate().isEmpty) await scrollToTop();
     await tester.scrollUntilVisible(row(p), 200, scrollable: list);
     await settle(tester);
   }
+
+  Future<void> scrollToTop() async {
+    _position.jumpTo(0);
+    await tester.pump();
+    await settle(tester);
+  }
+
+  /// Every result row (product id → computed status), collected by scrolling
+  /// the lazy list from top to bottom. Ends scrolled to the top.
+  Future<Map<String, AllergenStatus>> collectRows() async {
+    await scrollToTop();
+    final position = _position;
+    final rows = <String, AllergenStatus>{};
+    while (true) {
+      for (final c in tester.widgetList<ProductCard>(cards)) {
+        rows[c.product.id] = c.status;
+      }
+      if (position.pixels >= position.maxScrollExtent) break;
+      position.jumpTo(math.min(
+        position.pixels + position.viewportDimension / 2,
+        position.maxScrollExtent,
+      ));
+      await tester.pump();
+    }
+    await scrollToTop();
+    return rows;
+  }
+
+  ScrollPosition get _position => tester.state<ScrollableState>(list).position;
 
   Future<void> openRow(FixtureProduct p) async {
     await tester.tap(row(p));

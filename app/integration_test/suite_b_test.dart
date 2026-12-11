@@ -55,14 +55,26 @@ void main() {
 
       await search.open();
       await search.search(E2eSearch.seriesPrefix);
-      expect(search.row(E2eProducts.searchSeries.first), findsOneWidget);
+      // The backend decides the order, so only the first rows' kind is fixed.
+      expect(search.builtNames, isNotEmpty);
+      expect(
+        search.builtNames,
+        everyElement(startsWith(E2eSearch.seriesPrefix)),
+      );
       await takeShot(tester, SuiteBShots.src01Results);
 
+      FixtureProduct? deepest;
+      var deepestOffset = 0.0;
       for (final p in E2eProducts.searchSeries) {
         await search.scrollTo(p);
         search.expectRowStatus(p, persona.expectedStatus(p).appStatus);
+        if (search.scrollOffset > deepestOffset) {
+          deepest = p;
+          deepestOffset = search.scrollOffset;
+        }
       }
-      expect(search.scrollOffset, greaterThan(0));
+      expect(deepestOffset, greaterThan(0));
+      await search.scrollTo(deepest!);
       await takeShot(tester, SuiteBShots.src01Scrolled);
     });
 
@@ -75,12 +87,14 @@ void main() {
 
       await search.open();
       await search.search(SuiteBQueries.statusMix);
-      search.expectRowText(E2eProducts.unselectedOnly, 'בטוח לצריכה');
-      search.expectRowText(E2eProducts.mayContainMilk, 'חשש ל${_milk.nameHe}');
-      search.expectRowText(
-        E2eProducts.containsPeanutMayContainMilk,
-        'מכיל ${_peanut.nameHe}',
-      );
+      for (final (p, copy) in [
+        (E2eProducts.unselectedOnly, 'בטוח לצריכה'),
+        (E2eProducts.mayContainMilk, 'חשש ל${_milk.nameHe}'),
+        (E2eProducts.containsPeanutMayContainMilk, 'מכיל ${_peanut.nameHe}'),
+      ]) {
+        await search.scrollTo(p);
+        search.expectRowText(p, copy);
+      }
       expect(
         search.rowStatusLabel(E2eProducts.containsPeanutMayContainMilk).data,
         SearchPage.pillLabels[AllergenStatus.avoid],
@@ -587,15 +601,19 @@ Future<void> _expectFilter(
   await search.open();
   await search.search(SuiteBQueries.statusMix);
 
+  // The list is lazy: collect every row before asserting absence.
+  final rows = await search.collectRows();
   for (final p in SuiteBQueries.statusMixFixtures) {
     final listed = shown.contains(p);
-    expect(search.row(p), listed ? findsOneWidget : findsNothing,
-        reason: p.key);
-    if (listed) search.expectRowStatus(p, persona.expectedStatus(p).appStatus);
+    expect(rows.containsKey(p.id), listed, reason: p.key);
+    if (listed) {
+      await search.scrollTo(p);
+      search.expectRowStatus(p, persona.expectedStatus(p).appStatus);
+    }
   }
-  final statuses = search.listedStatuses;
-  expect(statuses, isNotEmpty);
-  expect(statuses, everyElement(isIn(allowed)));
+  expect(rows.values, isNotEmpty);
+  expect(rows.values, everyElement(isIn(allowed)));
+  await search.scrollToTop();
   await takeShot(tester, shot);
 }
 
