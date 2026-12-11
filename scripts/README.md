@@ -126,3 +126,16 @@ Never edit `supabase/seed.sql` for E2E data.
 - Fixture pending reviews use a synthetic contributor uid (`E2eIds.contributor`). My-reviews suites must re-point `contributor_id` to the test's own anonymous uid.
 - Fixtures carry no images.
 - A stale fixture *brand* that a non-fixture product references makes the stale-brand delete fail. Run `supabase db reset` in that case.
+
+## `e2e-report.dart`: UX review report + baseline approval (#439)
+
+Builds `build/e2e/<ts>/report.html` from the checkpoint screenshots of an E2E run and diffs them against an approved baseline kept outside git. `scripts/e2e/run.sh` runs `report` after every web/android run.
+
+```bash
+just e2e-report                                 # or: dart scripts/e2e-report.dart report
+dart scripts/e2e-report.dart report --run build/e2e/<ts> --with-stitch
+just e2e-approve                                # merge the newest run into the baseline
+just e2e-approve --replace                      # make the baseline exactly the newest run
+```
+
+The logic lives in `app/tool/e2e_report.dart` and `app/tool/e2e_report/` (unit-tested in `app/test/tool/e2e_report_*_test.dart`). Details: `docs/testing/e2e-screenshots.md`.

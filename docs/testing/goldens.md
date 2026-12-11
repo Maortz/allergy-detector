@@ -5,7 +5,7 @@
 Host-side visual regression tests for app screens (issue #436, epic #425).
 They render real screens with `flutter test`, with no emulator and no backend,
 and compare each one pixel-for-pixel against a committed PNG baseline. They
-are **not** device screenshots; on-device screenshot capture is #439.
+are **not** device screenshots; on-device screenshots and the UX review report are [e2e-screenshots.md](e2e-screenshots.md) (#439).
 
 ## Decisions
 

@@ -1,6 +1,6 @@
 // E2E framework spike PoC (issue #426): launch the real app widget tree and
 // assert the onboarding screen renders, on both the Android emulator and
-// Chrome, capturing one screenshot per platform.
+// Chrome, capturing the `POC-01-onboarding` checkpoint (#439) on each platform.
 //
 // Hermetic by design: Supabase is initialised with an in-process fake HTTP
 // client, so no backend (local or hosted) is needed. The real `main()` is not
@@ -15,13 +15,15 @@
 import 'dart:convert';
 
 import 'package:app/main.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+
+import 'support/checkpoint.dart';
+import 'support/e2e_checkpoints.dart';
 
 /// Minimal allergen catalog served by the fake backend.
 const _fakeAllergens = <Map<String, Object?>>[
@@ -51,13 +53,8 @@ http.Client _fakeSupabaseHttpClient() {
   });
 }
 
-/// Screenshot name, suffixed with the platform so the Android and web runs
-/// produce distinct files (`onboarding_android.png`, `onboarding_web.png`).
-String _screenshotName(String base) =>
-    '${base}_${kIsWeb ? 'web' : defaultTargetPlatform.name}';
-
 void main() {
-  final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+  IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
   setUpAll(() async {
     // Fresh, in-memory preferences: has_completed_onboarding is unset, so
@@ -98,12 +95,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
     }
 
-    // Android renders to a SurfaceView; it must be converted to an image
-    // surface before takeScreenshot can capture it. Not needed on web.
-    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
-      await binding.convertFlutterSurfaceToImage();
-      await tester.pump();
-    }
-    await binding.takeScreenshot(_screenshotName('onboarding'));
+    // checkpoint() converts the Android SurfaceView to an image first.
+    await checkpoint(tester, E2eCheckpoints.pocOnboarding);
   });
 }

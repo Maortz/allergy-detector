@@ -3,7 +3,9 @@
 # Supabase stack, runs the app/integration_test suites with `flutter drive`
 # on headless Chrome and/or an Android emulator, collects artifacts under the
 # git-ignored build/e2e/<timestamp>/<platform>/, and tears down only what it
-# started. `goldens` runs the golden-image tests (flutter test --tags golden).
+# started. Afterwards it writes the UX review report
+# (build/e2e/<timestamp>/report.html, #439). `goldens` runs the golden-image
+# tests (flutter test --tags golden).
 #
 # Usage: scripts/e2e/run.sh <web|android|all|goldens> [--keep] [suite ...]
 #
@@ -217,9 +219,10 @@ run_suite() {
   dir="$run_dir/$platform/$name"
   mkdir -p "$dir"
   echo "==> $platform: $suite"
+  # Checkpoint screenshots of every suite share <run>/<platform>/screens (#439).
   if (
     cd "$app_dir" &&
-      E2E_SCREENSHOT_DIR="$dir/screenshots" FLUTTER_TEST_OUTPUTS_DIR="$dir" \
+      E2E_SCREENSHOT_DIR="$run_dir/$platform/screens" FLUTTER_TEST_OUTPUTS_DIR="$dir" \
         flutter drive \
         --driver=test_driver/integration_test.dart \
         --target="$suite" \
@@ -306,6 +309,14 @@ case "$target" in
     run_android
     ;;
 esac
+
+# --- UX review report (issue #439, docs/testing/e2e-screenshots.md) ------------
+# Advisory: never changes the exit status (goldens are the gate).
+echo "==> UX review report"
+if ! (cd "$repo_root" && dart scripts/e2e-report.dart report --run "$run_dir") 2>&1 |
+  tee "$run_dir/report.log"; then
+  echo "e2e: WARNING: UX report generation failed — see $run_dir/report.log" >&2
+fi
 
 [ "$failed" -eq 0 ] || exit 1
 exit 0
