@@ -35,7 +35,7 @@ gh issue list \
   --json number,title,labels,url
 ```
 
-**Filter out** any issue whose `labels` array contains `agent-in-progress` or `blocked`.
+**Filter out** any issue whose `labels` array contains `agent-in-progress`, `blocked`, or `needs-human-decision` (an earlier agent stopped on a question only the maintainer can answer; it becomes claimable again when the maintainer removes the label).
 
 Also skip any issue with an open PR:
 ```bash

@@ -34,7 +34,7 @@ loop forever:
   wait:    scripts/pipeline/wait-for-change.sh  (exits on change or heartbeat)
 ```
 
-**Skip stages with nothing to do.** Before dispatching stages 1–4, take one cheap look: open PRs (`gh pr list --json number,headRefOid,mergeable,isDraft`) and open `agent-ready` issues. Dispatch stage 1 only if an `agent-ready` issue has no open PR; stages 2–4 only if a non-draft PR is open. Dispatching an agent that finds nothing costs a full agent start-up.
+**Skip stages with nothing to do.** Before dispatching stages 1–4, take one cheap look: open PRs (`gh pr list --json number,headRefOid,mergeable,isDraft`) and open `agent-ready` issues. Dispatch stage 1 only if an `agent-ready` issue without `needs-human-decision` has no open PR; stages 2–4 only if a non-draft PR is open. Dispatching an agent that finds nothing costs a full agent start-up.
 
 ### Stage 0 — Unblock issues
 
