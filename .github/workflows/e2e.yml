@@ -1,0 +1,248 @@
+name: E2E
+
+# Non-blocking E2E + goldens (issue #440, epic #425). Each job runs the
+# one-command runner (scripts/e2e/run.sh, #431) on a throwaway runner. Every
+# job is continue-on-error and none is a required check; promoting them to
+# blocking is a separate maintainer decision after >= 2 weeks of green
+# nightlies. Docs: docs/testing/e2e-ci.md
+
+on:
+  workflow_dispatch:
+  schedule:
+    # Nightly, 02:30 UTC (on master).
+    - cron: '30 2 * * *'
+  pull_request:
+    branches: [master]
+    # Jobs run only while the PR carries the `run-e2e` label (see each `if`).
+    types: [labeled, synchronize, reopened]
+
+permissions:
+  contents: read
+
+# A new push to a labelled PR cancels its running E2E run. A `labeled` event
+# for any OTHER label (the pipeline adds and removes labels all the time) gets
+# a group of its own, so it never cancels a running E2E run; its jobs are
+# skipped by the `if` gate.
+concurrency:
+  group: e2e-${{ github.ref }}-${{ (github.event.action == 'labeled' && github.event.label.name != 'run-e2e') && github.run_id || 'run' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  goldens:
+    name: Goldens (non-blocking)
+    if: >-
+      github.event_name != 'pull_request' ||
+      (github.event.action == 'labeled' && github.event.label.name == 'run-e2e') ||
+      (github.event.action != 'labeled' && contains(github.event.pull_request.labels.*.name, 'run-e2e'))
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter 3.47.7
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.47.7
+          channel: stable
+          cache: true
+
+      - name: Cache pub
+        uses: actions/cache@v4
+        with:
+          path: ~/.pub-cache
+          key: pub-${{ hashFiles('app/pubspec.lock') }}
+          restore-keys: pub-
+
+      - name: Install dependencies
+        working-directory: app
+        run: flutter pub get
+
+      # flutter test --tags golden. Diff images of a failing golden land in
+      # build/e2e/<ts>/goldens/failures/ (docs/testing/goldens.md).
+      - name: Goldens
+        run: scripts/e2e/run.sh goldens
+
+      - name: Upload artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: goldens-${{ github.run_id }}-${{ github.run_attempt }}
+          path: build/e2e/
+          if-no-files-found: warn
+          retention-days: 14
+
+  e2e-web:
+    name: E2E web (non-blocking)
+    if: >-
+      github.event_name != 'pull_request' ||
+      (github.event.action == 'labeled' && github.event.label.name == 'run-e2e') ||
+      (github.event.action != 'labeled' && contains(github.event.pull_request.labels.*.name, 'run-e2e'))
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter 3.47.7
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.47.7
+          channel: stable
+          cache: true
+
+      - name: Cache pub
+        uses: actions/cache@v4
+        with:
+          path: ~/.pub-cache
+          key: pub-${{ hashFiles('app/pubspec.lock') }}
+          restore-keys: pub-
+
+      - name: Install dependencies
+        working-directory: app
+        run: flutter pub get
+
+      - name: Set up Supabase CLI 2.121.0
+        uses: supabase/setup-cli@v3
+        with:
+          version: 2.121.0
+
+      # Only what the app uses: Postgres, Kong, GoTrue (anonymous sign-in),
+      # PostgREST and Storage (product photos). The runner's own
+      # `supabase start` is then a no-op, and it resets and seeds this stack
+      # (its "already running" WARNING is expected here).
+      - name: Start Supabase (app services only)
+        run: supabase start -x studio,mailpit,logflare,vector,imgproxy,edge-runtime,supavisor,postgres-meta,realtime
+
+      # Chrome and a matching chromedriver are preinstalled on ubuntu-latest;
+      # run.sh finds them (PATH / $CHROMEWEBDRIVER) and checks their versions.
+      - name: E2E web
+        run: scripts/e2e/run.sh web
+
+      - name: Upload artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-web-${{ github.run_id }}-${{ github.run_attempt }}
+          path: build/e2e/
+          if-no-files-found: warn
+          retention-days: 14
+
+  e2e-android:
+    name: E2E Android (non-blocking)
+    if: >-
+      github.event_name != 'pull_request' ||
+      (github.event.action == 'labeled' && github.event.label.name == 'run-e2e') ||
+      (github.event.action != 'labeled' && contains(github.event.pull_request.labels.*.name, 'run-e2e'))
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Flutter 3.47.7
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.47.7
+          channel: stable
+          cache: true
+
+      - name: Cache pub
+        uses: actions/cache@v4
+        with:
+          path: ~/.pub-cache
+          key: pub-${{ hashFiles('app/pubspec.lock') }}
+          restore-keys: pub-
+
+      - name: Cache Gradle
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('app/android/**/*.gradle*', 'app/android/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: |
+            gradle-${{ runner.os }}-
+
+      - name: Install dependencies
+        working-directory: app
+        run: flutter pub get
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          # `trigger` is asynchronous: wait for the new permissions to apply.
+          sudo udevadm settle
+          ls -l /dev/kvm
+          # Fail fast: without KVM the x86_64 emulator never boots in time.
+          [ -r /dev/kvm ] && [ -w /dev/kvm ]
+
+      - name: Set up Supabase CLI 2.121.0
+        uses: supabase/setup-cli@v3
+        with:
+          version: 2.121.0
+
+      # Only what the app uses: Postgres, Kong, GoTrue (anonymous sign-in),
+      # PostgREST and Storage (product photos). The runner resets and seeds
+      # this stack (its "already running" WARNING is expected here).
+      - name: Start Supabase (app services only)
+        run: supabase start -x studio,mailpit,logflare,vector,imgproxy,edge-runtime,supavisor,postgres-meta,realtime
+
+      # Matches the local `pixel` AVD: API 37.0, google_apis, x86_64, Pixel 7.
+      - name: Cache AVD snapshot
+        uses: actions/cache@v4
+        id: avd-cache
+        with:
+          path: |
+            ~/.android/avd/*
+            ~/.android/adb*
+          key: avd-37.0-google_apis-x86_64-pixel_7-v1
+
+      - name: Create AVD snapshot
+        if: steps.avd-cache.outputs.cache-hit != 'true'
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: '37.0'
+          target: google_apis
+          arch: x86_64
+          profile: pixel_7
+          ram-size: 3072M
+          force-avd-creation: false
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          disable-animations: false
+          script: echo "Generated AVD snapshot for caching."
+
+      # run.sh reuses the running emulator-5554, adds `adb reverse` for the
+      # stack's API port, resets + seeds Supabase and runs every suite.
+      - name: E2E Android
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: '37.0'
+          target: google_apis
+          arch: x86_64
+          profile: pixel_7
+          ram-size: 3072M
+          force-avd-creation: false
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          disable-animations: true
+          script: scripts/e2e/run.sh android
+
+      - name: Upload artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-android-${{ github.run_id }}-${{ github.run_attempt }}
+          path: build/e2e/
+          if-no-files-found: warn
+          retention-days: 14
