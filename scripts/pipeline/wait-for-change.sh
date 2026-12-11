@@ -4,8 +4,8 @@
 # gh calls) and costs no model tokens while it waits.
 #
 # Watches: open PRs (head, mergeability, draft flag, last update, CI check
-# results), open agent-ready issues, and the master head (a merge also closes
-# issues, which may unblock others).
+# results), open agent-ready issues (labels, last update), and the master head
+# (a merge also closes issues, which may unblock others).
 #
 # Prints one line and exits 0:
 #   changed     the state differs from when the script started
@@ -45,8 +45,11 @@ snapshot() {
                u: .updatedAt,
                c: ([.statusCheckRollup[]? | (.conclusion // .status // .state // "")] | sort)}]
               | sort_by(.n)' || return 1
+    # Labels and updatedAt too: a maintainer reply or a removed
+    # needs-human-decision label on an agent-ready issue makes it workable.
     gh issue list --repo "$repo" --state open --label agent-ready --limit 100 \
-        --json number --jq '[.[].number] | sort' || return 1
+        --json number,labels,updatedAt \
+        --jq '[.[] | {n: .number, u: .updatedAt, l: ([.labels[].name] | sort)}] | sort_by(.n)' || return 1
     gh api "repos/$repo/commits/master" --jq .sha || return 1
 }
 
