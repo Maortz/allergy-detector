@@ -46,9 +46,12 @@ for ((i = 0; i < count; i++)); do
         continue
     fi
 
+    # Only the issue-writer forms count: "Blocked by …" at the start of a line
+    # or after a "·" separator ("Part of #425 · Blocked by #426"). Keep just
+    # the text after the phrase, so the epic reference is never a blocker.
     blockers=$(jq -r ".[$i].body // \"\"" <<<"$issues" \
-        | grep -i -m1 'blocked by' \
-        | sed -E 's/.*[Bb]locked by//' \
+        | grep -i -m1 -o -E '(^|·)[[:space:]]*(\*\*)?blocked by.*' \
+        | sed -E 's/^.*[Bb][Ll][Oo][Cc][Kk][Ee][Dd] [Bb][Yy]//' \
         | grep -o -E '#[0-9]+' \
         | tr -d '#' || true)
     if [ -z "$blockers" ]; then
@@ -58,10 +61,21 @@ for ((i = 0; i < count; i++)); do
 
     open=()
     dropped=()
+    # Only an explicit "done" counts as done: a failed lookup (rate limit,
+    # network, 404) or an unexpected value skips the issue, never promotes it.
     for b in $blockers; do
-        case "$(blocker_state "$b")" in
+        if ! state=$(blocker_state "$b"); then
+            echo "#$n: skipped (lookup of #$b failed)"
+            continue 2
+        fi
+        case "$state" in
+            done) ;;
             open) open+=("#$b") ;;
             dropped) dropped+=("#$b") ;;
+            *)
+                echo "#$n: skipped (unexpected state '$state' for #$b)"
+                continue 2
+                ;;
         esac
     done
 
