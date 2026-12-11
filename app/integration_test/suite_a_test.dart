@@ -10,9 +10,15 @@
 // 3. Run: `scripts/e2e/run.sh web suite_a_test.dart` (see
 //    docs/testing/e2e-suites.md, also for Android on your own emulator).
 // 4. Cases do not depend on each other and may run alone.
+import 'package:app/core/app_keys.dart';
 import 'package:app/core/prefs_keys.dart';
 import 'package:app/models/allergen.dart';
+import 'package:app/screens/drawer_user_screen.dart';
+import 'package:app/screens/home_screen.dart';
 import 'package:app/screens/onboarding_screen.dart';
+import 'package:app/screens/product_details.dart';
+import 'package:app/screens/search_screen.dart';
+import 'package:app/screens/settings_screen.dart';
 import 'package:app/theme/app_spacing.dart';
 import 'package:app/widgets/allergen_card.dart';
 import 'package:flutter/material.dart';
@@ -23,6 +29,7 @@ import 'support/fixtures/e2e_fixtures.dart';
 import 'support/harness/e2e_app.dart';
 import 'support/harness/e2e_backend.dart';
 import 'support/harness/e2e_screenshots.dart';
+import 'support/harness/e2e_system.dart';
 import 'support/harness/e2e_waits.dart';
 import 'support/pages/main_shell_page.dart';
 import 'support/pages/onboarding_page.dart';
@@ -31,6 +38,7 @@ import 'support/pages/settings_page.dart';
 import 'support/suite_a/suite_a_shots.dart';
 
 const _onboardingName = 'דנה בדיקה';
+const _newName = 'נועה בדיקה';
 final _peanut = E2eAllergens.peanuts;
 final _milk = E2eAllergens.dairy;
 
@@ -288,4 +296,216 @@ void main() {
       await takeShot(tester, SuiteAShots.prf02AfterSafe);
     });
   });
+
+  group('Settings', () {
+    testWidgets(
+        'SET-01 choosing dark appearance makes the whole app dark and survives '
+        'a relaunch', (tester) async {
+      final app = await E2eApp.launch(tester, persona: E2ePersona.peanutMilk);
+      final settings = SettingsPage(tester);
+      final shell = MainShellPage(tester);
+
+      await settings.open();
+      await settings.chooseAppearance('כהה');
+      await app.waitForPrefs(
+        (p) => p.getString(PrefsKeys.appearanceMode) == 'dark',
+        reason: 'dark persisted',
+      );
+      // Platform brightness stays pinned to light throughout (E2eApp.launch),
+      // so dark can only come from the saved choice.
+      await app.relaunch();
+
+      _expectBrightness(tester, find.byType(HomeScreen), Brightness.dark);
+      await takeShot(tester, SuiteAShots.set01HomeDark);
+
+      await shell.selectTab(1);
+      await tester
+          .tap(find.byKey(const ValueKey<String>(AppKeys.scanSearchEntry)));
+      await tester.pump();
+      await pumpUntilFound(tester, find.byType(SearchScreenContent));
+      await settle(tester);
+      _expectBrightness(
+          tester, find.byType(SearchScreenContent), Brightness.dark);
+      await takeShot(tester, SuiteAShots.set01SearchDark);
+
+      const product = E2eProducts.noAllergens;
+      await tester.enterText(
+        find.descendant(
+          of: find.byKey(const ValueKey<String>(AppKeys.searchField)),
+          matching: find.byType(TextField),
+        ),
+        product.nameHe,
+      );
+      final row =
+          find.byKey(ValueKey<String>(AppKeys.searchResultRow(product.id)));
+      await pumpUntilFound(tester, row);
+      await tester.tap(row);
+      await tester.pump();
+      await pumpUntilFound(tester, find.byType(ProductDetailsScreen));
+      await settle(tester);
+      _expectBrightness(
+          tester, find.byType(ProductDetailsScreen), Brightness.dark);
+      await takeShot(tester, SuiteAShots.set01DetailsDark);
+
+      await shell.backToShellRoot();
+      await settings.open();
+      _expectBrightness(tester, find.byType(SettingsScreen), Brightness.dark);
+      await takeShot(tester, SuiteAShots.set01SettingsDark);
+    });
+
+    testWidgets('SET-02 system appearance follows the OS brightness',
+        (tester) async {
+      final app = await E2eApp.launch(tester, persona: E2ePersona.peanutMilk);
+      final settings = SettingsPage(tester);
+      final shell = MainShellPage(tester);
+
+      await settings.open();
+      await settings.chooseAppearance('מערכת');
+      // peanutMilk stores no appearance, which ThemeService reads as system,
+      // so the tap may persist nothing: absent counts as 'system'.
+      await app.waitForPrefs(
+        (p) => (p.getString(PrefsKeys.appearanceMode) ?? 'system') == 'system',
+        reason: 'system appearance',
+      );
+      await shell.backToShellRoot();
+
+      await setPlatformBrightness(tester, Brightness.dark);
+      _expectBrightness(tester, find.byType(HomeScreen), Brightness.dark);
+      await takeShot(tester, SuiteAShots.set02SystemDark);
+
+      await setPlatformBrightness(tester, Brightness.light);
+      _expectBrightness(tester, find.byType(HomeScreen), Brightness.light);
+      await takeShot(tester, SuiteAShots.set02SystemLight);
+    });
+
+    testWidgets(
+        'SET-03 editing the profile name updates the drawer greeting now and '
+        'after a relaunch', (tester) async {
+      final app = await E2eApp.launch(tester, persona: E2ePersona.peanutMilk);
+      final settings = SettingsPage(tester);
+      final shell = MainShellPage(tester);
+
+      // peanutMilk has no display name (nav-drawer-user §4.1 fallback).
+      await shell.openDrawer();
+      expect(shell.drawerGreeting('משתמש'), findsOneWidget);
+      await pressSystemBack(tester);
+
+      await settings.open();
+      await settings.openProfileEdit();
+      await takeShot(tester, SuiteAShots.set03EditSheet);
+      await settings.saveDisplayName(_newName);
+
+      await shell.backToShellRoot();
+      await shell.openDrawer();
+      expect(shell.drawerGreeting(_newName), findsOneWidget);
+      await takeShot(tester, SuiteAShots.set03DrawerName);
+
+      await app.waitForPrefs(
+        (p) => p.getString(PrefsKeys.displayName) == _newName,
+        reason: 'display name persisted',
+      );
+      await app.relaunch();
+      await shell.openDrawer();
+      expect(shell.drawerGreeting(_newName), findsOneWidget);
+      await takeShot(tester, SuiteAShots.set03Relaunch);
+    });
+
+    testWidgets(
+        'SET-04 every user drawer row opens its destination and back returns '
+        'to the shell', (tester) async {
+      await E2eApp.launch(tester, persona: E2ePersona.peanutMilk);
+      final shell = MainShellPage(tester);
+
+      await shell.openDrawer();
+      for (final d in DrawerDestination.values) {
+        expect(
+          find.descendant(
+            of: shell.drawerRow(d),
+            matching: find.text(MainShellPage.drawerLabels[d]!),
+          ),
+          findsOneWidget,
+          reason: d.name,
+        );
+      }
+      await takeShot(tester, SuiteAShots.set04Drawer);
+      await pressSystemBack(tester); // closes the drawer
+
+      for (final d in DrawerDestination.values) {
+        final screen = find.byType(MainShellPage.drawerScreens[d]!);
+        await shell.openDrawerDestination(d);
+        expect(screen, findsOneWidget, reason: d.name);
+        await pressSystemBack(tester);
+        expect(screen, findsNothing, reason: d.name);
+        expect(shell.shell, findsOneWidget, reason: d.name);
+      }
+    });
+
+    // Skipped: spec ambiguity, see #494.
+    testWidgets('SET-04 reopened drawer highlights the visited row',
+        skip: true, (tester) async {
+      await E2eApp.launch(tester, persona: E2ePersona.peanutMilk);
+      final shell = MainShellPage(tester);
+
+      await shell.openDrawerDestination(DrawerDestination.about);
+      await pressSystemBack(tester);
+      await shell.openDrawer();
+      expect(shell.isDrawerRowHighlighted(DrawerDestination.about), isTrue);
+    });
+
+    testWidgets(
+        'SET-05 drawer logout asks for confirmation, then returns to a fresh '
+        'onboarding', (tester) async {
+      final app = await E2eApp.launch(tester, persona: E2ePersona.peanutMilk);
+      final shell = MainShellPage(tester);
+      final onboarding = OnboardingPage(tester);
+
+      await shell.tapDrawerLogout();
+      expect(find.text(LogoutDialog.title), findsOneWidget);
+      expect(find.text(LogoutDialog.body), findsOneWidget);
+      expect(find.widgetWithText(TextButton, LogoutDialog.cancel),
+          findsOneWidget);
+      expect(find.widgetWithText(TextButton, LogoutDialog.confirm),
+          findsOneWidget);
+      await takeShot(tester, SuiteAShots.set05Dialog);
+
+      // §5.4: cancel dismisses and keeps the session.
+      await tester.tap(find.widgetWithText(TextButton, LogoutDialog.cancel));
+      await pumpUntilGone(tester, find.text(LogoutDialog.title));
+      expect(shell.shell, findsOneWidget);
+      expect(find.byType(OnboardingScreen), findsNothing);
+
+      await shell.tapDrawerLogout();
+      await tester.tap(find.widgetWithText(TextButton, LogoutDialog.confirm));
+      await pumpUntilFound(tester, onboarding.title);
+      expect(onboarding.counter(0), findsOneWidget);
+      expect(shell.shell, findsNothing);
+      await app.waitForPrefs(
+        (p) =>
+            p.getBool(PrefsKeys.hasCompletedOnboarding) != true &&
+            (p.getStringList(PrefsKeys.selectedAllergenIds) ?? const [])
+                .isEmpty &&
+            p.getString(PrefsKeys.displayName) == null,
+        reason: 'profile cleared (D-2)',
+      );
+      await takeShot(tester, SuiteAShots.set05Onboarding);
+    });
+
+    testWidgets(
+        'SET-05 settings logout confirms, then returns to onboarding (D-2)',
+        (tester) async {
+      await E2eApp.launch(tester, persona: E2ePersona.peanutMilk);
+      final settings = SettingsPage(tester);
+
+      await settings.open();
+      await settings.tapLogout();
+      await tester.tap(find.widgetWithText(TextButton, LogoutDialog.confirm));
+      await pumpUntilFound(tester, OnboardingPage(tester).title.hitTestable());
+      // D-2: confirm navigates to onboarding with pushAndRemoveUntil.
+      expect(find.byType(SettingsScreen), findsNothing);
+      await takeShot(tester, SuiteAShots.set05SettingsOnboarding);
+    });
+  });
 }
+
+void _expectBrightness(WidgetTester tester, Finder within, Brightness b) =>
+    expect(Theme.of(tester.element(within)).brightness, b, reason: '$within');

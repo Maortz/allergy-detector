@@ -107,7 +107,7 @@ abstract final class SuiteAShots {
   static const set03EditSheet = E2eShot(
     id: 'SET-03-edit-sheet',
     screen: 'profile-edit',
-    description: 'Profile edit sheet with new name',
+    description: 'Profile edit sheet open',
   );
   static const set03DrawerName = E2eShot(
     id: 'SET-03-drawer-name',
