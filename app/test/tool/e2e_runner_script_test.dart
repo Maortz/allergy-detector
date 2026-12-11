@@ -281,4 +281,131 @@ void main() {
       expect(e.calls, isNot(contains('supabase --workdir')));
     });
   });
+
+  group('runs', () {
+    const poc = 'integration_test/e2e_poc_test.dart';
+
+    test('android: starts, runs and tears down what it started', () async {
+      final r = await e.run(['android', poc]);
+      expect(r.exitCode, 0, reason: '${r.stdout}\n${r.stderr}');
+      final calls = e.calls;
+      final emu = e.callLines('emulator -avd').single;
+      for (final flag in ['-avd pixel', '-port 5584', '-no-window', '-no-audio', '-no-snapshot-save']) {
+        expect(emu, contains(flag));
+      }
+      expect(calls, contains('adb -s emulator-5584 reverse tcp:${e.apiPort} tcp:${e.apiPort}'));
+      final drive = e.callLines('flutter drive').single;
+      expect(drive, contains('--driver=test_driver/integration_test.dart --target=$poc -d emulator-5584'));
+      expect(drive, contains('--dart-define-from-file=${e.envFile}'));
+      expect(drive, contains('--dart-define=E2E=true'));
+      final order = [
+        'supabase --workdir ${e.workdir} start',
+        'supabase --workdir ${e.workdir} db reset --local --yes',
+        'dart tool/schema_parity.dart',
+        'dart scripts/seed-e2e.dart',
+        'flutter drive',
+        'adb -s emulator-5584 reverse --remove tcp:${e.apiPort}',
+        'adb -s emulator-5584 emu kill',
+        'supabase --workdir ${e.workdir} stop',
+      ].map(calls.indexOf).toList();
+      expect(order, everyElement(greaterThanOrEqualTo(0)));
+      expect(order, orderedEquals([...order]..sort()));
+    });
+
+    test('android: artifacts land in build/e2e/<ts>/android/<suite>', () async {
+      final r = await e.run(['android', poc]);
+      final dir = e.runDir.path;
+      expect(File('$dir/android/e2e_poc_test/flutter_drive.log').existsSync(), isTrue);
+      expect(File('$dir/backend.log').existsSync(), isTrue);
+      expect(File('$dir/summary.txt').readAsStringSync(), contains('PASS android e2e_poc_test'));
+      final drive = e.callLines('flutter drive').single;
+      expect(drive, contains('shots=$dir/android/e2e_poc_test/screenshots'));
+      expect(drive, contains('outputs=$dir/android/e2e_poc_test'));
+      expect(r.stdout, contains('E2E artifacts: $dir'));
+    });
+
+    test('--keep leaves the started stack and emulator running', () async {
+      final r = await e.run(['android', '--keep', poc]);
+      expect(r.exitCode, 0);
+      expect(e.calls, isNot(contains(' stop')));
+      expect(e.calls, isNot(contains('emu kill')));
+      expect(e.calls, isNot(contains('reverse --remove')));
+    });
+
+    test('reuses a running stack and emulator without stopping them', () async {
+      File('${e.state}/running').writeAsStringSync('');
+      final r = await e.run(['android', poc], env: {
+        'STUB_ADB_DEVICES': r'emulator-5554\tdevice',
+        'E2E_KVM_DEVICE': '${e.root.path}/no-kvm', // not checked when reusing
+      });
+      expect(r.exitCode, 0, reason: '${r.stdout}\n${r.stderr}');
+      expect(r.stdout, contains('WARNING'));
+      expect(e.callLines('emulator -avd'), isEmpty);
+      expect(e.callLines('flutter drive').single, contains('-d emulator-5554'));
+      expect(e.calls, contains('adb -s emulator-5554 reverse --remove tcp:${e.apiPort}'));
+      expect(e.calls, isNot(contains('emu kill')));
+      expect(e.calls, isNot(contains('supabase --workdir ${e.workdir} stop')));
+    });
+
+    test('production SUPABASE_* in the environment never reach flutter', () async {
+      final r = await e.run(['android', poc], env: {
+        'SUPABASE_URL': 'https://prod.example.supabase.co',
+        'SUPABASE_KEY': 'prod-key',
+      });
+      expect(r.exitCode, 0);
+      for (final line in e.callLines('flutter')) {
+        expect(line, isNot(contains('prod.example')));
+        expect(line, isNot(contains('prod-key')));
+        expect(line, isNot(contains('SUPABASE_URL=')));
+      }
+    });
+
+    test('refuses a non-local API URL before running suites', () async {
+      final r = await e.run(['android', poc], env: {'STUB_API_URL': 'https://prod.example.supabase.co'});
+      expect(r.exitCode, 3);
+      expect(e.callLines('flutter drive'), isEmpty);
+      expect(e.calls, contains('supabase --workdir ${e.workdir} stop'));
+      expect(r.stdout, contains('E2E artifacts:'));
+    });
+
+    test('failing suite exits 1 and still tears down', () async {
+      final r = await e.run(['android', poc], env: {'STUB_FLUTTER_EXIT': '1'});
+      expect(r.exitCode, 1);
+      expect(File('${e.runDir.path}/summary.txt').readAsStringSync(), contains('FAIL android e2e_poc_test'));
+      expect(e.calls, contains('adb -s emulator-5584 emu kill'));
+      expect(e.calls, contains('supabase --workdir ${e.workdir} stop'));
+      expect(r.stdout, contains('E2E artifacts:'));
+    });
+
+    test('web: chromedriver + headless Chrome drive', () async {
+      final r = await e.run(['web', poc]);
+      expect(r.exitCode, 0, reason: '${r.stdout}\n${r.stderr}');
+      expect(e.calls, contains('chromedriver --port=${e.driverPort}'));
+      final drive = e.callLines('flutter drive').single;
+      for (final part in [
+        '--target=$poc -d web-server',
+        '--browser-name=chrome',
+        '--chrome-binary=${e.chrome}',
+        '--headless',
+        '--browser-dimension=412x915',
+        '--driver-port=${e.driverPort}',
+        '--dart-define-from-file=${e.envFile}',
+        '--dart-define=E2E=true',
+      ]) {
+        expect(drive, contains(part));
+      }
+      expect(File('${e.runDir.path}/web/e2e_poc_test/flutter_drive.log').existsSync(), isTrue);
+      expect(e.callLines('adb'), isEmpty);
+    });
+
+    test('all: backend once, web then android', () async {
+      final r = await e.run(['all', poc]);
+      expect(r.exitCode, 0, reason: '${r.stdout}\n${r.stderr}');
+      expect(e.callLines('supabase --workdir ${e.workdir} db reset'), hasLength(1));
+      final calls = e.calls;
+      expect(calls.indexOf('-d web-server'), lessThan(calls.indexOf('-d emulator-5584')));
+      expect(Directory('${e.runDir.path}/web').existsSync(), isTrue);
+      expect(Directory('${e.runDir.path}/android').existsSync(), isTrue);
+    });
+  });
 }
