@@ -2,15 +2,14 @@
 // stub executables first on PATH, so no Docker, emulator, Chrome or Supabase
 // is ever touched. includeParentEnvironment is false so a run inside the
 // docker/ dev container (ALLERGY_DEV_CONTAINER=1, /.dockerenv) still tests
-// the host path.
+// the host path. The dev-container path (`web` -> external backend through a
+// socat forward, #489) is tested with ALLERGY_DEV_CONTAINER=1 and stubs.
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
 final String runnerPath = File('../scripts/e2e/run.sh').absolute.path;
 
-const String webContainerMessage =
-    'Docker / Supabase not reachable in container — run E2E on the host (see #489)';
 const String androidContainerMessage = 'emulator not available in container';
 
 Future<int> freePort() async {
@@ -197,10 +196,59 @@ void main() {
   });
 
   group('dev container', () {
-    test('web fails fast via ALLERGY_DEV_CONTAINER', () async {
-      final r = await e.run(['web'], env: {'ALLERGY_DEV_CONTAINER': '1'});
+    const poc = 'integration_test/e2e_poc_test.dart';
+    const container = {'ALLERGY_DEV_CONTAINER': '1', 'E2E_BACKEND_HOST': 'localhost', 'STUB_WAIT_FORWARD': '1'};
+    bool alive(String pidFile) => Process.runSync('kill', ['-0', File(pidFile).readAsStringSync().trim()]).exitCode == 0;
+
+    test('web uses the host backend through a socat forward', () async {
+      e.writeEnvFile();
+      final r = await e.run(['web', poc], env: container);
+      expect(r.exitCode, 0, reason: '${r.stdout}\n${r.stderr}');
+      expect(e.callLines('socat').single,
+          'socat TCP-LISTEN:${e.apiPort},bind=127.0.0.1,fork,reuseaddr TCP:localhost:${e.apiPort}');
+      expect(r.stdout, contains('e2e: forwarding 127.0.0.1:${e.apiPort} -> localhost:${e.apiPort} (socat)'));
+      expect(e.callLines('supabase'), isEmpty);
+      expect(e.callLines('docker'), isEmpty);
+      expect(e.callLines('dart scripts/seed-e2e.dart'), isEmpty);
+      expect(e.callLines('flutter drive').single, contains('--dart-define-from-file=${e.envFile}'));
+      expect(alive('${e.state}/socat.pid'), isFalse);
+    });
+    test('the forward is stopped after a failing suite and with --keep', () async {
+      e.writeEnvFile();
+      final r = await e.run(['web', '--keep', poc], env: {...container, 'STUB_FLUTTER_EXIT': '1'});
+      expect(r.exitCode, 1);
+      expect(alive('${e.state}/socat.pid'), isFalse);
+    });
+    test('web reuses a forward that already listens on the API port', () async {
+      e.writeEnvFile();
+      final busy = await ServerSocket.bind(InternetAddress.loopbackIPv4, e.apiPort);
+      addTearDown(busy.close);
+      final r = await e.run(['web', poc], env: {...container, 'STUB_WAIT_FORWARD': ''});
+      expect(r.exitCode, 0, reason: '${r.stdout}\n${r.stderr}');
+      expect(e.callLines('socat'), isEmpty);
+      expect(e.callLines('curl'), hasLength(1));
+    });
+    test('web fails clearly when the host stack is down', () async {
+      e.writeEnvFile();
+      final r = await e.run(['web', poc], env: {...container, 'STUB_BACKEND_HTTP': '000'});
       expect(r.exitCode, 3);
-      expect(r.stderr, contains(webContainerMessage));
+      expect(r.stderr, contains(
+          'external Supabase backend not reachable at http://127.0.0.1:${e.apiPort} (forwarded to localhost:${e.apiPort}) — on the host run: just e2e-up, then just e2e-seed'));
+      expect(e.callLines('chromedriver'), isEmpty);
+      expect(e.callLines('flutter drive'), isEmpty);
+      expect(alive('${e.state}/socat.pid'), isFalse);
+    });
+    test('web without the host env file names the host steps', () async {
+      final r = await e.run(['web', poc], env: container);
+      expect(r.exitCode, 3);
+      expect(r.stderr, contains('${e.envFile} not found — bring the backend up on the host first'));
+      expect(e.calls, isEmpty);
+    });
+    test('web in a container without extra_hosts', () async {
+      e.writeEnvFile();
+      final r = await e.run(['web', poc], env: {...container, 'E2E_BACKEND_HOST': 'no-such-host.invalid'});
+      expect(r.exitCode, 3);
+      expect(r.stderr, contains('no-such-host.invalid does not resolve — recreate the container'));
       expect(e.calls, isEmpty);
     });
     test('android fails fast via the /.dockerenv marker', () async {
@@ -210,10 +258,11 @@ void main() {
       expect(r.stderr, contains(androidContainerMessage));
       expect(e.calls, isEmpty);
     });
-    test('all fails fast with the web message', () async {
+    test('all fails fast with the emulator message', () async {
       final r = await e.run(['all'], env: {'ALLERGY_DEV_CONTAINER': '1'});
       expect(r.exitCode, 3);
-      expect(r.stderr, contains(webContainerMessage));
+      expect(r.stderr, contains(androidContainerMessage));
+      expect(e.calls, isEmpty);
     });
     test('--help still works in the container', () async {
       expect((await e.run(['web', '--help'], env: {'ALLERGY_DEV_CONTAINER': '1'})).exitCode, 0);

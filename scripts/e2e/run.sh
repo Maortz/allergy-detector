@@ -4,12 +4,15 @@
 # on headless Chrome and/or an Android emulator, collects artifacts under the
 # git-ignored build/e2e/<timestamp>/<platform>/, and tears down only what it
 # started. `goldens` runs the golden-image tests (flutter test --tags golden).
+# `--external-backend` (implied for `web` in the docker/ dev container) uses an
+# already seeded stack via E2E_ENV_FILE, forwarding to the host's stack from
+# the container (#489).
 #
-# Usage: scripts/e2e/run.sh <web|android|all|goldens> [--keep] [suite ...]
+# Usage: scripts/e2e/run.sh <web|android|all|goldens> [--keep] [--external-backend] [suite ...]
 #
 # Exit codes: 0 all suites passed, 1 a suite (or goldens) failed, 2 usage
-# error, 3 environment / preflight / backend failure (including the docker/
-# dev-container fail-fast).
+# error, 3 environment / preflight / backend failure (including android/all in
+# the docker/ dev container and an unreachable external backend).
 #
 # See docs/testing/e2e-runner.md for targets, env knobs and artifacts.
 set -euo pipefail
@@ -107,8 +110,8 @@ fi
 # --- docker/ dev container ---------------------------------------------------
 if e2e_in_dev_container; then
   case "$target" in
-    web | all) e2e_die "Docker / Supabase not reachable in container — run E2E on the host (see #489)" ;;
-    android) e2e_die "emulator not available in container — run e2e-android on the host (see #489)" ;;
+    android | all) e2e_die "emulator not available in container — run e2e-android / e2e on the host; e2e-web works here against the host's backend (docs/testing/e2e-runner.md)" ;;
+    web) external=1 ;;
   esac
 fi
 
@@ -152,6 +155,7 @@ started_supabase=0
 booted_emulator=0
 reversed=0
 chromedriver_pid=""
+forward_pid=""
 serial=""
 failed=0
 
@@ -163,12 +167,21 @@ stop_chromedriver() {
   fi
 }
 
+stop_forward() {
+  if [ -n "$forward_pid" ]; then
+    kill "$forward_pid" 2>/dev/null || true
+    wait "$forward_pid" 2>/dev/null || true
+    forward_pid=""
+  fi
+}
+
 # EXIT trap: stop only what this run started (unless --keep), then print the
 # summary and the artifacts path. Keeps the original exit status.
 teardown() {
   local status=$?
   set +e
   stop_chromedriver
+  stop_forward
   if [ "$keep" -eq 0 ]; then
     if [ "$reversed" -eq 1 ]; then
       adb -s "$serial" reverse --remove "tcp:$E2E_API_PORT" || true
@@ -203,7 +216,15 @@ trap 'exit 130' INT TERM
 if [ "$external" -eq 1 ]; then
   backend_url="http://127.0.0.1:$E2E_API_PORT"
   via=""
-  # (Task 2: container forward goes here and sets via)
+  if e2e_in_dev_container; then
+    via=" (forwarded to $E2E_BACKEND_HOST:$E2E_API_PORT)"
+    if ! e2e_port_open "$E2E_API_PORT"; then
+      echo "e2e: forwarding 127.0.0.1:$E2E_API_PORT -> $E2E_BACKEND_HOST:$E2E_API_PORT (socat)"
+      socat "TCP-LISTEN:$E2E_API_PORT,bind=127.0.0.1,fork,reuseaddr" "TCP:$E2E_BACKEND_HOST:$E2E_API_PORT" \
+        >"$run_dir/forward.log" 2>&1 &
+      forward_pid=$!
+    fi
+  fi
   e2e_backend_healthy "$E2E_API_PORT" ||
     e2e_die "external Supabase backend not reachable at $backend_url$via — on the host run: just e2e-up, then just e2e-seed"
   echo "e2e: using the external backend at $backend_url (no up / reset / seed)"
