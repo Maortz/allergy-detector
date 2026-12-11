@@ -119,4 +119,17 @@ if [ "$target" = goldens ]; then
   exit 0
 fi
 
+# --- Preflight (everything is checked before any backend step) --------------
+workdir="${SUPABASE_WORKDIR:-$repo_root}"
+e2e_read_stack_config "$workdir"
+e2e_preflight_backend
+case "$target" in
+  web) e2e_preflight_web ;;
+  android) e2e_preflight_android ;;
+  all)
+    e2e_preflight_web
+    e2e_preflight_android
+    ;;
+esac
+
 e2e_die "not implemented"

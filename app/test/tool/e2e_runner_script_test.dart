@@ -219,4 +219,66 @@ void main() {
       expect((await e.run(['goldens'], env: {'STUB_FLUTTER_EXIT': '1'})).exitCode, 1);
     });
   });
+
+  group('preflight', () {
+    test('Docker not running', () async {
+      final r = await e.run(['web'], env: {'STUB_DOCKER_INFO_EXIT': '1'});
+      expect(r.exitCode, 3);
+      expect(r.stderr, contains('Docker is not running'));
+      expect(e.calls, isNot(contains('supabase --workdir')));
+    });
+    test('API port busy while the stack is down', () async {
+      final busy = await ServerSocket.bind(InternetAddress.loopbackIPv4, e.apiPort);
+      addTearDown(busy.close);
+      final r = await e.run(['web']);
+      expect(r.exitCode, 3);
+      expect(r.stderr, contains('port ${e.apiPort} is busy'));
+    });
+    test("a running stack's own port is not reported busy", () async {
+      File('${e.state}/running').writeAsStringSync('');
+      final busy = await ServerSocket.bind(InternetAddress.loopbackIPv4, e.apiPort);
+      addTearDown(busy.close);
+      final r = await e.run(['web'], env: {'STUB_DRIVER_VERSION': '157.0.1.2'});
+      expect(r.exitCode, 3);
+      expect(r.stderr, isNot(contains('is busy')));
+      expect(r.stderr, contains('different major versions'));
+    });
+    test('CHROME_EXECUTABLE that is not executable', () async {
+      final r = await e.run(['web'], env: {'CHROME_EXECUTABLE': '${e.root.path}/missing-chrome'});
+      expect(r.exitCode, 3);
+      expect(r.stderr, contains('CHROME_EXECUTABLE=${e.root.path}/missing-chrome is not an executable file'));
+    });
+    test('Chrome / chromedriver major version mismatch', () async {
+      final r = await e.run(['web'], env: {'STUB_DRIVER_VERSION': '157.0.1.2'});
+      expect(r.exitCode, 3);
+      expect(r.stderr, contains('Chrome 158.0.8127.107 and chromedriver 157.0.1.2 have different major versions'));
+    });
+    test('chromedriver port busy', () async {
+      final busy = await ServerSocket.bind(InternetAddress.loopbackIPv4, e.driverPort);
+      addTearDown(busy.close);
+      final r = await e.run(['web']);
+      expect(r.exitCode, 3);
+      expect(r.stderr, contains('chromedriver port ${e.driverPort} is busy'));
+    });
+    test('KVM unavailable', () async {
+      final r = await e.run(['android'], env: {'E2E_KVM_DEVICE': '${e.root.path}/no-kvm'});
+      expect(r.exitCode, 3);
+      expect(r.stderr, contains('KVM unavailable: ${e.root.path}/no-kvm does not exist'));
+    });
+    test('AVD missing', () async {
+      final r = await e.run(['android'], env: {'STUB_AVDS': 'other_avd'});
+      expect(r.exitCode, 3);
+      expect(r.stderr, contains("AVD 'pixel' not found"));
+    });
+    test('emulator binary missing', () async {
+      final r = await e.run(['android'], env: {'ANDROID_HOME': '${e.root.path}/no-sdk'});
+      expect(r.exitCode, 3);
+      expect(r.stderr, contains('Android emulator binary not found'));
+    });
+    test('all checks android preflight before starting anything', () async {
+      final r = await e.run(['all'], env: {'STUB_AVDS': 'other_avd'});
+      expect(r.exitCode, 3);
+      expect(e.calls, isNot(contains('supabase --workdir')));
+    });
+  });
 }
