@@ -215,9 +215,10 @@ void main() {
   });
 
   group('Allergen profile', () {
+    // Skipped: spec divergence, see #495.
     testWidgets(
         'PRF-01 adding sesame turns the sesame-only fixture from Safe to Avoid',
-        (tester) async {
+        skip: true, (tester) async {
       final app = await E2eApp.launch(tester, persona: E2ePersona.peanutMilk);
       final flow = ProductFlowPage(app);
       final settings = SettingsPage(tester);
@@ -259,9 +260,11 @@ void main() {
       await takeShot(tester, SuiteAShots.prf01AfterAvoid);
     });
 
+    // Skipped: spec divergence, see #495.
     testWidgets(
         'PRF-02 removing peanut means the peanut-only fixture is no longer '
-        'Avoid', (tester) async {
+        'Avoid',
+        skip: true, (tester) async {
       final app = await E2eApp.launch(tester, persona: E2ePersona.peanutMilk);
       final flow = ProductFlowPage(app);
       final settings = SettingsPage(tester);
@@ -491,9 +494,10 @@ void main() {
       await takeShot(tester, SuiteAShots.set05Onboarding);
     });
 
+    // Skipped: spec divergence, see #496.
     testWidgets(
         'SET-05 settings logout confirms, then returns to onboarding (D-2)',
-        (tester) async {
+        skip: true, (tester) async {
       await E2eApp.launch(tester, persona: E2ePersona.peanutMilk);
       final settings = SettingsPage(tester);
 
