@@ -7,6 +7,7 @@ Part of epic #425. This page describes how the `flutter drive` suites under `app
 ```
 app/integration_test/
   suite_a_test.dart            # one file per suite: the cases, tagged with their ids
+  suite_b_test.dart            # Suite B (#433): search, scan, allergen status
   support/
     fixtures/                  # the #428 fixture manifest (canonical location)
       e2e_fixture_data.dart    #   pure-Dart data, also read by the seed CLI
@@ -17,8 +18,14 @@ app/integration_test/
       main_shell_page.dart     #   bottom tabs, user drawer, Home chips, D-2 copy
       settings_page.dart       #   settings, allergen management, profile edit
       product_flow_page.dart   #   search → details, barcode → details
+      search_page.dart         #   active-search overlay: query, rows, row status + colour, states, scroll
+      product_details_page.dart #  status pill / avoid banner, chips, ingredients highlight, share, back
+      scan_page.dart           #   Scan tab: injected barcode, recently-scanned card
     suite_a/
       suite_a_shots.dart       # Suite A's screenshot ids (pure Dart)
+    suite_b/
+      suite_b_shots.dart       # Suite B's screenshot ids (pure Dart)
+      suite_b_queries.dart     # Suite B's search queries, pinned against the seed (pure Dart)
 ```
 
 - One page object per file. A new suite adds new page files, or adds methods to an existing page object. It never forks one.
@@ -50,6 +57,7 @@ Why: the web build of `flutter drive` roots its file system at `integration_test
 | `e2e_system.dart` | `pressSystemBack(tester)` | Sends the engine's `popRoute` message, then settles |
 | | `recordSystemNavigatorPop(tester)` | Records `SystemNavigator.pop` instead of exiting; removed by `addTearDown` |
 | | `setPlatformBrightness(tester, brightness)` | Sets `platformBrightnessTestValue`, then settles |
+| `e2e_share.dart` | `recordNativeShare(tester)`, `kSharePlusChannel` | Records share_plus `share` requests (Android) and answers success, so the app takes its native path and no OS sheet opens; removed by `addTearDown` |
 | `e2e_app.dart` | `E2eApp.launch(tester, persona:)` | Backend bootstrap, persona prefs, `TestTextInput` registered, platform brightness pinned to light, app mounted and settled (Home skeleton loaded, theme animation done) |
 | | `app.relaunch()` | Stands in for an app restart (section 4) |
 | | `app.waitForPrefs(predicate, reason:)` | Waits until the stored preferences match |
@@ -78,6 +86,10 @@ Never use fixed sleeps. Never `pumpAndSettle` without the cap. When a wait flake
 | `pressSystemBack` + `recordSystemNavigatorPop` | NAV-02 | `popRoute` on `flutter/navigation` is what Android's back key and the web engine's `popstate` handler deliver. At the root the framework calls `SystemNavigator.pop`; on Android that would exit the app (and end the test), so that one call is recorded and asserted. The browser-chrome back button cannot be pressed from inside the page. |
 | `E2EAppServices.barcodeInjector` | PRF-01, PRF-02 | Opens product details through the camera-scan path on both platforms (#430). PRF-01 needs it after sesame is added: the product becomes Avoid, and `peanutMilk`'s default filter hides Avoid products from lists (`settings-profile.md §5.3`). |
 | `E2eApp.relaunch` | ONB-04, SET-01, SET-03 | See section 4. |
+| `E2eBackend.network` (`E2eBackendSwitch`) | SRC-14, SRC-15 "backend stopped" | Same reason as ONB-07: a stopped Docker stack cannot be driven from the test process, and a shared stack must never be touched. SRC-15 calls `comeBack()` before retry. |
+| `E2EAppServices.clock` (`ManualClock.advance`) | SRC-15 "stale cache" | `SearchScreenContent` reads cache freshness from the injected clock (#430). Advancing it past `SearchCache.staleThreshold` makes the cached entry stale without waiting 30 minutes. |
+| `recordNativeShare` | DET-01 (Android) | A request on share_plus's channel is exactly what opens the native sheet. `integration_test` can neither see nor dismiss native UI (e2e-framework-decision.md), and an open sheet would cover later cases. The web part drives the real fallback path (clipboard toast). |
+| `E2EAppServices.barcodeInjector` | SCN-01, SCN-02 | The camera is disabled in E2E (#430); injection drives the same `onDetect` path as a real scan, on both platforms. |
 
 ## 6. Screenshots
 
@@ -96,6 +108,8 @@ Migration once #491 merges (tracked in a follow-up issue):
 2. Replace `takeShot` with `checkpoint`.
 3. Delete `e2e_screenshots.dart` and `e2e_shot.dart`, and update this section.
 
+Suite B (#433) uses the same interim helper (`SuiteBShots`). #497's migration covers it too.
+
 ## 7. Running Suite A
 
 Web, on a stack of your own. On a shared machine, never reset someone else's stack: `db reset` wipes it. Copy `<repo>/supabase` to `<scratch>/stack/supabase`, then in its `config.toml` give it its own `project_id` and move every `54xxx` port to a free range (for example `56xxx`). Then, from `<repo>`:
@@ -107,6 +121,8 @@ E2E_ARTIFACTS_ROOT=<scratch>/artifacts \
 E2E_CHROMEDRIVER_PORT=<free port> \
 scripts/e2e/run.sh web --keep suite_a_test.dart
 ```
+
+Suite B: the same commands with `suite_b_test.dart`.
 
 Afterwards: `supabase --workdir <scratch>/stack stop --no-backup`, then delete `<scratch>/stack`.
 
@@ -152,3 +168,39 @@ Personas are from the fixture manifest. Allergen names come from `E2eAllergens.*
 | SET-05 (settings) | `peanutMilk` | Confirm from Settings lands on onboarding with no Settings route left (D-2 `pushAndRemoveUntil`) | skipped → #496 |
 | NAV-01 | `peanutMilk` | Tabs `בית`, `סריקה`, `קהילה`, `מועדפים` right → left; each renders; each tab's State is kept (IndexedStack) | run |
 | NAV-02 | `peanutMilk` | Back closes the drawer, pops a two-level route, and at the root hands exit to the platform while the app stays mounted | run |
+
+
+## 9. Suite B cases
+
+Suite B (#433): search, scan and the allergen status computation. Every status assertion also checks the DD-16 colour token, read from the theme (`context.colors`), never a hex literal. Search results come back sorted by the backend (`name_he`, descending) and the list is lazy, so `SearchPage` scrolls a row into view before asserting it, and the filter cases collect every row before asserting absence.
+
+| ID | Persona | Asserted (spec) | Status |
+|---|---|---|---|
+| SRC-01 | `peanutMilkShowAll` | All 12 series rows reachable by scrolling, each with its status label + colour; the list scrolls (active-search-results) | run |
+| SRC-01 (row copy) | `peanutMilkShowAll` | Row context text `בטוח לצריכה` / `מכיל <allergen>` / `חשש ל<allergen>`, DD-3 Avoid label `להימנע` (§4.4/§6.4, glossary `#product-row` Variant B) | skipped → #499 |
+| SRC-02 | `peanutMilkShowAll` | Latin (`Crunchy Bites`) and mixed queries find the bidi product; name verbatim, RTL, English brand shown, no overflow | run |
+| SRC-03 | `peanutMilk` | `לא נמצאו תוצאות` + `נסה מילת חיפוש אחרת או סרוק ברקוד` + `search_off` (§5.3) | run |
+| SRC-04 | `peanutMilk` | Query `שו`: Safe + Caution listed, Avoid hidden (default filter) | run |
+| SRC-05 | `peanutMilkShowAll` | Query `שו`: Safe, Caution and Avoid listed; the three tokens are distinct | run |
+| SRC-06 | `safeOnly` | Query `שו`: only Safe listed | run |
+| SRC-07 | `peanutMilkShowAll` | Safe pill (`בטוח`, `ללא אלרגנים עבורך`, green tokens); `אלרגנים שנבדקו` with blue peanut + milk chips (product-details-safe) | run |
+| SRC-08 | `peanutMilkShowAll` | Caution pill (`זהירות`, `עלול להכיל אלרגנים`, amber tokens); amber milk chips; milk highlighted bold amber in ingredients (product-details-caution) | run |
+| SRC-09 | `peanutMilkShowAll` | Full-width red banner `הימנע – מכיל אלרגנים`; red detected chip; peanut highlighted bold red; no `אלרגנים שנבדקו` (product-details-avoid) | run |
+| SRC-10 | `peanutMilkShowAll` | Contains peanut + may-contain milk is Avoid (contains wins) | run |
+| SRC-11 | `peanutMilkShowAll` | Sesame-only product is Safe | run |
+| SRC-12 (row) | `noAllergens` | The every-allergen row is Safe (label + colour) | run |
+| SRC-12 | `noAllergens` | Every-allergen details: Safe pill, eight blue chips | skipped → #500 |
+| SRC-13 | `peanutMilkShowAll` | Long name stays inside its row; no brand line in row or details; image placeholder on details; no overflow | run |
+| SRC-13 (long name details) | `peanutMilkShowAll` | Long name wraps on details without overflow | skipped → #500 |
+| SRC-13 (row placeholder) | `peanutMilkShowAll` | Image-less row thumbnail is `Icons.fastfood` (glossary `#product-row`) | skipped → #499 |
+| SRC-14 | `peanutMilk`, backend down | A fresh cached query still shows its rows, no error state | run |
+| SRC-15 | `peanutMilk`, backend down, clock + 31 min | Stale cache: `שגיאה בטעינת תוצאות` + `נסה שוב`, no rows; after `comeBack` + retry the rows load | run |
+| SCN-01 | `peanutMilk` | Injected known barcode opens the product; it appears under `נסרק לאחרונה` (search-scan §7.4) | run |
+| SCN-01 (status) | `peanutMilk` | Scanned contains-peanut product is Avoid on details and in the recent-scan card | skipped → #495 |
+| SCN-02 | `peanutMilk` | Unknown barcode: SnackBar, no details, still on the Scan tab, recent scans still empty | run |
+| SCN-03 | `peanutMilk` | Camera denied state | skipped (native dialog; see e2e-framework-decision.md) |
+| DET-01 (Android) | `peanutMilk` | Share sends one share_plus `share` request whose text holds the Hebrew name + barcode; no clipboard toast | run (Android only) |
+| DET-01 (web) | `peanutMilk` | Share falls back to the clipboard toast `הקישור הועתק ללוח` (#391) | skipped → #501 |
+| DET-02 | `peanutMilk` | Back from details keeps the query and the scroll offset (±1 px); the row is still hit-testable | run |
+
+SCN-02: `search-scan.md` defines no not-found state, so the case asserts behaviour only.
