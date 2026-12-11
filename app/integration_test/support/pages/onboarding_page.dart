@@ -35,23 +35,32 @@ final class OnboardingPage {
       )
       .first;
 
-  /// Whether the card shows the DD-13 `check_circle` selection badge. The
-  /// card must be built (the grid is lazy; [toggle] scrolls to it).
-  bool isSelected(String allergenId) {
-    if (card(allergenId).evaluate().isEmpty) {
-      throw TestFailure('allergen card $allergenId is not built');
-    }
+  /// Whether the card shows the DD-13 `check_circle` selection badge. Scrolls
+  /// the card into view first: the grid is lazy and disposes cards scrolled
+  /// out of view.
+  Future<bool> isSelected(String allergenId) async {
+    await _scrollTo(allergenId);
     return find
-        .descendant(of: card(allergenId), matching: find.byIcon(Icons.check_circle))
+        .descendant(
+          of: card(allergenId),
+          matching: find.byIcon(Icons.check_circle),
+        )
         .evaluate()
         .isNotEmpty;
   }
 
-  Future<void> _scrollTo(String allergenId) => tester.scrollUntilVisible(
-        card(allergenId).hitTestable(),
-        120,
-        scrollable: _grid,
-      );
+  /// Brings the card into view: from the top of the grid, scrolling down
+  /// until it is hit-testable (the grid may already be scrolled past it).
+  Future<void> _scrollTo(String allergenId) async {
+    if (card(allergenId).hitTestable().evaluate().isNotEmpty) return;
+    tester.state<ScrollableState>(_grid).position.jumpTo(0);
+    await tester.pump();
+    await tester.scrollUntilVisible(
+      card(allergenId).hitTestable(),
+      120,
+      scrollable: _grid,
+    );
+  }
 
   Future<void> toggle(String allergenId) async {
     await _scrollTo(allergenId);

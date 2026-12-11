@@ -1,8 +1,9 @@
 import 'package:flutter_test/flutter_test.dart';
 
 /// Upper bound for any single E2E wait. Covers network latency against the
-/// local stack and AppShell's catalog retry backoff (about 2 s).
-const Duration kE2eTimeout = Duration(seconds: 20);
+/// local stack and AppShell's catalog error path with the backend down, which
+/// took about 23 s on web (measured, #432 ONB-07).
+const Duration kE2eTimeout = Duration(seconds: 45);
 
 /// Pumps 100 ms frames until [condition] holds, or fails after [timeout].
 Future<void> pumpUntil(

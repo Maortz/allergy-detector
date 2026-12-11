@@ -81,19 +81,19 @@ void main() {
 
       await page.toggle(_peanut.id);
       expect(page.counter(1), findsOneWidget);
-      expect(page.isSelected(_peanut.id), isTrue);
-      expect(page.isSelected(_milk.id), isFalse);
+      expect(await page.isSelected(_peanut.id), isTrue);
+      expect(await page.isSelected(_milk.id), isFalse);
 
       await page.toggle(_milk.id);
       expect(page.counter(2), findsOneWidget);
-      expect(page.isSelected(_peanut.id), isTrue);
-      expect(page.isSelected(_milk.id), isTrue);
+      expect(await page.isSelected(_peanut.id), isTrue);
+      expect(await page.isSelected(_milk.id), isTrue);
       await takeShot(tester, SuiteAShots.onb02Selected);
 
       await page.toggle(_milk.id);
       expect(page.counter(1), findsOneWidget);
-      expect(page.isSelected(_milk.id), isFalse);
-      expect(page.isSelected(_peanut.id), isTrue);
+      expect(await page.isSelected(_milk.id), isFalse);
+      expect(await page.isSelected(_peanut.id), isTrue);
 
       await page.toggle(_milk.id);
       expect(page.counter(2), findsOneWidget);
@@ -185,7 +185,7 @@ void main() {
       expect(tester.takeException(), isNull);
       expect(page.title, findsOneWidget);
       expect(page.counter(1), findsOneWidget);
-      expect(page.isSelected(_peanut.id), isTrue);
+      expect(await page.isSelected(_peanut.id), isTrue);
       await takeShot(tester, SuiteAShots.onb06AfterClose);
     });
 

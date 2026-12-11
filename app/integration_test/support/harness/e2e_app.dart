@@ -64,6 +64,10 @@ final class E2eApp {
               .isNotEmpty,
       reason: 'app shell to finish loading',
     );
+    // Let the shell finish its first data loads (the Home skeleton waits for
+    // the local scan history) and MaterialApp's 200 ms theme animation to the
+    // saved appearance.
+    await settle(tester);
     return E2eApp._(tester, services);
   }
 
