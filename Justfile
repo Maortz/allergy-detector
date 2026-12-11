@@ -179,6 +179,14 @@ e2e-parity:
 e2e-run $device="chrome":
     cd {{app_dir}} && flutter run --dart-define-from-file=e2e.env.json -d "$device"
 
+# Seed deterministic E2E fixtures into the local stack (after e2e-up).
+e2e-seed:
+    dart scripts/seed-e2e.dart
+
+# Grant profiles.is_admin to an anonymous uid on the local stack.
+e2e-admin $uid:
+    dart scripts/seed-e2e.dart --make-admin "$uid"
+
 # --- Diagnostics ---
 
 # Sanity-check the local dev environment.

@@ -20,7 +20,7 @@ are **not** device screenshots; on-device screenshot capture is #439.
 | Pixel ratio | `devicePixelRatio = 1.0`; phone 390×844, wide 1024×768 logical px | Small PNGs (about 1.2 MB for all 28). Wide crosses `AppBreakpoints.twoColumn` (600). |
 | Shadows | Real shadows (`debugDisableShadows = false` inside the `goldenTest` wrapper, restored in `finally`) | The flutter_test default draws elevation as solid black outlines, which looks like a bug in review. Linux-only baselines keep real shadows deterministic. |
 | Animations / clock | `E2EAppServices(clock: ManualClock(DateTime.utc(2026, 1, 15, 9)))` | Uses the #430 seams: frozen Scan-tab laser, no camera, and a deterministic greeting and relative times. |
-| Data | `GoldenFixtures` (test-side), with no network images | The fixture manifest (#428) is not landed yet. `GoldenFixtures` is the host-side stand-in, with a long Hebrew name, bidi names and many allergens. |
+| Data | `GoldenFixtures` (test-side) for the pilot goldens; new goldens may use the #428 manifest (`app/test_fixtures/e2e_fixtures.dart`, personas + products) | Pilot baselines keep `GoldenFixtures` so their PNGs do not churn; the manifest is the shared source for E2E data. |
 | Failures | `app/test/goldens/failures/` (written by `LocalFileComparator`), git-ignored | Easy to find. The path is printed in the failure message. |
 
 ## Layout and naming
