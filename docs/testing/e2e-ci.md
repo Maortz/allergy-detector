@@ -56,16 +56,18 @@ gh run download <run id> --repo Maortz/allergy-detector
 
 The repository is public, so standard GitHub-hosted runner minutes are free (the run's `timing` endpoint reports 0 billable ms).
 
-Cold-cache figures come from [run 48818952625](https://github.com/Maortz/allergy-detector/actions/runs/48818952625) (2026-12-11, all three jobs green). That run had no AVD snapshot yet, so `e2e-android` spent about 2m25s in `Create AVD snapshot`. No warm-cache run has been observed yet; the first nightly or the next push to a `run-e2e` PR provides it.
+Cold-cache figures come from [run 48818952625](https://github.com/Maortz/allergy-detector/actions/runs/48818952625) (2026-12-11, all three jobs green). That run had no AVD snapshot yet, so `e2e-android` spent about 2m25s in `Create AVD snapshot`.
+
+Warm-cache figures come from [run 48871921176](https://github.com/Maortz/allergy-detector/actions/runs/48871921176) (2026-12-11, all three jobs green). Every cache hit: Flutter SDK, pub, Gradle and the AVD snapshot (`avd-37.0-google_apis-x86_64-pixel_7-v1`, restored in about 40s). `Create AVD snapshot` was skipped.
 
 | Job | Cold cache | Warm cache |
 |---|---|---|
-| `goldens` | 2m29s (3 min) | not yet measured |
-| `e2e-web` | 5m49s (6 min) | not yet measured |
-| `e2e-android` | 10m40s (11 min) | not yet measured |
-| Total (Linux runner minutes) | 18m58s (20 min) | not yet measured |
+| `goldens` | 2m29s (3 min) | 2m07s (3 min) |
+| `e2e-web` | 5m49s (6 min) | 4m43s (5 min) |
+| `e2e-android` | 10m40s (11 min) | 9m27s (10 min) |
+| Total (Linux runner minutes) | 18m58s (20 min) | 16m17s (18 min) |
 
-Minutes in brackets are rounded up per job, the way GitHub meters runner minutes. The jobs run in parallel, so the run's wall-clock time is the slowest job: 10m43s cold. At cold-cache cost a nightly run uses about 20 runner minutes, about 600 a month.
+Minutes in brackets are rounded up per job, the way GitHub meters runner minutes. The jobs run in parallel, so the run's wall-clock time is the slowest job: 10m43s cold, 9m31s warm. Nightly runs normally hit the warm cache, so a nightly run uses about 18 runner minutes, about 540 a month (about 600 if every run were cold).
 
 Measure a run with:
 
