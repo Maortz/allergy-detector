@@ -4,7 +4,7 @@ Dart CLI tools for data and test infrastructure. Run them from the repo root.
 
 ## `seed-e2e.dart`: deterministic E2E fixtures (#428)
 
-Writes a fixed set of brands, products, product allergens and pending reviews into the **local** Supabase stack. Every row has a fixed UUID, a fixed barcode and a fixed timestamp, so every E2E run starts from the same data. The suites assert on the same values through the shared manifest (`app/test_fixtures/e2e_fixtures.dart`), so they never use magic strings.
+Writes a fixed set of brands, products, product allergens and pending reviews into the **local** Supabase stack. Every row has a fixed UUID, a fixed barcode and a fixed timestamp, so every E2E run starts from the same data. The suites assert on the same values through the shared manifest (`app/integration_test/support/fixtures/e2e_fixtures.dart`), so they never use magic strings.
 
 ```bash
 just e2e-up                                   # start + reset the local stack (#427)
@@ -46,9 +46,10 @@ Each run reads the product ids in scope, deletes their feedback reports (no casc
 | `darkMode` | yes | peanuts + dairy | default | dark |
 
 ```dart
-// test/<file>.dart or integration_test/<file>.dart:
+// integration_test/<suite>_test.dart (web-safe):
+import 'support/fixtures/e2e_fixtures.dart';
+// test/<file>.dart (re-export shim):
 import '../test_fixtures/e2e_fixtures.dart';
-// one folder deeper: import '../../test_fixtures/e2e_fixtures.dart';
 
 // widget / golden tests
 SharedPreferences.setMockInitialValues(E2ePersona.peanutMilk.prefs);
@@ -113,7 +114,7 @@ No fixture has an image: network images are nondeterministic (same rule as `docs
 
 ### How to add a fixture
 
-1. Add a `static const` to the right namespace in `app/test_fixtures/e2e_fixture_data.dart`, with the next id / barcode in its table code, and add it to `all`.
+1. Add a `static const` to the right namespace in `app/integration_test/support/fixtures/e2e_fixture_data.dart`, with the next id / barcode in its table code, and add it to `all`.
 2. Declare `expectedWithPeanutMilk` (products).
 3. Run `flutter test test/e2e_fixtures test/tool` from `app/`. The invariants catch id, barcode and name clashes.
 4. Update the tables in this README.
