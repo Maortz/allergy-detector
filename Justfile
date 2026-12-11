@@ -216,7 +216,8 @@ goldens:
 e2e-report *args:
     dart scripts/e2e-report.dart report "$@"
 
-# Promote the newest E2E run's checkpoint screenshots to the approved baseline.
+# Merge the newest E2E run's checkpoint screenshots into the approved baseline
+# (--replace: make the baseline exactly that run).
 [positional-arguments]
 e2e-approve *args:
     dart scripts/e2e-report.dart approve "$@"

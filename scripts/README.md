@@ -134,7 +134,8 @@ Builds `build/e2e/<ts>/report.html` from the checkpoint screenshots of an E2E ru
 ```bash
 just e2e-report                                 # or: dart scripts/e2e-report.dart report
 dart scripts/e2e-report.dart report --run build/e2e/<ts> --with-stitch
-just e2e-approve                                # promote the newest run to the baseline
+just e2e-approve                                # merge the newest run into the baseline
+just e2e-approve --replace                      # make the baseline exactly the newest run
 ```
 
 The logic lives in `app/tool/e2e_report.dart` and `app/tool/e2e_report/` (unit-tested in `app/test/tool/e2e_report_*_test.dart`). Details: `docs/testing/e2e-screenshots.md`.

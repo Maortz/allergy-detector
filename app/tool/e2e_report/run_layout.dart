@@ -4,7 +4,9 @@
 //   build/e2e/<UTC yyyymmddThhmmssZ>/<platform>/screens/<id>.png
 // The approved baseline (outside git, see docs/testing/e2e-screenshots.md):
 //   <baseline>/<platform>/screens/<id>.png
-//   <baseline>/baseline.json   ({run, approvedAt, screenshots})
+//   <baseline>/baseline.json   ({run, approvedAt, screenshots,
+//                                platforms: {<platform>: {run, approvedAt,
+//                                screenshots}}})
 //
 // `dart:` imports only: the report CLI runs on the plain Dart VM.
 import 'dart:collection';
@@ -68,12 +70,37 @@ String? approvedRunName(Directory baseline) {
   return json['run'] as String?;
 }
 
-/// Promotes [run]'s screenshots to the approved [baseline], replacing it.
+/// The outcome of [approveRun].
+final class ApproveResult {
+  const ApproveResult({required this.approved, required this.total});
+
+  /// Screenshots taken from the approved run.
+  final int approved;
+
+  /// Screenshots in the baseline after the approval.
+  final int total;
+}
+
+/// Promotes [run]'s screenshots to the approved [baseline].
 ///
-/// Stages next to the baseline first, then swaps. Refuses (deleting nothing)
-/// when [baseline] is a non-empty folder without `baseline.json`. Returns the
-/// number of screenshots copied.
-int approveRun(Directory run, Directory baseline, {DateTime? now}) {
+/// By default the run is merged into the baseline: each of its screenshots
+/// adds or overwrites that platform's checkpoint, and every other baseline
+/// screenshot is kept. So approving a single-platform run
+/// (`scripts/e2e/run.sh web`) or a partial suite run never drops the other
+/// platform's or the other suites' checkpoints. `baseline.json` records, per
+/// platform, the run that last updated it. With [replace], the baseline
+/// becomes exactly the run's screenshots (to prune renamed or retired
+/// checkpoints).
+///
+/// Builds the new baseline in a sibling staging folder first, then swaps it
+/// in. Refuses (deleting nothing) when [baseline] is a non-empty folder
+/// without `baseline.json`.
+ApproveResult approveRun(
+  Directory run,
+  Directory baseline, {
+  DateTime? now,
+  bool replace = false,
+}) {
   final screens = collectScreens(run);
   if (screens.isEmpty) {
     throw StateError('no checkpoint screenshots in ${run.path}');
@@ -86,29 +113,77 @@ int approveRun(Directory run, Directory baseline, {DateTime? now}) {
       '(no $baselineMetaFile)',
     );
   }
+  final runName = baseName(run);
+  final approvedAt = (now ?? DateTime.now()).toUtc().toIso8601String();
   // Without a trailing slash, so staging is a sibling, never a child.
   final basePath = baseline.absolute.path.replaceFirst(RegExp(r'/+$'), '');
   final staging = Directory('$basePath.staging');
   if (staging.existsSync()) staging.deleteSync(recursive: true);
-  var copied = 0;
-  for (final entry in screens.entries) {
-    for (final shot in entry.value.entries) {
-      final target = File(
-        '${staging.path}/${shot.key}/screens/${entry.key}.png',
-      );
-      target.parent.createSync(recursive: true);
-      shot.value.copySync(target.path);
-      copied++;
-    }
+
+  final previousPlatforms = replace
+      ? const <String, Object?>{}
+      : _platformSources(baseline);
+  final kept = replace
+      ? SplayTreeMap<String, Map<String, File>>()
+      : collectScreens(baseline);
+  _copyScreens(kept, staging);
+  final approved = _copyScreens(screens, staging);
+
+  final merged = collectScreens(staging);
+  final platforms = <String, Object?>{};
+  var total = 0;
+  for (final platform in e2ePlatforms) {
+    final count = merged.values.where((s) => s.containsKey(platform)).length;
+    if (count == 0) continue;
+    total += count;
+    final fromRun = screens.values.any((s) => s.containsKey(platform));
+    final source = fromRun
+        ? {'run': runName, 'approvedAt': approvedAt}
+        : previousPlatforms[platform] as Map<String, Object?>? ?? const {};
+    platforms[platform] = {
+      'run': source['run'],
+      'approvedAt': source['approvedAt'],
+      'screenshots': count,
+    };
   }
   File('${staging.path}/$baselineMetaFile').writeAsStringSync(
     const JsonEncoder.withIndent('  ').convert({
-      'run': baseName(run),
-      'approvedAt': (now ?? DateTime.now()).toUtc().toIso8601String(),
-      'screenshots': copied,
+      'run': runName,
+      'approvedAt': approvedAt,
+      'screenshots': total,
+      'platforms': platforms,
     }),
   );
   if (baseline.existsSync()) baseline.deleteSync(recursive: true);
   staging.renameSync(basePath);
+  return ApproveResult(approved: approved, total: total);
+}
+
+/// Copies [screens] to `<target>/<platform>/screens/<id>.png`, overwriting.
+/// Returns the number of files copied.
+int _copyScreens(Map<String, Map<String, File>> screens, Directory target) {
+  var copied = 0;
+  for (final entry in screens.entries) {
+    for (final shot in entry.value.entries) {
+      final file = File('${target.path}/${shot.key}/screens/${entry.key}.png');
+      file.parent.createSync(recursive: true);
+      shot.value.copySync(file.path);
+      copied++;
+    }
+  }
   return copied;
+}
+
+/// Platform → `{run, approvedAt}` from [baseline]'s `baseline.json`. A
+/// `baseline.json` without `platforms` attributes every platform to its
+/// top-level run. Empty when there is no baseline.
+Map<String, Object?> _platformSources(Directory baseline) {
+  final meta = File('${baseline.path}/$baselineMetaFile');
+  if (!meta.existsSync()) return const {};
+  final json = jsonDecode(meta.readAsStringSync()) as Map<String, Object?>;
+  if (json['platforms'] case final Map<String, Object?> platforms) {
+    return platforms;
+  }
+  final legacy = {'run': json['run'], 'approvedAt': json['approvedAt']};
+  return {for (final platform in e2ePlatforms) platform: legacy};
 }

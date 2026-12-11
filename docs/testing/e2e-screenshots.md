@@ -73,12 +73,20 @@ The thresholds live in `app/tool/e2e_report/pixel_diff.dart`. Review the report 
 
 ```bash
 just e2e-approve                                      # newest run
-dart scripts/e2e-report.dart approve [--run <dir>]
+dart scripts/e2e-report.dart approve [--run <dir>] [--replace]
 ```
 
 `approve` promotes the newest run with checkpoint screenshots (goldens-only runs are skipped) to the approved baseline.
 
-**Decision: the baseline lives outside git**, in `$HOME/.cache/allergy-detector/e2e-baseline/` (override with `E2E_BASELINE_DIR`). Layout: `<platform>/screens/<id>.png` plus `baseline.json` (`run`, `approvedAt`, `screenshots`).
+**Decision: `approve` merges the run into the baseline. It does not replace it.** Each screenshot in the run adds or overwrites that platform's checkpoint. Every other baseline screenshot is kept. So approving a single-platform run (`scripts/e2e/run.sh web` or `android`) or a partial suite run never drops the other platform or the other suites. Without the merge, the next report would show all of those checkpoints as `new` and lose the regression signal. A report of a single-platform run still lists the other platform's baseline frames as `removed` (not captured in this run). That is expected and does not change the baseline.
+
+Pass `--replace` to make the baseline exactly the run's screenshots. Use it after a checkpoint is renamed or retired, ideally on an `all` run, because a merge never deletes a baseline frame.
+
+**Decision: the baseline lives outside git**, in `$HOME/.cache/allergy-detector/e2e-baseline/` (override with `E2E_BASELINE_DIR`). Layout: `<platform>/screens/<id>.png` plus `baseline.json`:
+
+- `run` and `approvedAt`: the most recent approval (the report header shows this run);
+- `screenshots`: the total in the baseline;
+- `platforms`: per platform, the `run` that last updated it, its `approvedAt` and its `screenshots` count. A platform the approved run did not capture keeps its earlier entry.
 
 Why not git or Git LFS:
 
@@ -89,7 +97,7 @@ Why not git or Git LFS:
 
 Consequence: each machine approves its own baseline.
 
-Safety: `approve` copies into a sibling `<baseline>.staging` folder first and swaps it in at the end. It refuses to replace a non-empty folder that has no `baseline.json`, so a mistyped `E2E_BASELINE_DIR` never deletes anything.
+Safety: `approve` builds the new baseline (the kept screenshots plus the run's) in a sibling `<baseline>.staging` folder first and swaps it in at the end. It refuses to replace a non-empty folder that has no `baseline.json`, so a mistyped `E2E_BASELINE_DIR` never deletes anything.
 
 ## Stitch art column (`--with-stitch`)
 

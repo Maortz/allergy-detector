@@ -98,7 +98,7 @@ void main() {
       writeShot(run, 'android', _poc, solidPng(4, 4, _white));
       writeShot(run, 'web', _poc, solidPng(4, 4, _white));
       expect(cli(['approve']), 0);
-      expect(cli.out.toString(), contains('approved 20261211T100000Z as the baseline (2 screenshots)'));
+      expect(cli.out.toString(), contains('approved 20261211T100000Z: merged 2 screenshots into the baseline (2 in total)'));
       expect(File('${cli.home}/.cache/allergy-detector/e2e-baseline/baseline.json').existsSync(), isTrue);
       expect(cli(['report']), 0);
       expect(cli.out.toString(), contains('1 checkpoints: 0 changed, 0 new, 0 removed, 1 unchanged'));
@@ -112,6 +112,24 @@ void main() {
       expect(cli(['report'], env: env), 0);
       expect(cli.out.toString(), contains('1 checkpoints: 1 changed, 0 new, 0 removed, 0 unchanged'));
       expect(File('${cli.runs}/20261211T110000Z/report.html').readAsStringSync(), contains('<details class="row changed" id="$_poc" open>'));
+    });
+    test('a web-only approve keeps the android baseline; --replace drops it', () {
+      final env = {'HOME': cli.home, 'E2E_BASELINE_DIR': '${cli.root.path}/base'};
+      final all = cli.runDir('20261211T100000Z');
+      writeShot(all, 'android', _poc, solidPng(4, 4, _white));
+      writeShot(all, 'web', _poc, solidPng(4, 4, _white));
+      expect(cli(['approve'], env: env), 0);
+      writeShot(cli.runDir('20261211T110000Z'), 'web', _poc, solidPng(4, 4, _white));
+      expect(cli(['approve'], env: env), 0);
+      expect(cli.out.toString(), contains('approved 20261211T110000Z: merged 1 screenshots into the baseline (2 in total)'));
+      expect(File('${cli.root.path}/base/android/screens/$_poc.png').existsSync(), isTrue);
+      expect(cli(['approve', '--replace'], env: env), 0);
+      expect(cli.out.toString(), contains('approved 20261211T110000Z: replaced the baseline (1 screenshots)'));
+      expect(File('${cli.root.path}/base/android/screens/$_poc.png').existsSync(), isFalse);
+    });
+    test('--replace is an approve-only option', () {
+      expect(cli(['report', '--replace']), 2);
+      expect(cli.err.toString(), contains("unknown option '--replace'"));
     });
     test('refusing a non-baseline folder exits 1', () {
       writeShot(cli.runDir('20261211T100000Z'), 'web', _poc, solidPng(4, 4, _white));

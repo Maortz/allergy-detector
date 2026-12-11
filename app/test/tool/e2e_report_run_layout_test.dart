@@ -46,29 +46,109 @@ void main() {
   group('approveRun', () {
     final now = DateTime.utc(2026, 12, 11, 12);
 
+    final later = DateTime.utc(2026, 12, 11, 13);
+    Map<String, Object?> meta(Directory baseline) =>
+        jsonDecode(File('${baseline.path}/baseline.json').readAsStringSync()) as Map<String, Object?>;
+
     test('copies every screenshot and writes baseline.json', () {
       final run = Directory('${tempDir().path}/20261211T100000Z');
       writeShot(run, 'android', 'A-01-a', [1, 2]);
       writeShot(run, 'web', 'A-01-a', [3]);
       final baseline = Directory('${tempDir().path}/baseline');
-      expect(approveRun(run, baseline, now: now), 2);
+      final result = approveRun(run, baseline, now: now);
+      expect((result.approved, result.total), (2, 2));
       expect(File('${baseline.path}/android/screens/A-01-a.png').readAsBytesSync(), [1, 2]);
       expect(File('${baseline.path}/web/screens/A-01-a.png').readAsBytesSync(), [3]);
-      final meta = jsonDecode(File('${baseline.path}/baseline.json').readAsStringSync()) as Map<String, Object?>;
-      expect(meta, {'run': '20261211T100000Z', 'approvedAt': '2026-12-11T12:00:00.000Z', 'screenshots': 2});
+      expect(meta(baseline), {
+        'run': '20261211T100000Z',
+        'approvedAt': '2026-12-11T12:00:00.000Z',
+        'screenshots': 2,
+        'platforms': {
+          'android': {'run': '20261211T100000Z', 'approvedAt': '2026-12-11T12:00:00.000Z', 'screenshots': 1},
+          'web': {'run': '20261211T100000Z', 'approvedAt': '2026-12-11T12:00:00.000Z', 'screenshots': 1},
+        },
+      });
       expect(approvedRunName(baseline), '20261211T100000Z');
     });
-    test('replaces the previous baseline completely', () {
+    test('a web-only approval keeps the android baseline', () {
+      final baseline = Directory('${tempDir().path}/baseline');
+      final all = Directory('${tempDir().path}/20261211T100000Z');
+      writeShot(all, 'android', 'A-01-a', [1]);
+      writeShot(all, 'web', 'A-01-a', [2]);
+      approveRun(all, baseline, now: now);
+      final webOnly = Directory('${tempDir().path}/20261211T110000Z');
+      writeShot(webOnly, 'web', 'A-01-a', [3]);
+      final result = approveRun(webOnly, baseline, now: later);
+      expect((result.approved, result.total), (1, 2));
+      expect(File('${baseline.path}/android/screens/A-01-a.png').readAsBytesSync(), [1]);
+      expect(File('${baseline.path}/web/screens/A-01-a.png').readAsBytesSync(), [3]);
+      expect(approvedRunName(baseline), '20261211T110000Z');
+      expect(meta(baseline)['screenshots'], 2);
+      expect(meta(baseline)['platforms'], {
+        'android': {'run': '20261211T100000Z', 'approvedAt': '2026-12-11T12:00:00.000Z', 'screenshots': 1},
+        'web': {'run': '20261211T110000Z', 'approvedAt': '2026-12-11T13:00:00.000Z', 'screenshots': 1},
+      });
+    });
+    test('a partial-suite approval keeps the other checkpoints', () {
       final baseline = Directory('${tempDir().path}/baseline');
       final first = Directory('${tempDir().path}/20261211T100000Z');
+      writeShot(first, 'web', 'ONB-01-a', [1]);
+      writeShot(first, 'web', 'SRC-01-a', [2]);
+      approveRun(first, baseline, now: now);
+      final onboardingOnly = Directory('${tempDir().path}/20261211T110000Z');
+      writeShot(onboardingOnly, 'web', 'ONB-01-a', [3]);
+      approveRun(onboardingOnly, baseline, now: later);
+      expect(collectScreens(baseline).keys.toList(), ['ONB-01-a', 'SRC-01-a']);
+      expect(File('${baseline.path}/web/screens/ONB-01-a.png').readAsBytesSync(), [3]);
+      expect(File('${baseline.path}/web/screens/SRC-01-a.png').readAsBytesSync(), [2]);
+      expect((meta(baseline)['platforms'] as Map)['web'], {
+        'run': '20261211T110000Z',
+        'approvedAt': '2026-12-11T13:00:00.000Z',
+        'screenshots': 2,
+      });
+    });
+    test('re-approving a checkpoint overwrites it', () {
+      final baseline = Directory('${tempDir().path}/baseline');
+      final first = Directory('${tempDir().path}/20261211T100000Z');
+      writeShot(first, 'android', 'A-01-a', [1]);
+      approveRun(first, baseline, now: now);
+      final second = Directory('${tempDir().path}/20261211T110000Z');
+      writeShot(second, 'android', 'A-01-a', [9, 9]);
+      final result = approveRun(second, baseline, now: later);
+      expect((result.approved, result.total), (1, 1));
+      expect(File('${baseline.path}/android/screens/A-01-a.png').readAsBytesSync(), [9, 9]);
+    });
+    test('replace: true drops everything the run did not capture', () {
+      final baseline = Directory('${tempDir().path}/baseline');
+      final first = Directory('${tempDir().path}/20261211T100000Z');
+      writeShot(first, 'android', 'OLD-01-gone', [1]);
       writeShot(first, 'web', 'OLD-01-gone', [1]);
       approveRun(first, baseline, now: now);
       final second = Directory('${tempDir().path}/20261211T110000Z');
       writeShot(second, 'web', 'NEW-01-here', [2]);
-      approveRun(second, baseline, now: now);
-      expect(File('${baseline.path}/web/screens/OLD-01-gone.png').existsSync(), isFalse);
-      expect(File('${baseline.path}/web/screens/NEW-01-here.png').existsSync(), isTrue);
-      expect(approvedRunName(baseline), '20261211T110000Z');
+      final result = approveRun(second, baseline, now: later, replace: true);
+      expect((result.approved, result.total), (1, 1));
+      expect(collectScreens(baseline).keys.toList(), ['NEW-01-here']);
+      expect(Directory('${baseline.path}/android').existsSync(), isFalse);
+      expect(meta(baseline)['platforms'], {
+        'web': {'run': '20261211T110000Z', 'approvedAt': '2026-12-11T13:00:00.000Z', 'screenshots': 1},
+      });
+    });
+    test('a baseline.json without platforms falls back to its run', () {
+      final baseline = Directory('${tempDir().path}/baseline');
+      writeShot(baseline, 'android', 'A-01-a', [1]);
+      File('${baseline.path}/baseline.json').writeAsStringSync(
+        '{"run": "20261210T100000Z", "approvedAt": "2026-12-10T12:00:00.000Z", "screenshots": 1}',
+      );
+      final webOnly = Directory('${tempDir().path}/20261211T110000Z');
+      writeShot(webOnly, 'web', 'A-01-a', [2]);
+      approveRun(webOnly, baseline, now: later);
+      expect(File('${baseline.path}/android/screens/A-01-a.png').readAsBytesSync(), [1]);
+      expect((meta(baseline)['platforms'] as Map)['android'], {
+        'run': '20261210T100000Z',
+        'approvedAt': '2026-12-10T12:00:00.000Z',
+        'screenshots': 1,
+      });
     });
     test('refuses to replace a non-empty folder that is not a baseline', () {
       final run = Directory('${tempDir().path}/20261211T100000Z');

@@ -28,13 +28,16 @@ Commands:
   report    write <run>/report.html: one row per checkpoint with the Android
             and web screenshots, spec file + Stitch screen ID, and a pixel
             diff against the approved baseline (advisory)
-  approve   promote a run's checkpoint screenshots to the approved baseline
+  approve   merge a run's checkpoint screenshots into the approved baseline
+            (checkpoints and platforms the run did not capture are kept)
 
 Options:
   --run <dir>     run directory (default: the newest build/e2e/<ts>/ with
                   checkpoint screenshots)
   --with-stitch   report only: add a Stitch art column from the local art
                   cache (E2E_STITCH_ART_DIR)
+  --replace       approve only: make the baseline exactly the run's
+                  screenshots (drops everything the run did not capture)
   -h, --help      print this help
 
 Environment:
@@ -82,12 +85,15 @@ int runE2eReport(
 
   String? runArg;
   var withStitch = false;
+  var replace = false;
   for (var i = 1; i < args.length; i++) {
     final arg = args[i];
     if (arg == '--run' && i + 1 < args.length) {
       runArg = args[++i];
     } else if (arg == '--with-stitch' && command == 'report') {
       withStitch = true;
+    } else if (arg == '--replace' && command == 'approve') {
+      replace = true;
     } else {
       return usageError("unknown option '$arg'");
     }
@@ -132,10 +138,14 @@ int runE2eReport(
 
   if (command == 'approve') {
     try {
-      final copied = approveRun(run, baseline);
+      final result = approveRun(run, baseline, replace: replace);
       out.writeln(
-        'e2e-report: approved ${baseName(run)} as the baseline '
-        '($copied screenshots) in ${baseline.path}',
+        replace
+            ? 'e2e-report: approved ${baseName(run)}: replaced the baseline '
+                  '(${result.approved} screenshots) in ${baseline.path}'
+            : 'e2e-report: approved ${baseName(run)}: merged '
+                  '${result.approved} screenshots into the baseline '
+                  '(${result.total} in total) in ${baseline.path}',
       );
       return 0;
     } on StateError catch (e) {
