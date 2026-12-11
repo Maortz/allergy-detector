@@ -188,8 +188,10 @@ e2e-admin $uid:
     dart scripts/seed-e2e.dart --make-admin "$uid"
 
 # --- One-command E2E runner (issue #431, docs/testing/e2e-runner.md) ---
-# Flags: --keep (leave Supabase + emulator running), then optional suites.
-# Fails fast inside the docker/ dev container (run on the host, see #489).
+# Flags: --keep (leave Supabase + emulator running), --external-backend (use a
+# stack already up + seeded: just e2e-up, just e2e-seed), then optional suites.
+# In the docker/ dev container e2e-web uses the host's backend (#489);
+# e2e-android / e2e refuse there (no emulator).
 
 # Backend up + reset + seed, then run integration_test suites on headless Chrome.
 [positional-arguments]

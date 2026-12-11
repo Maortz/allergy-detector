@@ -50,6 +50,36 @@ e2e_preflight_backend() {
   fi
 }
 
+# --external-backend (#489): tools, the env file of a stack that is already up
+# and seeded (it must point at a local stack), and, inside the docker/ dev
+# container, socat and the backend host for the forward. Sets E2E_API_PORT
+# from the env file's SUPABASE_URL.
+e2e_preflight_external() {
+  local env_file="$1" url
+  command -v flutter >/dev/null 2>&1 || e2e_die "flutter not found on PATH"
+  command -v curl >/dev/null 2>&1 || e2e_die "curl not found on PATH"
+  [ -f "$env_file" ] ||
+    e2e_die "$env_file not found — bring the backend up on the host first: just e2e-up, then just e2e-seed"
+  url="$(sed -n -E 's/.*"SUPABASE_URL": "(http:\/\/(127\.0\.0\.1|localhost):[0-9]+)".*/\1/p' "$env_file" | head -n 1)"
+  [ -n "$url" ] || e2e_die "$env_file does not point at a local stack"
+  E2E_API_PORT="${url##*:}"
+  if e2e_in_dev_container; then
+    command -v socat >/dev/null 2>&1 ||
+      e2e_die "socat not found — rebuild the dev image (docker compose build, from docker/)"
+    getent hosts "$E2E_BACKEND_HOST" >/dev/null 2>&1 ||
+      e2e_die "$E2E_BACKEND_HOST does not resolve — recreate the container from the current docker/docker-compose.yml (extra_hosts): docker compose up -d --force-recreate"
+  fi
+}
+
+# Succeeds iff the stack's auth health endpoint on 127.0.0.1:<port> answers
+# with an HTTP 2xx (retries while a forward is still binding).
+e2e_backend_healthy() {
+  local code
+  code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 --retry 5 --retry-delay 1 \
+    --retry-max-time 15 --retry-connrefused "http://127.0.0.1:$1/auth/v1/health" 2>/dev/null || true)"
+  case "$code" in 2??) return 0 ;; *) return 1 ;; esac
+}
+
 # Succeeds iff $1 is an executable regular file.
 e2e_is_exe() {
   [ -f "$1" ] && [ -x "$1" ]
@@ -71,13 +101,19 @@ e2e_preflight_web() {
     e2e_is_exe "$CHROME_EXECUTABLE" || e2e_die "CHROME_EXECUTABLE=$CHROME_EXECUTABLE is not an executable file"
     E2E_CHROME="$CHROME_EXECUTABLE"
   else
-    local candidate
-    # Newest Chrome for Testing install (see docs/testing/e2e-framework-decision.md).
-    E2E_CHROME="$(
-      for candidate in "$HOME"/.cache/chrome-for-testing/*/chrome-linux64/chrome; do
-        if e2e_is_exe "$candidate"; then printf '%s\n' "$candidate"; fi
-      done | sort -V | tail -n 1
-    )"
+    local candidate cft_root
+    # Newest Chrome for Testing install (see docs/testing/e2e-framework-decision.md):
+    # the user's cache first, then the dev image's system root (#489). The
+    # newest is picked within one root only (sort -V across roots would compare
+    # path prefixes, not versions).
+    for cft_root in "$HOME/.cache/chrome-for-testing" "${E2E_CFT_SYSTEM_ROOT:-/opt/chrome-for-testing}"; do
+      E2E_CHROME="$(
+        for candidate in "$cft_root"/*/chrome-linux64/chrome; do
+          if e2e_is_exe "$candidate"; then printf '%s\n' "$candidate"; fi
+        done | sort -V | tail -n 1
+      )"
+      if [ -n "$E2E_CHROME" ]; then break; fi
+    done
     if [ -z "$E2E_CHROME" ]; then
       for candidate in google-chrome google-chrome-stable chromium chromium-browser; do
         if command -v "$candidate" >/dev/null 2>&1; then

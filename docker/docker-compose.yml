@@ -8,6 +8,13 @@ services:
     ports:
       # remote SSH access into the container (rootless sshd, key auth only)
       - "${SSH_PORT:-2222}:2222"
+    # in-container e2e-web (#489): the host's Supabase stack (just e2e-up). run.sh
+    # forwards 127.0.0.1:<api port> to host.docker.internal:<api port> with socat,
+    # so the localhost-only guards stay as they are. No Docker socket is mounted.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    # headless Chrome (e2e-web) crashes with Docker's default 64 MB /dev/shm
+    shm_size: "1gb"
     # whole repo mounted read-write — this is the blast radius of dangerous mode
     volumes:
       - ../:/workspace
@@ -36,9 +43,10 @@ services:
       - GITHUB_TOKEN=${GH_TOKEN:-}
       # set ENABLE_CRON=1 to auto-start the autonomous orchestrators on boot
       - ENABLE_CRON=${ENABLE_CRON:-0}
-      # marks the dev container: scripts/e2e/run.sh web|android fail fast here
-      # (no Docker socket / emulator; in-container web E2E is #489). The
-      # runner also checks /.dockerenv, so older containers are covered too.
+      # marks the dev container: scripts/e2e/run.sh runs web against the host's
+      # backend (--external-backend, #489) and refuses android/all (no
+      # emulator). The runner also checks /.dockerenv, so older containers are
+      # covered too.
       - ALLERGY_DEV_CONTAINER=1
       # inject a git credential helper purely via env (no rebuild, no file):
       # any github.com https push/pull authenticates with the PAT above
