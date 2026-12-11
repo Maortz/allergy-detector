@@ -54,14 +54,18 @@ gh run download <run id> --repo Maortz/allergy-detector
 
 ## Runtime and cost
 
-The repository is public, so standard GitHub-hosted runner minutes are free.
+The repository is public, so standard GitHub-hosted runner minutes are free (the run's `timing` endpoint reports 0 billable ms).
 
-| Job | Cold cache (min) | Warm cache (min) |
+Cold-cache figures come from [run 48818952625](https://github.com/Maortz/allergy-detector/actions/runs/48818952625) (2026-12-11, all three jobs green). That run had no AVD snapshot yet, so `e2e-android` spent about 2m25s in `Create AVD snapshot`. No warm-cache run has been observed yet; the first nightly or the next push to a `run-e2e` PR provides it.
+
+| Job | Cold cache | Warm cache |
 |---|---|---|
-| `goldens` | — | — |
-| `e2e-web` | — | — |
-| `e2e-android` | — | — |
-| Total (Linux runner minutes) | — | — |
+| `goldens` | 2m29s (3 min) | not yet measured |
+| `e2e-web` | 5m49s (6 min) | not yet measured |
+| `e2e-android` | 10m40s (11 min) | not yet measured |
+| Total (Linux runner minutes) | 18m58s (20 min) | not yet measured |
+
+Minutes in brackets are rounded up per job, the way GitHub meters runner minutes. The jobs run in parallel, so the run's wall-clock time is the slowest job: 10m43s cold. At cold-cache cost a nightly run uses about 20 runner minutes, about 600 a month.
 
 Measure a run with:
 
