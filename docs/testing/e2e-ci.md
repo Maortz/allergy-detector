@@ -1,0 +1,84 @@
+# E2E and goldens in GitHub Actions (issue #440)
+
+Part of epic #425. `.github/workflows/e2e.yml` runs the one-command runner ([e2e-runner.md](e2e-runner.md)) on `ubuntu-latest`.
+
+**Non-blocking:** every job has `continue-on-error: true`. None is a required check, so the merge gate is still the three `CI` jobs (`Analyze, Test & Build (web)`, `Build debug APK`, `Build iOS (no codesign)`).
+
+## When it runs
+
+| Trigger | How |
+|---|---|
+| Nightly | 02:30 UTC on `master` (`schedule`). |
+| Manual | Actions → E2E → Run workflow, or `gh workflow run e2e.yml --repo Maortz/allergy-detector --ref <branch>`. This works only once the workflow exists on `master`. |
+| PR | Add the `run-e2e` label. Every later push re-runs it, and a newer push cancels the running run. Remove the label to stop. |
+
+Other label changes never start or cancel a run. A `labeled` event for any other label gets its own concurrency group, and the `if` gate on every job skips it.
+
+GitHub disables scheduled workflows on public repositories after 60 days without repository activity. Re-enable it from the Actions tab.
+
+## Jobs
+
+| Job | What it does | Timeout |
+|---|---|---|
+| `goldens` | `scripts/e2e/run.sh goldens` (`flutter test --tags golden`). No backend. | 20 min |
+| `e2e-web` | Supabase CLI 2.121.0 → `supabase start -x …` → `scripts/e2e/run.sh web` on the preinstalled Chrome + chromedriver. | 45 min |
+| `e2e-android` | KVM → Supabase → cached AVD snapshot (API 37.0 `google_apis` x86_64 `pixel_7`, 3 GB, matching the local `pixel` AVD) → `reactivecircus/android-emulator-runner` → `scripts/e2e/run.sh android` (reuses `emulator-5554` and adds the `adb reverse`). | 60 min |
+
+The pins match `ci.yml`: Flutter 3.47.7, the same pub cache key, and Temurin 17 plus the Gradle cache in `e2e-android` (the only job that runs Gradle). `app/test/tool/e2e_workflow_test.dart` fails CI's blocking Test step if they drift.
+
+## Supabase services
+
+Both backend jobs pre-start the stack with only the services the app uses:
+
+```
+supabase start -x studio,mailpit,logflare,vector,imgproxy,edge-runtime,supavisor,postgres-meta,realtime
+```
+
+That keeps Postgres, Kong (the API gateway), GoTrue (anonymous sign-in), PostgREST (all queries) and Storage (product photos). The app uses no Realtime and no Edge Functions.
+
+If a suite starts to use Realtime or Edge Functions, remove `realtime` / `edge-runtime` from the list in **both** jobs and from `excludedSupabaseServices` in the test.
+
+The runner's own `supabase start` is then a no-op, and it resets and seeds this stack. The stack is ephemeral, so the runner's `WARNING: Supabase project '…' is already running; db reset will wipe its data …` line is expected.
+
+## Artifacts
+
+Each job uploads `build/e2e/` as `<job>-<run id>-<attempt>` (for example `e2e-web-123456789-1`), kept 14 days. The upload runs even after a failed step. If nothing was written, it warns instead of failing.
+
+Contents (see [e2e-runner.md](e2e-runner.md#artifacts)): `backend.log`, `summary.txt`, `flutter_drive.log` per suite, screenshots, `logcat.txt`, `goldens/results.json` and the `goldens/failures/` diff images. Once #439 lands, the run directory also has `report.html`; no workflow change is needed.
+
+Download:
+
+```bash
+gh run download <run id> --repo Maortz/allergy-detector
+```
+
+## Runtime and cost
+
+The repository is public, so standard GitHub-hosted runner minutes are free.
+
+| Job | Cold cache (min) | Warm cache (min) |
+|---|---|---|
+| `goldens` | — | — |
+| `e2e-web` | — | — |
+| `e2e-android` | — | — |
+| Total (Linux runner minutes) | — | — |
+
+Measure a run with:
+
+```bash
+gh run view <run id> --repo Maortz/allergy-detector --json jobs
+gh api repos/Maortz/allergy-detector/actions/runs/<run id>/timing
+```
+
+## Promotion to blocking
+
+This is a separate maintainer decision after at least two weeks of green nightlies. It would mean removing `continue-on-error` from the job, adding its check name to merge-verdict's required checks (`.claude/skills/merge-verdict/SKILL.md`), and possibly moving it into `ci.yml`. It is not part of #440.
+
+## Troubleshooting
+
+| Symptom | Fix |
+|---|---|
+| `Enable KVM` fails on `[ -r /dev/kvm ] && [ -w /dev/kvm ]` | No KVM on the runner image. Re-run, and report it if it persists. |
+| `Chrome … and chromedriver … have different major versions` | Runner image drift. Pin Chrome with `browser-actions/setup-chrome` and set `CHROME_EXECUTABLE` / `CHROMEDRIVER`. |
+| `backend setup failed` | Read `backend.log` in the artifact. |
+| An AVD snapshot that stops booting | Bump the `-v1` suffix of the AVD cache key. |

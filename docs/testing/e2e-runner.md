@@ -136,6 +136,10 @@ The runner detects the container through `ALLERGY_DEV_CONTAINER=1` (set by `dock
 
 Running web E2E inside the container is follow-up #489.
 
+## CI
+
+`.github/workflows/e2e.yml` (#440) runs the `goldens`, `web` and `android` targets on GitHub Actions, non-blocking: nightly, on demand, and on PRs with the `run-e2e` label. See [e2e-ci.md](e2e-ci.md).
+
 ## Environment variables
 
 | Variable | Default | Meaning |

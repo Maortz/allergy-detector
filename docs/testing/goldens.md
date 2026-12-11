@@ -120,8 +120,11 @@ git-ignored. Delete it after inspecting.
 ## CI
 
 Goldens are excluded from the blocking `Test` step in `.github/workflows/ci.yml`
-via `--exclude-tags golden`. #440 adds a non-blocking goldens job on
-`ubuntu-latest` with the same pinned Flutter.
+via `--exclude-tags golden`. They run in the non-blocking `goldens` job of
+`.github/workflows/e2e.yml` (#440): nightly, on demand, and on PRs with the
+`run-e2e` label, on `ubuntu-latest` with the same pinned Flutter. Every run
+uploads `build/e2e/`, including the diff images (`goldens/failures/`) of a
+failing golden. See [e2e-ci.md](e2e-ci.md).
 
 ## Stability
 
