@@ -13,6 +13,7 @@
 import 'package:app/core/app_keys.dart';
 import 'package:app/core/prefs_keys.dart';
 import 'package:app/models/allergen.dart';
+import 'package:app/screens/allergen_management_screen.dart';
 import 'package:app/screens/drawer_user_screen.dart';
 import 'package:app/screens/home_screen.dart';
 import 'package:app/screens/onboarding_screen.dart';
@@ -503,6 +504,100 @@ void main() {
       // D-2: confirm navigates to onboarding with pushAndRemoveUntil.
       expect(find.byType(SettingsScreen), findsNothing);
       await takeShot(tester, SuiteAShots.set05SettingsOnboarding);
+    });
+  });
+
+  group('Navigation', () {
+    testWidgets(
+        'NAV-01 the four bottom tabs render in RTL order and keep their state',
+        (tester) async {
+      await E2eApp.launch(tester, persona: E2ePersona.peanutMilk);
+      final shell = MainShellPage(tester);
+
+      // Glossary bottom-nav order, RTL: each label sits left of the previous.
+      final xs = [
+        for (final l in MainShellPage.tabLabels)
+          tester
+              .getCenter(find.descendant(
+                of: find.byType(NavigationBar),
+                matching: find.text(l),
+              ))
+              .dx,
+      ];
+      for (var i = 1; i < xs.length; i++) {
+        expect(xs[i], lessThan(xs[i - 1]), reason: MainShellPage.tabLabels[i]);
+      }
+
+      final before = [
+        for (final t in MainShellPage.tabScreens)
+          tester.state(find.byType(t, skipOffstage: false)),
+      ];
+      const shots = [
+        SuiteAShots.nav01Home,
+        SuiteAShots.nav01Scan,
+        SuiteAShots.nav01Community,
+      ];
+      for (var i = 0; i < MainShellPage.tabScreens.length; i++) {
+        await shell.selectTab(i);
+        expect(shell.selectedTab, i);
+        for (var j = 0; j < MainShellPage.tabScreens.length; j++) {
+          // The other tabs are offstage in the IndexedStack.
+          expect(
+            find.byType(MainShellPage.tabScreens[j]),
+            i == j ? findsOneWidget : findsNothing,
+            reason: 'tab $i selected, screen $j',
+          );
+        }
+        if (i < shots.length) await takeShot(tester, shots[i]);
+      }
+
+      await shell.selectTab(0);
+      for (var i = 0; i < MainShellPage.tabScreens.length; i++) {
+        // The IndexedStack keeps each tab's State.
+        expect(
+          identical(
+            tester.state(
+                find.byType(MainShellPage.tabScreens[i], skipOffstage: false)),
+            before[i],
+          ),
+          isTrue,
+          reason: '${MainShellPage.tabScreens[i]}',
+        );
+      }
+    });
+
+    testWidgets(
+        'NAV-02 system back pops pushed routes and the drawer, and root back '
+        'keeps the app mounted', (tester) async {
+      await E2eApp.launch(tester, persona: E2ePersona.peanutMilk);
+      final shell = MainShellPage(tester);
+      final settings = SettingsPage(tester);
+
+      // Drawer (nav-drawer-user §5.1): back closes it.
+      await shell.openDrawer();
+      await pressSystemBack(tester);
+      expect(find.byType(DrawerUserScreen), findsNothing);
+      expect(shell.shell, findsOneWidget);
+
+      // A two-level pushed route.
+      await settings.open();
+      await settings.openAllergenManagement();
+      await pressSystemBack(tester);
+      expect(find.byType(AllergenManagementScreen), findsNothing);
+      expect(find.byType(SettingsScreen), findsOneWidget);
+      await pressSystemBack(tester);
+      expect(find.byType(SettingsScreen), findsNothing);
+      expect(find.byType(HomeScreen), findsOneWidget);
+      await takeShot(tester, SuiteAShots.nav02Back);
+
+      // Root: the app hands exit to the platform and stays mounted, never a
+      // blank navigator. The browser-chrome back button and the engine's page
+      // exit are host-level and not driven here.
+      final pops = recordSystemNavigatorPop(tester);
+      await pressSystemBack(tester);
+      expect(pops, hasLength(1));
+      expect(shell.shell, findsOneWidget);
+      expect(find.byType(HomeScreen), findsOneWidget);
     });
   });
 }
