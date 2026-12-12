@@ -66,7 +66,10 @@ exit 0''');
     env.stub('${env.stubs}/flutter',
         'echo "flutter \$* | pwd=\$PWD | shots=\${E2E_SCREENSHOT_DIR:-} | outputs=\${FLUTTER_TEST_OUTPUTS_DIR:-}" >> "\$STUB_STATE/calls.log"\n'
         'exit "\${STUB_FLUTTER_EXIT:-0}"');
-    env.stub('${env.stubs}/dart', '$log\nexit 0');
+    env.stub('${env.stubs}/dart', '''
+$log
+if [ "\$1" = scripts/e2e-report.dart ]; then exit "\${STUB_REPORT_EXIT:-0}"; fi
+exit 0''');
     // "Ready" only once the chromedriver stub has logged, so a fast run can
     // never kill it before its calls.log line exists.
     env.stub('${env.stubs}/curl', r'exec grep -q "^chromedriver " "$STUB_STATE/calls.log"');
@@ -214,6 +217,7 @@ void main() {
       expect(File('$dir/goldens/flutter_test.log').existsSync(), isTrue);
       expect(r.stdout, contains('E2E artifacts: $dir'));
       expect(e.calls, isNot(contains('docker')));
+      expect(e.callLines('dart scripts/e2e-report.dart'), isEmpty);
     });
     test('a golden failure exits 1', () async {
       expect((await e.run(['goldens'], env: {'STUB_FLUTTER_EXIT': '1'})).exitCode, 1);
@@ -319,7 +323,7 @@ void main() {
       expect(File('$dir/backend.log').existsSync(), isTrue);
       expect(File('$dir/summary.txt').readAsStringSync(), contains('PASS android e2e_poc_test'));
       final drive = e.callLines('flutter drive').single;
-      expect(drive, contains('shots=$dir/android/e2e_poc_test/screenshots'));
+      expect(drive, contains('shots=$dir/android/screens'));
       expect(drive, contains('outputs=$dir/android/e2e_poc_test'));
       expect(r.stdout, contains('E2E artifacts: $dir'));
     });
@@ -406,6 +410,30 @@ void main() {
       expect(calls.indexOf('-d web-server'), lessThan(calls.indexOf('-d emulator-5584')));
       expect(Directory('${e.runDir.path}/web').existsSync(), isTrue);
       expect(Directory('${e.runDir.path}/android').existsSync(), isTrue);
+    });
+
+    test('all: one UX report after both platforms, from the repo root', () async {
+      final r = await e.run(['all', poc]);
+      expect(r.exitCode, 0, reason: '${r.stdout}\n${r.stderr}');
+      final dir = e.runDir.path;
+      expect(e.callLines('dart scripts/e2e-report.dart'), ['dart scripts/e2e-report.dart report --run $dir']);
+      final calls = e.calls;
+      expect(calls.indexOf('-d emulator-5584'), lessThan(calls.indexOf('dart scripts/e2e-report.dart')));
+      expect(calls.indexOf('dart scripts/e2e-report.dart'), lessThan(calls.indexOf('adb -s emulator-5584 emu kill')));
+      expect(File('$dir/report.log').existsSync(), isTrue);
+      expect(e.callLines('flutter drive').every((l) => l.contains('shots=$dir/web/screens') || l.contains('shots=$dir/android/screens')), isTrue);
+    });
+
+    test('a failing suite still gets a report', () async {
+      final r = await e.run(['web', poc], env: {'STUB_FLUTTER_EXIT': '1'});
+      expect(r.exitCode, 1);
+      expect(e.callLines('dart scripts/e2e-report.dart'), hasLength(1));
+    });
+
+    test('a failing report only warns', () async {
+      final r = await e.run(['web', poc], env: {'STUB_REPORT_EXIT': '1'});
+      expect(r.exitCode, 0, reason: '${r.stdout}\n${r.stderr}');
+      expect(r.stderr, contains('e2e: WARNING: UX report generation failed'));
     });
   });
 }
