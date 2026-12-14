@@ -17,6 +17,7 @@ import '../widgets/state_view.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_typography.dart';
+import '../utils/search_request_tracker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 class SearchScreenContent extends StatefulWidget {
@@ -77,6 +78,11 @@ class _SearchScreenContentState extends State<SearchScreenContent> {
   int _currentPage = 0;
   bool _hasMore = true;
 
+  /// Numbers list requests so only the latest one is applied (#512).
+  final _requests = SearchRequestTracker();
+
+  bool _isLatest(int requestId) => mounted && _requests.isLatest(requestId);
+
   @override
   void initState() {
     super.initState();
@@ -87,27 +93,27 @@ class _SearchScreenContentState extends State<SearchScreenContent> {
   }
 
   Future<void> _loadInitialProducts() async {
+    final requestId = _requests.begin('');
     setState(() {
       _isLoading = true;
+      _isLoadingMore = false;
       _error = null;
     });
 
     try {
       final results = await _productService.searchProducts('');
-      if (mounted) {
-        setState(() {
-          _results = results;
-          _isLoading = false;
-          _hasMore = results.length >= 20;
-        });
-      }
+      if (!_isLatest(requestId)) return;
+      setState(() {
+        _results = results;
+        _isLoading = false;
+        _hasMore = results.length >= 20;
+      });
     } catch (e) {
-      if (mounted) {
-        setState(() {
-          _error = _friendlyErrorMessage(e);
-          _isLoading = false;
-        });
-      }
+      if (!_isLatest(requestId)) return;
+      setState(() {
+        _error = _friendlyErrorMessage(e);
+        _isLoading = false;
+      });
     }
   }
 
@@ -130,39 +136,46 @@ class _SearchScreenContentState extends State<SearchScreenContent> {
   Future<void> _loadMore() async {
     if (_isLoadingMore || !_hasMore || _searchController.text.trim().isEmpty) return;
 
+    final requestId = _requests.latestId;
+    final query = _searchController.text.trim();
     setState(() => _isLoadingMore = true);
 
     try {
       final moreResults = await _productService.searchProducts(
-        _searchController.text.trim(),
+        query,
         page: _currentPage + 1,
       );
-      if (mounted) {
-        setState(() {
-          if (moreResults.isEmpty) {
-            _hasMore = false;
-          } else {
-            _results.addAll(moreResults);
-            _currentPage++;
-          }
-          _isLoadingMore = false;
-        });
-        await SearchCache.save(
-          _searchController.text.trim(),
-          _results,
-          now: _clock.now(),
-        );
-      }
+      if (!_isLatest(requestId)) return;
+      setState(() {
+        if (moreResults.isEmpty) {
+          _hasMore = false;
+        } else {
+          _results.addAll(moreResults);
+          _currentPage++;
+        }
+        _isLoadingMore = false;
+      });
+      await SearchCache.save(
+        query,
+        _results,
+        now: _clock.now(),
+      );
     } catch (e) {
-      if (mounted) {
-        setState(() => _isLoadingMore = false);
-      }
+      if (!_isLatest(requestId)) return;
+      setState(() => _isLoadingMore = false);
     }
   }
 
-  Future<void> _onSearchChanged() async {
+  /// Controller listener. The controller also notifies on selection-only
+  /// changes (the caret placed on first focus); those must not start a request
+  /// (#512).
+  void _onSearchChanged() {
     final query = _searchController.text.trim();
+    if (!_requests.isNewQuery(query)) return;
+    _search(query);
+  }
 
+  Future<void> _search(String query) async {
     if (query.isEmpty) {
       setState(() {
         _error = null;
@@ -174,8 +187,10 @@ class _SearchScreenContentState extends State<SearchScreenContent> {
       return;
     }
 
+    final requestId = _requests.begin(query);
     setState(() {
       _isLoading = true;
+      _isLoadingMore = false;
       _error = null;
       _isStaleData = false;
       _currentPage = 0;
@@ -185,35 +200,33 @@ class _SearchScreenContentState extends State<SearchScreenContent> {
     try {
       final results = await _productService.searchProducts(query);
       await SearchCache.save(query, results, now: _clock.now());
-      if (mounted) {
-        setState(() {
-          _results = results;
-          _isLoading = false;
-          _hasMore = results.length >= 20;
-        });
-      }
+      if (!_isLatest(requestId)) return;
+      setState(() {
+        _results = results;
+        _isLoading = false;
+        _hasMore = results.length >= 20;
+      });
     } catch (e) {
       final cached = await SearchCache.load(query, now: _clock.now());
-      if (mounted) {
-        setState(() {
-          if (cached != null && cached.isNotEmpty) {
-            _results = cached;
-            _isStaleData = true;
-            _error = null;
-          } else {
-            _results = [];
-            _error = _friendlyErrorMessage(e);
-          }
-          _isLoading = false;
-        });
-      }
+      if (!_isLatest(requestId)) return;
+      setState(() {
+        if (cached != null && cached.isNotEmpty) {
+          _results = cached;
+          _isStaleData = true;
+          _error = null;
+        } else {
+          _results = [];
+          _error = _friendlyErrorMessage(e);
+        }
+        _isLoading = false;
+      });
     }
   }
 
-  /// Explicit retry entry point for the error/stale StateViews. Delegates to
-  /// [_onSearchChanged] for now, but gives the retry path its own name so it can
-  /// diverge from the keyboard listener (e.g. debounce) without breaking retry.
-  void _retrySearch() => _onSearchChanged();
+  /// Explicit retry entry point for the error/stale StateViews. Calls [_search]
+  /// directly and skips the listener's unchanged-query check on purpose, so the
+  /// same query is requested again (#512).
+  void _retrySearch() => _search(_searchController.text.trim());
 
   String _friendlyErrorMessage(dynamic error) {
     final msg = error.toString().toLowerCase();

@@ -1,11 +1,17 @@
+import 'dart:async';
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:app/core/app_keys.dart';
+import 'package:app/models/product.dart';
 import 'package:app/models/user_profile.dart';
 import 'package:app/screens/community_screen.dart';
 import 'package:app/screens/search_screen.dart';
+import 'package:app/services/product_service.dart';
 import 'package:app/widgets/skeleton_box.dart';
 
 void main() {
@@ -88,4 +94,221 @@ void main() {
       expect(find.byType(CommunityScreen), findsNothing);
     });
   });
+
+  // #512 — focusing the field must not reload the unfiltered list, and a late
+  // older response must never overwrite newer results.
+  group('request ordering (#512)', () {
+    setUp(() => SharedPreferences.setMockInitialValues({}));
+
+    final field = find.byKey(const ValueKey<String>(AppKeys.searchField));
+
+    Widget host(ProductService service) => MaterialApp(
+          locale: const Locale('he'),
+          supportedLocales: const [Locale('he')],
+          localizationsDelegates: const [
+            GlobalMaterialLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+          ],
+          home: SearchScreenContent(
+            userProfile: const UserProfile(),
+            allergens: const [],
+            onProfileUpdated: (_) {},
+            productService: service,
+          ),
+        );
+
+    /// Lets responses, the SharedPreferences-backed SearchCache and the
+    /// resulting setState run. No pumpAndSettle: the focused field's cursor
+    /// blinks and the loading skeleton shimmers.
+    Future<void> flush(WidgetTester tester) async {
+      for (var i = 0; i < 5; i++) {
+        await tester.pump();
+      }
+    }
+
+    testWidgets('focusing the empty field does not reload the list',
+        (tester) async {
+      final service = _ControlledProductService();
+      await tester.pumpWidget(host(service));
+      await tester.pump();
+      service.answer('', [_product('כל המוצרים')]);
+      await flush(tester);
+      expect(service.queries, ['']);
+
+      await tester.showKeyboard(field);
+      await flush(tester);
+
+      expect(service.queries, ['']);
+    });
+
+    testWidgets('typing after the initial load sends only the typed query',
+        (tester) async {
+      final service = _ControlledProductService();
+      await tester.pumpWidget(host(service));
+      await tester.pump();
+      service.answer('', [_product('כל המוצרים')]);
+      await flush(tester);
+
+      await tester.enterText(field, 'abc');
+      await tester.pump();
+
+      expect(service.queries, ['', 'abc']);
+    });
+
+    testWidgets('a late initial load does not overwrite the typed results',
+        (tester) async {
+      final service = _ControlledProductService();
+      await tester.pumpWidget(host(service));
+      await tester.pump();
+      // The initial '' load is still in flight when the user types.
+      await tester.enterText(field, 'abc');
+      await tester.pump();
+
+      service.answer('abc', [_product('התאמה')]);
+      await flush(tester);
+      expect(find.text('התאמה'), findsOneWidget);
+
+      service.answer('', [_product('כל המוצרים')]);
+      await flush(tester);
+
+      expect(find.text('התאמה'), findsOneWidget);
+      expect(find.text('כל המוצרים'), findsNothing);
+    });
+
+    testWidgets('late failure of an older request does not show an error',
+        (tester) async {
+      final service = _ControlledProductService();
+      await tester.pumpWidget(host(service));
+      await tester.pump();
+      await tester.enterText(field, 'abc');
+      await tester.pump();
+
+      service.answer('abc', [_product('התאמה')]);
+      await flush(tester);
+      service.fail('', const SocketException('Connection refused'));
+      await flush(tester);
+
+      expect(find.text('התאמה'), findsOneWidget);
+      expect(find.text('שגיאה בטעינת תוצאות'), findsNothing);
+    });
+
+    testWidgets('retry re-requests the same query', (tester) async {
+      final service = _ControlledProductService();
+      await tester.pumpWidget(host(service));
+      await tester.pump();
+      service.answer('', const []);
+      await flush(tester);
+      await tester.enterText(field, 'abc');
+      await tester.pump();
+      service.fail('abc', const SocketException('Connection refused'));
+      await flush(tester);
+      expect(find.text('שגיאה בטעינת תוצאות'), findsOneWidget);
+
+      await tester.tap(find.text('נסה שוב'));
+      await tester.pump();
+
+      expect(service.queries.where((q) => q == 'abc'), hasLength(2));
+    });
+
+    testWidgets('clearing the query reloads the unfiltered list',
+        (tester) async {
+      final service = _ControlledProductService();
+      await tester.pumpWidget(host(service));
+      await tester.pump();
+      service.answer('', const []);
+      await flush(tester);
+      await tester.enterText(field, 'abc');
+      await tester.pump();
+      service.answer('abc', [_product('התאמה')]);
+      await flush(tester);
+
+      await tester.enterText(field, '');
+      await tester.pump();
+
+      expect(service.queries, ['', 'abc', '']);
+    });
+
+    testWidgets('late load-more page of an old query is dropped',
+        (tester) async {
+      final service = _ControlledProductService();
+      await tester.pumpWidget(host(service));
+      await tester.pump();
+      service.answer('', const []);
+      await flush(tester);
+      await tester.enterText(field, 'abc');
+      await tester.pump();
+      // A full page (20 rows) so _hasMore is true and load-more can fire.
+      service.answer('abc', [for (var i = 0; i < 20; i++) _product('מוצר $i')]);
+      await flush(tester);
+
+      await tester.drag(find.byType(ListView), const Offset(0, -5000));
+      await tester.pump();
+      final pageOne = service.calls.singleWhere((c) => c.page == 1);
+      expect(pageOne.query, 'abc');
+
+      await tester.enterText(field, 'xyz');
+      await tester.pump();
+      service.answer('xyz', [_product('חדש')]);
+      await flush(tester);
+      pageOne.completer.complete([_product('מאוחר')]);
+      await flush(tester);
+
+      expect(find.text('חדש'), findsOneWidget);
+      expect(find.text('מאוחר'), findsNothing);
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+    });
+  });
 }
+
+/// One recorded `searchProducts` call whose response the test controls.
+class _Call {
+  _Call(this.query, this.page);
+  final String query;
+  final int page;
+  final Completer<List<Product>> completer = Completer<List<Product>>();
+}
+
+/// Fake [ProductService] that answers only when the test completes a call,
+/// so tests can make responses arrive in any order (#512).
+class _ControlledProductService extends ProductService {
+  _ControlledProductService()
+      : super(SupabaseClient(
+          'http://localhost',
+          'anon-key',
+          authOptions: const AuthClientOptions(autoRefreshToken: false),
+        ));
+
+  final List<_Call> calls = <_Call>[];
+
+  List<String> get queries => [for (final c in calls) c.query];
+
+  /// Page-0 calls for [query] that have not been answered yet.
+  Iterable<_Call> _pending(String query) => calls.where(
+      (c) => c.query == query && c.page == 0 && !c.completer.isCompleted);
+
+  void answer(String query, List<Product> results) {
+    for (final c in _pending(query).toList()) {
+      c.completer.complete(results);
+    }
+  }
+
+  void fail(String query, Object error) {
+    for (final c in _pending(query).toList()) {
+      c.completer.completeError(error);
+    }
+  }
+
+  @override
+  Future<List<Product>> searchProducts(
+    String query, {
+    int page = 0,
+    int limit = 20,
+  }) {
+    final call = _Call(query, page);
+    calls.add(call);
+    return call.completer.future;
+  }
+}
+
+Product _product(String name) => Product(id: name, nameHe: name);
