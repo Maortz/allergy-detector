@@ -149,9 +149,14 @@ class SearchCache {
         'id': p.id,
         'name_he': p.nameHe,
         'barcode': p.barcode,
+        'brand_id': p.brandId,
         'brand_name_he': p.brandNameHe,
         'brand_trust_score': p.brandTrustScore,
         'image_url': p.imageUrl,
+        'ingredients': p.ingredients,
+        'is_kosher': p.isKosher,
+        'is_archived': p.isArchived,
+        'allergen_ids': p.allergenIds,
         'allergens': p.allergens
             .map((a) => {
                   'allergen_id': a.allergenId,
@@ -165,9 +170,15 @@ class SearchCache {
         id: json['id'] as String,
         nameHe: json['name_he'] as String,
         barcode: json['barcode'] as String?,
+        brandId: json['brand_id'] as String?,
         brandNameHe: json['brand_name_he'] as String?,
-        brandTrustScore: json['brand_trust_score'] as double?,
+        brandTrustScore: (json['brand_trust_score'] as num?)?.toDouble(),
         imageUrl: json['image_url'] as String?,
+        ingredients: json['ingredients'] as String?,
+        isKosher: json['is_kosher'] as bool? ?? false,
+        isArchived: json['is_archived'] as bool? ?? false,
+        allergenIds:
+            (json['allergen_ids'] as List?)?.cast<String>().toList(),
         allergens: (json['allergens'] as List?)
                 ?.map((a) {
                   final m = a as Map;
