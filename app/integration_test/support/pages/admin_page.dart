@@ -26,6 +26,7 @@ final class AdminPage {
   static const brandsLoadError = 'שגיאה בטעינת המותגים';
   static const brandSaved = 'המותג נשמר';
   static const brandSaveError = 'שגיאה בשמירת המותג';
+  static const brandToggleError = 'שגיאה בעדכון סטטוס המותג';
   static const addBrandButton = 'הוספת מותג חדש';
   static const brandSearchHint = 'הקלד שם מותג…';
 

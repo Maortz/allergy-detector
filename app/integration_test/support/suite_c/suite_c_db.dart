@@ -12,6 +12,13 @@ typedef SuiteCProduct = ({
   Set<(String, String)> allergens,
 });
 
+/// A `pending_reviews` row as Suite C asserts it. Each report pair is
+/// `(allergenId, status)`.
+typedef SuiteCReview = ({
+  String status,
+  Set<(String, String)> reports,
+});
+
 /// Suite C's DB restore and typed queries (#434), over the service-role
 /// harness client ([E2eDb]). Harness code only.
 final class SuiteCDb {
@@ -98,10 +105,38 @@ final class SuiteCDb {
     return row['verified'] as bool;
   }
 
-  Future<int> reviewsForProduct(String productId) => _c
-      .from('pending_reviews')
-      .count(CountOption.exact)
-      .eq('product_id', productId);
+  /// The `pending_reviews` rows of [productId]. Each report pair is
+  /// `(allergen_id, status)` from `allergen_reports`.
+  Future<List<SuiteCReview>> reviewsForProduct(String productId) async {
+    final rows = await _c
+        .from('pending_reviews')
+        .select('status, allergen_reports')
+        .eq('product_id', productId);
+    return [
+      for (final row in rows)
+        (
+          status: row['status'] as String,
+          reports: {
+            for (final r in (row['allergen_reports'] as List).cast<Map<String, dynamic>>())
+              (r['allergen_id'] as String, r['status'] as String),
+          },
+        ),
+    ];
+  }
+
+  /// The brand's verified flag, or null when there is no such brand.
+  ///
+  /// Reads `is_verified`, the column `admin-trusted-brands.md` §6.1 and
+  /// `BrandService` use; `brands` does not have it yet (#503). If #503 maps
+  /// the flag to another column, change it here.
+  Future<bool?> brandVerified(String nameHe) async {
+    final row = await _c
+        .from('brands')
+        .select('is_verified')
+        .eq('name_he', nameHe)
+        .maybeSingle();
+    return row?['is_verified'] as bool?;
+  }
 
   /// The brand's trust score, or null when there is no such brand.
   Future<double?> brandTrustScore(String nameHe) async {

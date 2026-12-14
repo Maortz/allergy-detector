@@ -3,7 +3,8 @@
 //
 // 1. Cases: the case table of issue #434 (ADD-01..05, CMR-01..06, MYR-01,
 //    ADM-01..04). Each test name starts with its case id and every case
-//    captures `<ID>-<step>` screenshots (SuiteCShots).
+//    captures `<ID>-<step>` screenshots (SuiteCShots), except ADM-04's RLS
+//    case, which drives the app's client directly and has no UI to capture.
 // 2. Reset policy: `setUp` restores Suite C's DB state through
 //    `SuiteCDb.restore` with the service-role harness client (`E2eDb`), and
 //    `tearDownAll` restores it once more for later suites. Cases are
@@ -125,7 +126,10 @@ void main() {
       await w.submit();
       await w.waitForSuccess();
       final row = await suiteDb.productByBarcode(SuiteCData.add01Barcode);
-      expect(await suiteDb.reviewsForProduct(row!.id), 1);
+      final reviews = await suiteDb.reviewsForProduct(row!.id);
+      expect(reviews, hasLength(1));
+      expect(reviews.single.status, 'pending');
+      expect(reviews.single.reports, {(_peanut, 'contains'), (_milk, 'may_contain')});
     });
 
     // Skipped: spec divergence, see #505.
@@ -363,6 +367,7 @@ void main() {
       final c = CommunityPage(tester);
       await c.open();
       await c.waitForPending(E2eBaseSeed.pendingQueueLengthAfterReset);
+      final deviceWidth = tester.getSize(find.byType(MaterialApp)).width;
 
       await c.setViewportWidth(SuiteCData.narrowWidth);
       var help = c.rectOfText(CommunityPage.helpTitle);
@@ -387,11 +392,14 @@ void main() {
       approve = tester.getRect(find.byKey(const ValueKey<String>(AppKeys.reviewApprove)));
       name = c.rectOfText(firstName, within: CommunityReviewScreen);
       expect(name.bottom, lessThanOrEqualTo(approve.top), reason: 'product card above the decision');
+      // Two columns also pass the check above (the name sits higher than the
+      // approve button there too), so also assert that the two share a column.
+      expect(name.right, greaterThan(approve.left), reason: 'one column: card and decision overlap horizontally');
       await takeShot(tester, SuiteCShots.cmr06ReviewNarrow);
 
       await binding.setSurfaceSize(null);
       await tester.pump();
-      expect(tester.getSize(find.byType(MaterialApp)).width, lessThan(600));
+      expect(tester.getSize(find.byType(MaterialApp)).width, deviceWidth, reason: 'surface restored');
     });
   });
 
@@ -476,11 +484,21 @@ void main() {
       expect(await suiteDb.brandTrustScore(added), isNotNull);
       await takeShot(tester, SuiteCShots.adm03Added);
 
-      final toggle = find.byType(Switch).first;
+      // Toggle the brand added above (restore deletes it), never a fixture
+      // brand. Searching for it leaves its row as the only one.
+      await tester.enterText(find.widgetWithText(TextField, AdminPage.brandSearchHint), added);
+      await pumpUntil(tester, () => find.byType(Switch).evaluate().length == 1,
+          reason: 'only the $added row listed');
+      final toggle = find.byType(Switch);
       final before = tester.widget<Switch>(toggle).value;
       await tester.tap(toggle);
       await settle(tester);
-      expect(tester.widget<Switch>(find.byType(Switch).first).value, !before);
+      expect(tester.widget<Switch>(toggle).value, !before);
+      // The switch flips optimistically and reverts only on failure, so the
+      // write itself is asserted in the database.
+      await pollUntil(tester, () => suiteDb.brandVerified(added), equals(!before),
+          reason: '$added verified = ${!before} in brands');
+      expect(find.text(AdminPage.brandToggleError), findsNothing);
       await takeShot(tester, SuiteCShots.adm03Toggled);
     });
 
