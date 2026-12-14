@@ -1,5 +1,42 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:app/models/product.dart';
+import 'package:app/services/product_service.dart';
+
+/// Captures every PostgREST request and answers with a canned JSON body, so
+/// the tests exercise the real `.from().select().order()` chain.
+class _RecordingHttpClient extends http.BaseClient {
+  _RecordingHttpClient(this._bodyForRequest);
+
+  final String Function(http.BaseRequest request) _bodyForRequest;
+  final List<http.Request> requests = [];
+
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    requests.add(request as http.Request);
+    return http.StreamedResponse(
+      Stream.value(utf8.encode(_bodyForRequest(request))),
+      200,
+      request: request,
+      headers: {'content-type': 'application/json'},
+    );
+  }
+}
+
+ProductService _serviceWith(_RecordingHttpClient httpClient) => ProductService(
+      SupabaseClient(
+        'http://localhost',
+        'anon-key',
+        httpClient: httpClient,
+        authOptions: const AuthClientOptions(autoRefreshToken: false),
+      ),
+    );
+
+bool _isProducts(http.BaseRequest r) =>
+    r.url.path.endsWith('/rest/v1/products');
 
 void main() {
   group('ProductService', () {
@@ -103,6 +140,60 @@ void main() {
       expect(product.containsAllergens[0].allergenId, '1');
       expect(product.mayContainAllergens.length, 1);
       expect(product.mayContainAllergens[0].allergenId, '2');
+    });
+  });
+
+  group('ProductService.searchProducts ordering (#514)', () {
+    test('an empty query orders by name_he ascending', () async {
+      final httpClient = _RecordingHttpClient((_) => '[]');
+
+      await _serviceWith(httpClient).searchProducts('');
+
+      final uri = httpClient.requests.single.url;
+      expect(uri.path, endsWith('/rest/v1/products'));
+      expect(uri.queryParameters['order'], startsWith('name_he.asc.'));
+    });
+
+    test('a typed query orders by name_he ascending on every page', () async {
+      final httpClient = _RecordingHttpClient((_) => '[]');
+
+      await _serviceWith(httpClient).searchProducts('חלב', page: 1);
+
+      final uri = httpClient.requests.single.url;
+      expect(uri.queryParameters['order'], startsWith('name_he.asc.'));
+      expect(uri.queryParameters['name_he'], 'like.%חלב%');
+      expect(uri.queryParameters['offset'], '20');
+      expect(uri.queryParameters['limit'], '20');
+    });
+
+    test('keeps the server row order when attaching allergens', () async {
+      final httpClient = _RecordingHttpClient((req) => _isProducts(req)
+          ? jsonEncode([
+              {'id': 'p1', 'name_he': 'סדרת בדיקה 01', 'brands': null},
+              {'id': 'p2', 'name_he': 'סדרת בדיקה 02', 'brands': null},
+              {'id': 'p3', 'name_he': 'סדרת בדיקה 12', 'brands': null},
+            ])
+          : jsonEncode([
+              {
+                'product_id': 'p3',
+                'allergen_id': 'milk',
+                'severity': 'contains',
+                'allergens': {'name_he': 'חלב'},
+              },
+              {
+                'product_id': 'p1',
+                'allergen_id': 'gluten',
+                'severity': 'may_contain',
+                'allergens': {'name_he': 'גלוטן'},
+              },
+            ]));
+
+      final results = await _serviceWith(httpClient).searchProducts('סדרת');
+
+      expect(results.map((p) => p.nameHe),
+          ['סדרת בדיקה 01', 'סדרת בדיקה 02', 'סדרת בדיקה 12']);
+      expect(results.first.allergens.single.allergenId, 'gluten');
+      expect(results.last.allergens.single.allergenId, 'milk');
     });
   });
 }
