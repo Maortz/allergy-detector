@@ -19,7 +19,8 @@
 // (connect: seedConnectTimeout, response: seedResponseTimeout); 2 usage, guard
 // refusal or `supabase status` failure.
 //
-// The fixture data lives in `test_fixtures/e2e_fixture_data.dart`; see
+// The fixture data lives in
+// `integration_test/support/fixtures/e2e_fixture_data.dart`; see
 // `scripts/README.md`. No `package:` imports: this runs on the plain Dart VM.
 
 import 'dart:async';

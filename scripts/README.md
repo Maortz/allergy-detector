@@ -4,7 +4,7 @@ Dart CLI tools for data and test infrastructure. Run them from the repo root.
 
 ## `seed-e2e.dart`: deterministic E2E fixtures (#428)
 
-Writes a fixed set of brands, products, product allergens and pending reviews into the **local** Supabase stack. Every row has a fixed UUID, a fixed barcode and a fixed timestamp, so every E2E run starts from the same data. The suites assert on the same values through the shared manifest (`app/test_fixtures/e2e_fixtures.dart`), so they never use magic strings.
+Writes a fixed set of brands, products, product allergens and pending reviews into the **local** Supabase stack. Every row has a fixed UUID, a fixed barcode and a fixed timestamp, so every E2E run starts from the same data. The suites assert on the same values through the shared manifest (`app/integration_test/support/fixtures/e2e_fixtures.dart`), so they never use magic strings.
 
 ```bash
 just e2e-up                                   # start + reset the local stack (#427)
@@ -46,9 +46,10 @@ Each run reads the product ids in scope, deletes their feedback reports (no casc
 | `darkMode` | yes | peanuts + dairy | default | dark |
 
 ```dart
-// test/<file>.dart or integration_test/<file>.dart:
+// integration_test/<suite>_test.dart (web-safe):
+import 'support/fixtures/e2e_fixtures.dart';
+// test/<file>.dart (re-export shim):
 import '../test_fixtures/e2e_fixtures.dart';
-// one folder deeper: import '../../test_fixtures/e2e_fixtures.dart';
 
 // widget / golden tests
 SharedPreferences.setMockInitialValues(E2ePersona.peanutMilk.prefs);
@@ -113,7 +114,7 @@ No fixture has an image: network images are nondeterministic (same rule as `docs
 
 ### How to add a fixture
 
-1. Add a `static const` to the right namespace in `app/test_fixtures/e2e_fixture_data.dart`, with the next id / barcode in its table code, and add it to `all`.
+1. Add a `static const` to the right namespace in `app/integration_test/support/fixtures/e2e_fixture_data.dart`, with the next id / barcode in its table code, and add it to `all`.
 2. Declare `expectedWithPeanutMilk` (products).
 3. Run `flutter test test/e2e_fixtures test/tool` from `app/`. The invariants catch id, barcode and name clashes.
 4. Update the tables in this README.
@@ -126,3 +127,16 @@ Never edit `supabase/seed.sql` for E2E data.
 - Fixture pending reviews use a synthetic contributor uid (`E2eIds.contributor`). My-reviews suites must re-point `contributor_id` to the test's own anonymous uid.
 - Fixtures carry no images.
 - A stale fixture *brand* that a non-fixture product references makes the stale-brand delete fail. Run `supabase db reset` in that case.
+
+## `e2e-report.dart`: UX review report + baseline approval (#439)
+
+Builds `build/e2e/<ts>/report.html` from the checkpoint screenshots of an E2E run and diffs them against an approved baseline kept outside git. `scripts/e2e/run.sh` runs `report` after every web/android run.
+
+```bash
+just e2e-report                                 # or: dart scripts/e2e-report.dart report
+dart scripts/e2e-report.dart report --run build/e2e/<ts> --with-stitch
+just e2e-approve                                # merge the newest run into the baseline
+just e2e-approve --replace                      # make the baseline exactly the newest run
+```
+
+The logic lives in `app/tool/e2e_report.dart` and `app/tool/e2e_report/` (unit-tested in `app/test/tool/e2e_report_*_test.dart`). Details: `docs/testing/e2e-screenshots.md`.

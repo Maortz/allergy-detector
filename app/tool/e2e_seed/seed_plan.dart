@@ -24,7 +24,7 @@
 
 import 'dart:convert';
 
-import '../../test_fixtures/e2e_fixture_data.dart';
+import '../../integration_test/support/fixtures/e2e_fixture_data.dart';
 
 abstract final class SeedTables {
   static const brands = 'brands';

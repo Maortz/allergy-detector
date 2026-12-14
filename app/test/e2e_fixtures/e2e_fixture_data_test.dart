@@ -282,7 +282,9 @@ void main() {
 
   test('the data file stays import-free (the seed CLI runs without Flutter)',
       () {
-    final src = File('test_fixtures/e2e_fixture_data.dart').readAsStringSync();
+    final src = File(
+      'integration_test/support/fixtures/e2e_fixture_data.dart',
+    ).readAsStringSync();
     expect(
       RegExp(r'^\s*(import|export|part)\s', multiLine: true).hasMatch(src),
       isFalse,
