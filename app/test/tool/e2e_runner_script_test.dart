@@ -13,11 +13,19 @@ const String webContainerMessage =
     'Docker / Supabase not reachable in container — run E2E on the host (see #489)';
 const String androidContainerMessage = 'emulator not available in container';
 
-Future<int> freePort() async {
-  final socket = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
-  final port = socket.port;
-  await socket.close();
-  return port;
+/// Returns [count] distinct free loopback ports. Every socket stays bound until all ports are read, so the OS cannot hand out one port twice (#513).
+Future<List<int>> freePorts(int count) async {
+  final sockets = <ServerSocket>[];
+  try {
+    for (var i = 0; i < count; i++) {
+      sockets.add(await ServerSocket.bind(InternetAddress.loopbackIPv4, 0));
+    }
+    return [for (final s in sockets) s.port];
+  } finally {
+    for (final s in sockets) {
+      await s.close();
+    }
+  }
 }
 
 class RunnerEnv {
@@ -39,7 +47,8 @@ class RunnerEnv {
 
   static Future<RunnerEnv> create() async {
     final root = await Directory.systemTemp.createTemp('e2e_runner_test');
-    final env = RunnerEnv._(root, await freePort(), await freePort());
+    final ports = await freePorts(2);
+    final env = RunnerEnv._(root, ports[0], ports[1]);
     for (final dir in [env.stubs, env.state, '${env.workdir}/supabase', '${env.sdk}/emulator']) {
       Directory(dir).createSync(recursive: true);
     }
@@ -146,6 +155,25 @@ void main() {
   late RunnerEnv e;
   setUp(() async => e = await RunnerEnv.create());
   tearDown(() => e.dispose());
+
+  group('freePorts (#513)', () {
+    test('RunnerEnv gets distinct api and chromedriver ports', () {
+      expect(e.apiPort, isNot(e.driverPort));
+    });
+    test('returns distinct ports on every call', () async {
+      for (var i = 0; i < 200; i++) {
+        final ports = await freePorts(2);
+        expect(ports, hasLength(2));
+        expect(ports.toSet(), hasLength(2), reason: 'iteration $i: $ports');
+      }
+    });
+    test('ports are released when it returns', () async {
+      for (final port in await freePorts(2)) {
+        final socket = await ServerSocket.bind(InternetAddress.loopbackIPv4, port);
+        await socket.close();
+      }
+    });
+  });
 
   group('usage', () {
     test('--help prints usage and exits 0', () async {
