@@ -210,6 +210,18 @@ e2e *args:
 goldens:
     scripts/e2e/run.sh goldens
 
+# UX review report for the newest E2E run (build/e2e/<ts>/report.html).
+# Flags: --run <dir>, --with-stitch. Docs: docs/testing/e2e-screenshots.md
+[positional-arguments]
+e2e-report *args:
+    dart scripts/e2e-report.dart report "$@"
+
+# Merge the newest E2E run's checkpoint screenshots into the approved baseline
+# (--replace: make the baseline exactly that run).
+[positional-arguments]
+e2e-approve *args:
+    dart scripts/e2e-report.dart approve "$@"
+
 # --- Diagnostics ---
 
 # Sanity-check the local dev environment.
