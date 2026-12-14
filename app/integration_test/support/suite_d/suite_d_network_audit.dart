@@ -19,7 +19,6 @@
 // * Browser-level fetches that bypass Dart are not intercepted. Fonts and
 //   assets are bundled (#429) and served by the local `flutter drive` web
 //   server.
-import 'package:flutter/painting.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;

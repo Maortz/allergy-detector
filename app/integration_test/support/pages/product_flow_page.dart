@@ -1,5 +1,6 @@
 import 'package:app/core/app_keys.dart';
 import 'package:app/models/allergen.dart';
+import 'package:app/screens/feedback_screen.dart';
 import 'package:app/screens/product_details.dart';
 import 'package:app/screens/search_screen.dart';
 import 'package:flutter/material.dart';
@@ -48,6 +49,47 @@ final class ProductFlowPage {
     app.services.barcodeInjector.inject(barcode);
     await _tester.pump();
     await pumpUntilFound(_tester, find.byType(ProductDetailsScreen));
+    await settle(_tester);
+  }
+
+  // ── Favorite toggle and report entry (Suite D, #435) ───────────────────────
+
+  static const addFavoriteTooltip = 'הוסף למועדפים';
+  static const removeFavoriteTooltip = 'הסר ממועדפים';
+  static const favoriteAddedToast = 'נוסף למועדפים';
+
+  Finder get favoriteButton =>
+      find.byKey(const ValueKey<String>(AppKeys.productFavorite));
+
+  IconButton get _favoriteIconButton => _tester.widget<IconButton>(
+        find.descendant(of: favoriteButton, matching: find.byType(IconButton)),
+      );
+
+  /// Whether the details heart shows the favorited state.
+  bool get isFavorited =>
+      _favoriteIconButton.tooltip == removeFavoriteTooltip;
+
+  /// Taps the heart once the async favorite load has finished, then waits for
+  /// [expectToast].
+  Future<void> toggleFavorite({required String expectToast}) async {
+    await pumpUntil(
+      _tester,
+      () => _favoriteIconButton.onPressed != null,
+      reason: 'favorite state to load',
+    );
+    await _tester.tap(favoriteButton);
+    await _tester.pump();
+    await pumpUntilFound(_tester, find.text(expectToast));
+  }
+
+  /// Opens the report screen (`report-issue.md`) from product details.
+  Future<void> openReport() async {
+    final entry = find.byKey(const ValueKey<String>(AppKeys.productReport));
+    await _tester.ensureVisible(entry);
+    await settle(_tester);
+    await _tester.tap(entry);
+    await _tester.pump();
+    await pumpUntilFound(_tester, find.byType(FeedbackScreen));
     await settle(_tester);
   }
 }
