@@ -102,7 +102,7 @@ void main() {
       expect(E2ePersona.peanutMilk.expectedStatus(product), FixtureStatus.caution);
 
       final flow = ProductFlowPage(app);
-      await flow.searchAndOpen(product);
+      await flow.searchAndOpenSettled(product);
       expect(flow.status(AllergenStatus.caution), findsOneWidget);
       await flow.toggleFavorite(expectToast: ProductFlowPage.favoriteAddedToast);
       expect(flow.isFavorited, isTrue);
@@ -201,7 +201,7 @@ void main() {
         expect(persona.lists(p), isTrue, reason: p.key);
       }
 
-      await _resolveInOrder(app, flow.searchAndOpen);
+      await _resolveInOrder(app, flow.searchAndOpenSettled);
       await history.open();
       final names = [for (final p in _newestFirst) p.nameHe];
       expect(history.namesInOrder(names), names);

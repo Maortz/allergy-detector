@@ -52,6 +52,40 @@ final class ProductFlowPage {
     await settle(_tester);
   }
 
+  // ── Search without the initial-load race (Suite D, #435) ───────────────────
+
+  /// [searchAndOpen], but race-free. `SearchScreenContent` starts its
+  /// empty-query load on open and lets whichever response lands last win, so
+  /// a late initial load can replace the loading state with the unfiltered
+  /// list after the query is typed; the target row is then found below the
+  /// viewport and the tap misses. This waits for the initial load before
+  /// typing and taps only a hit-testable row.
+  Future<void> searchAndOpenSettled(FixtureProduct p) async {
+    await MainShellPage(_tester).selectTab(1);
+    await _tester.tap(find.byKey(const ValueKey<String>(AppKeys.scanSearchEntry)));
+    await _tester.pump();
+    await pumpUntilFound(_tester, find.byType(SearchScreenContent));
+    // The initial load starts in a post-frame callback; this frame builds its
+    // skeleton, which the next wait sees out.
+    await _tester.pump();
+    await pumpUntilGone(_tester, find.byType(SearchLoadingSkeleton));
+    await settle(_tester);
+    await _tester.enterText(
+      find.descendant(
+        of: find.byKey(const ValueKey<String>(AppKeys.searchField)),
+        matching: find.byType(TextField),
+      ),
+      p.nameHe,
+    );
+    final row = find.byKey(ValueKey<String>(AppKeys.searchResultRow(p.id)));
+    await pumpUntilGone(_tester, find.byType(SearchLoadingSkeleton));
+    await pumpUntilFound(_tester, row.hitTestable());
+    await _tester.tap(row);
+    await _tester.pump();
+    await pumpUntilFound(_tester, find.byType(ProductDetailsScreen));
+    await settle(_tester);
+  }
+
   // ── Favorite toggle and report entry (Suite D, #435) ───────────────────────
 
   static const addFavoriteTooltip = 'הוסף למועדפים';
