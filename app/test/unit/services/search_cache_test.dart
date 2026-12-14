@@ -105,4 +105,151 @@ void main() {
       expect(hit!.brandTrustScore, 4.0);
     });
   });
+
+  group('SearchCache per-entry freshness (#515)', () {
+    const a = Product(id: 'a', nameHe: 'א', barcode: '111');
+    const b = Product(id: 'b', nameHe: 'ב', barcode: '222');
+
+    test('saving query B does not refresh query A', () async {
+      await SearchCache.save('alpha', [a], now: _t0);
+      await SearchCache.save('beta', [b],
+          now: _t0.add(const Duration(minutes: 20)));
+
+      final later = _t0.add(const Duration(minutes: 31));
+      expect(await SearchCache.load('alpha', now: later), isNull);
+      expect(await SearchCache.load('beta', now: later), hasLength(1));
+    });
+
+    test('saving barcode B does not refresh barcode A', () async {
+      await SearchCache.saveBarcode('111', a, now: _t0);
+      await SearchCache.saveBarcode('222', b,
+          now: _t0.add(const Duration(minutes: 20)));
+
+      final later = _t0.add(const Duration(minutes: 31));
+      expect(await SearchCache.loadBarcode('111', now: later), isNull);
+      expect((await SearchCache.loadBarcode('222', now: later))?.id, 'b');
+    });
+
+    test('an entry exactly at the threshold is still fresh', () async {
+      await SearchCache.save('alpha', [a], now: _t0);
+      expect(
+        await SearchCache.load('alpha', now: _t0.add(SearchCache.staleThreshold)),
+        hasLength(1),
+      );
+    });
+
+    test('isStale is false while any text entry is fresh', () async {
+      expect(await SearchCache.isStale(now: _t0), isTrue);
+      await SearchCache.save('alpha', [a], now: _t0);
+      await SearchCache.save('beta', [b],
+          now: _t0.add(const Duration(minutes: 20)));
+      expect(
+          await SearchCache.isStale(now: _t0.add(const Duration(minutes: 31))),
+          isFalse);
+      expect(
+          await SearchCache.isStale(now: _t0.add(const Duration(minutes: 51))),
+          isTrue);
+    });
+
+    test('save prunes entries that are already stale', () async {
+      await SearchCache.save('alpha', [a], now: _t0);
+      await SearchCache.save('beta', [b],
+          now: _t0.add(const Duration(minutes: 31)));
+
+      final prefs = await SharedPreferences.getInstance();
+      final stored =
+          jsonDecode(prefs.getString('search_cache_v2')!) as Map<String, dynamic>;
+      expect(stored.keys, ['beta']);
+    });
+
+    test('stores a per-entry saved_at under the v2 keys', () async {
+      await SearchCache.save('Alpha', [a], now: _t0);
+      await SearchCache.saveBarcode('111', a, now: _t0);
+
+      final prefs = await SharedPreferences.getInstance();
+      final text =
+          jsonDecode(prefs.getString('search_cache_v2')!) as Map<String, dynamic>;
+      final barcode = jsonDecode(prefs.getString('search_cache_barcode_v2')!)
+          as Map<String, dynamic>;
+      expect(text['alpha']['saved_at'], _t0.toIso8601String());
+      expect(text['alpha']['products'], hasLength(1));
+      expect(barcode['111']['saved_at'], _t0.toIso8601String());
+      expect(barcode['111']['product']['id'], 'a');
+    });
+
+    test('legacy keys are ignored and dropped on the next save', () async {
+      SharedPreferences.setMockInitialValues({
+        'search_cache': jsonEncode({
+          'alpha': [
+            {'id': 'old', 'name_he': 'ישן'},
+          ],
+        }),
+        'search_cache_timestamp': _t0.toIso8601String(),
+        'search_cache_barcode': jsonEncode({
+          '111': {'id': 'old', 'name_he': 'ישן'},
+        }),
+        'search_cache_barcode_timestamp': _t0.toIso8601String(),
+      });
+
+      expect(await SearchCache.load('alpha', now: _t0), isNull);
+      expect(await SearchCache.loadBarcode('111', now: _t0), isNull);
+
+      await SearchCache.save('beta', [b], now: _t0);
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString('search_cache'), isNull);
+      expect(prefs.getString('search_cache_timestamp'), isNull);
+      expect(prefs.getString('search_cache_barcode'), isNull);
+      expect(prefs.getString('search_cache_barcode_timestamp'), isNull);
+    });
+
+    test('corrupt v2 payload reads as a miss', () async {
+      SharedPreferences.setMockInitialValues({
+        'search_cache_v2': 'not json',
+        'search_cache_barcode_v2': '[1, 2]',
+      });
+
+      expect(await SearchCache.load('alpha', now: _t0), isNull);
+      expect(await SearchCache.loadBarcode('111', now: _t0), isNull);
+      expect(await SearchCache.isStale(now: _t0), isTrue);
+      await SearchCache.save('alpha', [a], now: _t0);
+      expect(await SearchCache.load('alpha', now: _t0), hasLength(1));
+    });
+
+    test('entry without a parsable saved_at is a miss', () async {
+      SharedPreferences.setMockInitialValues({
+        'search_cache_v2': jsonEncode({
+          'alpha': {
+            'products': [
+              {'id': 'a', 'name_he': 'א'},
+            ],
+          },
+          'beta': {
+            'saved_at': 'yesterday',
+            'products': [
+              {'id': 'b', 'name_he': 'ב'},
+            ],
+          },
+        }),
+      });
+
+      expect(await SearchCache.load('alpha', now: _t0), isNull);
+      expect(await SearchCache.load('beta', now: _t0), isNull);
+    });
+
+    test('clear removes v2 and legacy keys', () async {
+      SharedPreferences.setMockInitialValues({
+        'search_cache': '{}',
+        'search_cache_timestamp': _t0.toIso8601String(),
+        'search_cache_barcode': '{}',
+        'search_cache_barcode_timestamp': _t0.toIso8601String(),
+      });
+      await SearchCache.save('alpha', [a], now: _t0);
+      await SearchCache.saveBarcode('111', a, now: _t0);
+
+      await SearchCache.clear();
+
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getKeys(), isEmpty);
+    });
+  });
 }
