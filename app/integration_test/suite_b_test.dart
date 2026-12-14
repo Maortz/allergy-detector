@@ -396,11 +396,14 @@ void main() {
 
   group('Search cache', () {
     const persona = E2ePersona.peanutMilk;
-    const p = E2eProducts.noAllergens;
+    // A product with an allergen link (listed under the default filter), so a
+    // link lost on the cache round trip turns the row Safe and fails SRC-14.
+    const p = E2eProducts.mayContainMilk;
 
     testWidgets(
         'SRC-14 with the backend down a fresh cached query still shows its '
         'results', (tester) async {
+      expect(persona.expectedStatus(p), FixtureStatus.caution);
       final app = await E2eApp.launch(tester, persona: persona);
       final search = SearchPage(tester);
       await _warmCacheThenGoDown(app, search, p);
@@ -409,7 +412,8 @@ void main() {
       await search.search(p.nameHe);
       expect(search.row(p), findsOneWidget);
       expect(search.text(SearchPage.errorTitle), findsNothing);
-      search.expectRowStatus(p, AllergenStatus.safe);
+      expect(search.text(SearchPage.offlineBanner), findsOneWidget);
+      search.expectRowStatus(p, persona.expectedStatus(p).appStatus);
       expect(tester.takeException(), isNull);
       await takeShot(tester, SuiteBShots.src14Cached);
     });
@@ -497,8 +501,11 @@ void main() {
       await scan.inject(E2eBarcodes.unknown);
       await pumpUntilFound(tester, find.byType(SnackBar));
 
-      // search-scan.md defines no not-found state or add-product hand-off:
-      // behaviour only.
+      // search-scan.md defines no not-found state or add-product hand-off, so
+      // the rest is behaviour. The SnackBar copy is app copy, asserted only
+      // because it alone tells "not found" from a failed lookup.
+      expect(scan.snack(ScanPage.notFoundSnack), findsOneWidget);
+      expect(scan.snack(ScanPage.lookupErrorSnack), findsNothing);
       expect(ProductDetailsPage(tester).screen, findsNothing);
       expect(MainShellPage(tester).selectedTab, 1);
       expect(scan.recentEmpty, findsOneWidget);

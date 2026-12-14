@@ -193,14 +193,14 @@ Suite B (#433): search, scan and the allergen status computation. Every status a
 | SRC-13 | `peanutMilkShowAll` | Long name stays inside its row; no brand line in row or details; image placeholder on details; no overflow | run |
 | SRC-13 (long name details) | `peanutMilkShowAll` | Long name wraps on details without overflow | skipped → #500 |
 | SRC-13 (row placeholder) | `peanutMilkShowAll` | Image-less row thumbnail is `Icons.fastfood` (glossary `#product-row`) | skipped → #499 |
-| SRC-14 | `peanutMilk`, backend down | A fresh cached query still shows its rows, no error state | run |
-| SRC-15 | `peanutMilk`, backend down, clock + 31 min | Stale cache: `שגיאה בטעינת תוצאות` + `נסה שוב`, no rows; after `comeBack` + retry the rows load | run |
+| SRC-14 | `peanutMilk`, backend down | A fresh cached query (`mayContainMilk`) still shows its row as Caution (label + colour, so a lost allergen link fails), the `מצב לא מקוון - מציג תוצאות שמורות` banner, no error state | run |
+| SRC-15 | `peanutMilk`, backend down, clock + 31 min | Stale cache (`mayContainMilk`): `שגיאה בטעינת תוצאות` + `נסה שוב`, no rows; after `comeBack` + retry the rows load | run |
 | SCN-01 | `peanutMilk` | Injected known barcode opens the product; it appears under `נסרק לאחרונה` (search-scan §7.4) | run |
 | SCN-01 (status) | `peanutMilk` | Scanned contains-peanut product is Avoid on details and in the recent-scan card | skipped → #495 |
-| SCN-02 | `peanutMilk` | Unknown barcode: SnackBar, no details, still on the Scan tab, recent scans still empty | run |
+| SCN-02 | `peanutMilk` | Unknown barcode: SnackBar `מוצר לא נמצא במאגר` (not the lookup-error `שגיאה בחיפוש מוצר`), no details, still on the Scan tab, recent scans still empty | run |
 | SCN-03 | `peanutMilk` | Camera denied state | skipped (native dialog; see e2e-framework-decision.md) |
 | DET-01 (Android) | `peanutMilk` | Share sends one share_plus `share` request whose text holds the Hebrew name + barcode; no clipboard toast | run (Android only) |
 | DET-01 (web) | `peanutMilk` | Share falls back to the clipboard toast `הקישור הועתק ללוח` (#391) | skipped → #501 |
 | DET-02 | `peanutMilk` | Back from details keeps the query and the scroll offset (±1 px); the row is still hit-testable | run |
 
-SCN-02: `search-scan.md` defines no not-found state, so the case asserts behaviour only.
+SCN-02: `search-scan.md` defines no not-found state, so the case asserts behaviour, plus the app's not-found SnackBar copy: it is not a spec string, but it is the only thing that tells "not found" from a failed lookup.

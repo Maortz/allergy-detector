@@ -1,6 +1,7 @@
 import 'package:app/models/allergen.dart';
 import 'package:app/screens/search_scan_screen.dart';
 import 'package:app/widgets/status_badge.dart';
+import 'package:flutter/material.dart' show SnackBar;
 import 'package:flutter_test/flutter_test.dart';
 
 import '../fixtures/e2e_fixtures.dart';
@@ -21,7 +22,21 @@ final class ScanPage {
   static const recentHeading = 'נסרק לאחרונה';
   static const recentEmptyTitle = 'אין סריקות אחרונות';
 
+  /// The SnackBar copy of the two lookup outcomes that open no details: a
+  /// barcode with no product, and a failed lookup. App copy, not spec strings
+  /// (`search-scan.md` defines no not-found state), but the only thing that
+  /// tells the two apart.
+  static const notFoundSnack = 'מוצר לא נמצא במאגר';
+  static const lookupErrorSnack = 'שגיאה בחיפוש מוצר';
+
   Finder get screen => find.byType(SearchScanScreen);
+
+  /// [text] inside a SnackBar. Not scoped to [screen]: the ScaffoldMessenger
+  /// decides which Scaffold shows it.
+  Finder snack(String text) => find.descendant(
+        of: find.byType(SnackBar),
+        matching: find.text(text),
+      );
 
   Finder get recentHeadingText =>
       find.descendant(of: screen, matching: find.text(recentHeading));

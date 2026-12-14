@@ -40,6 +40,9 @@ final class SearchPage {
   static const errorTitle = 'שגיאה בטעינת תוצאות';
   static const retry = 'נסה שוב';
 
+  /// The banner shown above results served from `SearchCache` (app copy).
+  static const offlineBanner = 'מצב לא מקוון - מציג תוצאות שמורות';
+
   /// DD-3's labels plus the app's current Avoid label, so a row's badge text
   /// is found whichever label it shows.
   static const _anyPillLabel = {'בטוח', 'זהירות', 'להימנע', 'הימנע'};
