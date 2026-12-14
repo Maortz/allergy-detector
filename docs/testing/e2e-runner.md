@@ -62,7 +62,7 @@ Errors go to stderr as `e2e: <message>`.
 
 **`goldens`**: `flutter test --tags golden` from `app/`, with a JSON report and the log in the artifacts. It needs no backend and also runs inside the dev container. See [goldens.md](goldens.md).
 
-Every `flutter drive` gets `--dart-define-from-file=<E2E_ENV_FILE>` and `--dart-define=E2E=true`. The runner never reads or forwards `SUPABASE_URL` / `SUPABASE_KEY` from the environment (docker-compose sets them), and it aborts before any suite if the env file does not point at `http://127.0.0.1:<port>` or `http://localhost:<port>`.
+Every `flutter drive` gets `--dart-define-from-file=<E2E_ENV_FILE>` and `--dart-define=E2E=true`. The runner never reads or forwards `SUPABASE_URL` / `SUPABASE_KEY` from the environment (docker-compose sets them), and it aborts before any suite if the env file does not point at `http://127.0.0.1:<port>` or `http://localhost:<port>`. It also gets a second `--dart-define-from-file`: a harness-only file with `E2E_SERVICE_ROLE_KEY` (written by `scripts/e2e/write-harness-defines.sh` to a private temp dir outside the artifacts and removed on exit) that only `integration_test` harness code reads (#434).
 
 ## Shared stack warning
 
