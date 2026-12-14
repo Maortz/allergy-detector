@@ -1,0 +1,198 @@
+import 'package:app/core/app_keys.dart';
+import 'package:app/screens/add_product_success_screen.dart';
+import 'package:app/screens/community_screen.dart';
+import 'package:app/widgets/allergen_card.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import '../harness/e2e_waits.dart';
+import 'main_shell_page.dart';
+
+/// The add-product wizard (`add-product-step-1-barcode.md`,
+/// `add-product-step-2-photos.md`, `add-product-step-3-contains.md`,
+/// `add-product-step-4-may-contain.md`) and its success screen
+/// (`add-product-success.md`).
+final class AddProductPage {
+  AddProductPage(this.tester);
+
+  final WidgetTester tester;
+
+  static const successTitle = 'המוצר נוסף בהצלחה!';
+  static const pendingLabel = 'ממתין לאישור';
+  static const nameError = 'נא למלא שם מוצר';
+  static const brandError = 'נא לבחור מותג';
+  static const offlineError = 'אין חיבור לאינטרנט. בדוק את החיבור ונסה שוב.';
+  static const duplicateError = 'מוצר עם הברקוד הזה כבר קיים';
+  static const duplicateRedirectToast = 'המוצר כבר קיים במאגר. הנה הפרטים שלו.';
+  static const addBrandItem = '➕ הוסף מותג חדש';
+  static const brandAddFailed = 'לא ניתן להוסיף מותג, נסו שוב';
+
+  Finder _key(String id) => find.byKey(ValueKey<String>(id));
+
+  Finder step(int n) => _key(AppKeys.wizardStep(n));
+
+  /// Community tab → "הוספת מוצר חדש" → wizard step 1.
+  Future<void> openFromCommunity() async {
+    await MainShellPage(tester).selectTab(2);
+    final add = find.descendant(
+      of: find.byType(CommunityScreen),
+      matching: find.text('הוספת מוצר חדש'),
+    );
+    await tester.ensureVisible(add);
+    await tester.pump();
+    await tester.tap(add);
+    await pumpUntilFound(tester, step(1));
+    await settle(tester);
+  }
+
+  Finder _field(String keyId) =>
+      find.descendant(of: _key(keyId), matching: find.byType(TextField));
+
+  Future<void> enterBarcode(String text) async {
+    await tester.enterText(_field(AppKeys.wizardBarcode), text);
+    await tester.pump();
+  }
+
+  Future<void> enterName(String text) async {
+    await tester.enterText(_field(AppKeys.wizardName), text);
+    await tester.pump();
+  }
+
+  String _text(String keyId) => tester
+      .widget<EditableText>(
+        find.descendant(of: _key(keyId), matching: find.byType(EditableText)),
+      )
+      .controller
+      .text;
+
+  String get barcodeText => _text(AppKeys.wizardBarcode);
+
+  String get nameText => _text(AppKeys.wizardName);
+
+  Future<void> openBrandMenu() async {
+    final brand = _key(AppKeys.wizardBrand);
+    await tester.ensureVisible(brand);
+    await tester.pump();
+    await tester.tap(brand);
+    await settle(tester);
+  }
+
+  /// Opens the brand menu, picks "add a new brand", types [name] and taps
+  /// save. Does NOT wait for the dialog to close: the caller asserts success
+  /// ([waitForDialogClosed]) or failure ([brandAddFailed]).
+  Future<void> addBrandByName(String name) async {
+    await openBrandMenu();
+    await tester.tap(find.text(addBrandItem).last);
+    await settle(tester);
+    await pumpUntilFound(tester, find.byType(AlertDialog));
+    await tester.enterText(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.byType(TextField),
+      ),
+      name,
+    );
+    await tester.pump();
+    await tester.tap(find.widgetWithText(FilledButton, 'שמירה'));
+    await tester.pump();
+  }
+
+  Future<void> waitForDialogClosed() async {
+    await pumpUntilGone(tester, find.byType(AlertDialog));
+    await settle(tester);
+  }
+
+  bool brandShown(String name) => find
+      .descendant(of: _key(AppKeys.wizardBrand), matching: find.text(name))
+      .evaluate()
+      .isNotEmpty;
+
+  /// Whether the button under [keyId] is enabled.
+  bool isEnabled(String keyId) => tester
+      .widget<ButtonStyleButton>(
+        find
+            .descendant(
+              of: _key(keyId),
+              matching: find.bySubtype<ButtonStyleButton>(),
+            )
+            .first,
+      )
+      .enabled;
+
+  Future<void> tapKey(String keyId) async {
+    final target = _key(keyId);
+    await tester.ensureVisible(target);
+    await tester.pump();
+    await tester.tap(target);
+    await tester.pump();
+  }
+
+  Future<void> continueTo(int nextStep) async {
+    await tapKey(AppKeys.wizardContinue);
+    await pumpUntilFound(tester, step(nextStep));
+    await settle(tester);
+  }
+
+  /// Step 2 "דילוג והזנה ידנית" → step 3.
+  Future<void> skipPhotos() async {
+    final skip = find.text('דילוג והזנה ידנית');
+    await tester.ensureVisible(skip);
+    await tester.pump();
+    await tester.tap(skip);
+    await pumpUntilFound(tester, step(3));
+    await settle(tester);
+  }
+
+  Future<void> toggleContains(String id) =>
+      tapKey(AppKeys.wizardContainsAllergen(id));
+
+  Future<void> toggleMayContain(String id) =>
+      tapKey(AppKeys.wizardMayContainAllergen(id));
+
+  AllergenCard _card(String keyId) => tester.widget<AllergenCard>(
+        find.descendant(of: _key(keyId), matching: find.byType(AllergenCard)),
+      );
+
+  AllergenCard containsCard(String id) =>
+      _card(AppKeys.wizardContainsAllergen(id));
+
+  AllergenCard mayContainCard(String id) =>
+      _card(AppKeys.wizardMayContainAllergen(id));
+
+  Future<void> back() async {
+    await tapKey(AppKeys.wizardBack);
+    await settle(tester);
+  }
+
+  /// Taps "סיום ושליחה". Never settles: the in-flight spinner animates.
+  Future<void> submit() => tapKey(AppKeys.wizardSubmit);
+
+  Future<void> waitForSuccess() async {
+    await pumpUntilFound(tester, find.byType(AddProductSuccessScreen));
+    await settle(tester);
+  }
+
+  /// Step 1 (barcode, name, brand via the add-brand dialog) → skip photos →
+  /// [contains] picks → step 4 → [mayContain] picks.
+  Future<void> fillToStep4({
+    required String barcode,
+    required String name,
+    required String brand,
+    Set<String> contains = const {},
+    Set<String> mayContain = const {},
+  }) async {
+    await enterBarcode(barcode);
+    await enterName(name);
+    await addBrandByName(brand);
+    await waitForDialogClosed();
+    await continueTo(2);
+    await skipPhotos();
+    for (final id in contains) {
+      await toggleContains(id);
+    }
+    await continueTo(4);
+    for (final id in mayContain) {
+      await toggleMayContain(id);
+    }
+  }
+}
