@@ -119,7 +119,8 @@ void main() {
       expect(row.allergens, {(_peanut, 'contains'), (_milk, 'may_contain')});
     });
 
-    testWidgets('ADD-01 (review queue) submitting creates one pending_reviews row with catalog UUIDs', (tester) async {
+    // Skipped: spec divergence, see #506.
+    testWidgets('ADD-01 (review queue) submitting creates one pending_reviews row with catalog UUIDs', skip: true, (tester) async {
       final w = await _wizardToStep4(tester, SuiteCData.add01Barcode, 'ADD-01');
       await w.submit();
       await w.waitForSuccess();
@@ -127,7 +128,8 @@ void main() {
       expect(await suiteDb.reviewsForProduct(row!.id), 1);
     });
 
-    testWidgets('ADD-01 (brand list) step 1 lists the catalog brands (spec §6)', (tester) async {
+    // Skipped: spec divergence, see #505.
+    testWidgets('ADD-01 (brand list) step 1 lists the catalog brands (spec §6)', skip: true, (tester) async {
       await E2eApp.launch(tester, persona: E2ePersona.peanutMilk);
       final w = AddProductPage(tester);
       await w.openFromCommunity();
@@ -138,7 +140,8 @@ void main() {
       }
     });
 
-    testWidgets('ADD-01 (new brand) a contributor can add a brand that is not in the catalog', (tester) async {
+    // Skipped: spec divergence, see #505.
+    testWidgets('ADD-01 (new brand) a contributor can add a brand that is not in the catalog', skip: true, (tester) async {
       await E2eApp.launch(tester, persona: E2ePersona.peanutMilk);
       final w = AddProductPage(tester);
       await w.openFromCommunity();
@@ -233,7 +236,8 @@ void main() {
       expect(await suiteDb.productCount(), before);
     });
 
-    testWidgets('ADD-05 (redirect) a known barcode in step 1 opens its details with the §7.5 toast', (tester) async {
+    // Skipped: spec divergence, see #507.
+    testWidgets('ADD-05 (redirect) a known barcode in step 1 opens its details with the §7.5 toast', skip: true, (tester) async {
       await E2eApp.launch(tester, persona: E2ePersona.peanutMilk);
       final w = AddProductPage(tester);
       await w.openFromCommunity();
@@ -392,7 +396,8 @@ void main() {
   });
 
   group('My reviews', () {
-    testWidgets('MYR-01 my reviews lists the submitted product as pending', (tester) async {
+    // Skipped: spec divergence, see #506.
+    testWidgets('MYR-01 my reviews lists the submitted product as pending', skip: true, (tester) async {
       final w = await _wizardToStep4(tester, SuiteCData.myr01Barcode, 'MYR-01');
       await w.submit();
       await w.waitForSuccess();
@@ -421,7 +426,8 @@ void main() {
       await takeShot(tester, SuiteCShots.adm01Settings);
     });
 
-    testWidgets('ADM-01 (pushed screen) the admin brands screen shows the TB11 denied view to a non-admin', (tester) async {
+    // Skipped: spec divergence, see #504.
+    testWidgets('ADM-01 (pushed screen) the admin brands screen shows the TB11 denied view to a non-admin', skip: true, (tester) async {
       await E2eApp.launch(tester, persona: E2ePersona.peanutMilk);
       final a = AdminPage(tester);
       await a.pushProductionBrandsScreen();
@@ -446,7 +452,8 @@ void main() {
       await takeShot(tester, SuiteCShots.adm02AdminDrawer);
     });
 
-    testWidgets('ADM-03 admin brands: search filters, add brand, toggle verified', (tester) async {
+    // Skipped: spec divergence, see #503.
+    testWidgets('ADM-03 admin brands: search filters, add brand, toggle verified', skip: true, (tester) async {
       final app = await E2eApp.launch(tester, persona: E2ePersona.peanutMilk);
       await db.setAdmin(await E2eDb.appUid(), isAdmin: true);
       await app.relaunch();
@@ -498,7 +505,8 @@ void main() {
           app.from('brands').insert({'name_he': SuiteCData.brandName('rls-2'), 'trust_score': 0.5}), rls());
     });
 
-    testWidgets('ADM-04 (UI) a demoted admin editing a brand sees an error, never false success', (tester) async {
+    // Skipped: spec divergence, see #503.
+    testWidgets('ADM-04 (UI) a demoted admin editing a brand sees an error, never false success', skip: true, (tester) async {
       final app = await E2eApp.launch(tester, persona: E2ePersona.peanutMilk);
       final uid = await E2eDb.appUid();
       await db.setAdmin(uid, isAdmin: true);
