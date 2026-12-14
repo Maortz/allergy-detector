@@ -6,6 +6,14 @@
 //   `http.post` helpers) is an [AuditingHttpClient]. A request to a host
 //   other than 127.0.0.1/localhost is recorded, never sent, and fails the
 //   case when the body returns, even if the app swallowed the error.
+// * That includes widget lifecycle code (`initState`, `build`, post-frame
+//   callbacks, and timers, futures and microtasks they start). Under the live
+//   `IntegrationTestWidgetsFlutterBinding` the engine runs each frame in the
+//   zone in which `onBeginFrame`/`onDrawFrame` were registered, which is
+//   outside the case body, so [auditNetwork] re-registers both inside the
+//   audit zone for the duration of the case and back outside it afterwards.
+//   The AUDIT-01 case in `suite_d_test.dart` proves this on device: a probe
+//   widget's lifecycle requests must be blocked and recorded.
 // * [expectNoRemoteImages] scans the widget tree for `NetworkImage`s (plain
 //   or wrapped in `ResizeImage`, in an `Image` or a `BoxDecoration`) whose URL
 //   leaves the machine. That covers image loads that go through dart:io's
@@ -19,6 +27,11 @@
 // * Browser-level fetches that bypass Dart are not intercepted. Fonts and
 //   assets are bundled (#429) and served by the local `flutter drive` web
 //   server.
+// * Code the engine calls outside a frame through a callback registered
+//   before the case (a platform-channel handler, a metrics or lifecycle
+//   change) keeps its registration zone, so an `http.Client()` it creates is
+//   not audited. `lib/` registers no such handler today (no lifecycle or
+//   metrics observer, no method-call handler).
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -62,19 +75,47 @@ final class AuditingHttpClient extends http.BaseClient {
   void close() {}
 }
 
+/// Re-registers the binding's frame callbacks so the engine runs every
+/// following frame (and the `initState`/`build`/post-frame code in it) in
+/// [Zone.current]: the `PlatformDispatcher` setters capture the zone they are
+/// called in.
+void _rebindFramesToCurrentZone() {
+  final dispatcher = TestWidgetsFlutterBinding.instance.platformDispatcher;
+  final beginFrame = dispatcher.onBeginFrame;
+  final drawFrame = dispatcher.onDrawFrame;
+  dispatcher
+    ..onBeginFrame = beginFrame
+    ..onDrawFrame = drawFrame;
+}
+
 /// Runs [body] with every `http.Client()` replaced by an
-/// [AuditingHttpClient], then fails if any request left the machine.
-Future<void> runNetworkAudited(Future<void> Function() body) async {
+/// [AuditingHttpClient], also in the frames pumped while it runs, and
+/// returns every request it blocked because it [leavesMachine].
+///
+/// Prefer [runNetworkAudited]; this is for the audit's own self-check.
+Future<List<Uri>> auditNetwork(Future<void> Function() body) async {
   // Created outside the zone, so it is a real client and not the audit.
   final inner = http.Client();
   final audit = AuditingHttpClient(inner);
   try {
-    await http.runWithClient(body, () => audit);
+    await http.runWithClient(() {
+      _rebindFramesToCurrentZone();
+      return body();
+    }, () => audit);
   } finally {
+    // Back outside the audit zone, so later frames get a real client again.
+    _rebindFramesToCurrentZone();
     inner.close();
   }
+  return audit.blocked;
+}
+
+/// Runs [body] under [auditNetwork], then fails if any request left the
+/// machine.
+Future<void> runNetworkAudited(Future<void> Function() body) async {
+  final blocked = await auditNetwork(body);
   expect(
-    audit.blocked,
+    blocked,
     isEmpty,
     reason: 'E2E network audit (#435): requests left 127.0.0.1/localhost',
   );

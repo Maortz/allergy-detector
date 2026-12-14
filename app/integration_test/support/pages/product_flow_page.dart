@@ -54,12 +54,16 @@ final class ProductFlowPage {
 
   // ── Search without the initial-load race (Suite D, #435) ───────────────────
 
-  /// [searchAndOpen], but race-free. `SearchScreenContent` starts its
-  /// empty-query load on open and lets whichever response lands last win, so
-  /// a late initial load can replace the loading state with the unfiltered
-  /// list after the query is typed; the target row is then found below the
-  /// viewport and the tap misses. This waits for the initial load before
-  /// typing and taps only a hit-testable row.
+  /// [searchAndOpen], but race-free (app bug #512). `SearchScreenContent`
+  /// loads the unfiltered list on open, and again when the field is first
+  /// focused (placing the caret changes the controller value); it applies
+  /// whichever response lands last. A late empty-query load can then replace
+  /// the typed query's results, the target row is found below the viewport
+  /// and the tap misses. This waits out both empty-query loads before typing
+  /// and taps only a hit-testable row.
+  ///
+  /// PR #502's `SearchPage.open()`/`search()` does the same; whichever of the
+  /// two merges second should reuse the other instead of keeping two copies.
   Future<void> searchAndOpenSettled(FixtureProduct p) async {
     await MainShellPage(_tester).selectTab(1);
     await _tester.tap(find.byKey(const ValueKey<String>(AppKeys.scanSearchEntry)));
@@ -70,13 +74,17 @@ final class ProductFlowPage {
     await _tester.pump();
     await pumpUntilGone(_tester, find.byType(SearchLoadingSkeleton));
     await settle(_tester);
-    await _tester.enterText(
-      find.descendant(
-        of: find.byKey(const ValueKey<String>(AppKeys.searchField)),
-        matching: find.byType(TextField),
-      ),
-      p.nameHe,
+    final field = find.descendant(
+      of: find.byKey(const ValueKey<String>(AppKeys.searchField)),
+      matching: find.byType(TextField),
     );
+    // Focus first: the caret placement starts the second empty-query load,
+    // which must also land before the query is typed.
+    await _tester.showKeyboard(field);
+    await _tester.pump();
+    await pumpUntilGone(_tester, find.byType(SearchLoadingSkeleton));
+    await settle(_tester);
+    await _tester.enterText(field, p.nameHe);
     final row = find.byKey(ValueKey<String>(AppKeys.searchResultRow(p.id)));
     await pumpUntilGone(_tester, find.byType(SearchLoadingSkeleton));
     await pumpUntilFound(_tester, row.hitTestable());

@@ -13,6 +13,8 @@
 // 3. Network audit: every case runs under `runNetworkAudited` and every shot
 //    checks `expectNoRemoteImages` (support/suite_d/suite_d_network_audit.dart):
 //    a request or network image outside 127.0.0.1/localhost fails the case.
+//    AUDIT-01 (not a #435 case) proves on the live binding that the audit
+//    also sees requests made from widget lifecycle code.
 // 4. Run: `scripts/e2e/run.sh web suite_d_test.dart` (see
 //    docs/testing/e2e-suite-d.md, also for Android on your own emulator).
 // 5. Cases do not depend on each other and may run alone.
@@ -50,6 +52,7 @@ import 'support/pages/report_issue_page.dart';
 import 'support/pages/saved_products_page.dart';
 import 'support/pages/scan_history_page.dart';
 import 'support/pages/settings_page.dart';
+import 'support/suite_d/suite_d_audit_probe.dart';
 import 'support/suite_d/suite_d_data.dart';
 import 'support/suite_d/suite_d_db.dart';
 import 'support/suite_d/suite_d_history.dart';
@@ -92,6 +95,54 @@ Future<void> _resolveInOrder(
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(E2eBackend.ensureInitialized);
+
+  group('Network audit', () {
+    // Not a #435 case: proves on the live binding that the audit every case
+    // runs under can fail. A host test cannot, because test/'s
+    // flutter_test_config.dart installs the automated binding, which builds
+    // widgets in the caller's zone.
+    testWidgets('AUDIT-01 the audit blocks and records requests made from '
+        'widget lifecycle code, and lifecycle code outside it gets a real '
+        'client', (tester) async {
+      final audited = EgressProbeLog();
+      final blocked = await auditNetwork(() async {
+        await tester.pumpWidget(EgressProbe(log: audited));
+        await pumpUntil(tester, () => audited.allSettled,
+            reason: 'every probe request to settle');
+      });
+      for (final site in ProbeSite.values) {
+        expect(audited.clients[site], isA<AuditingHttpClient>(),
+            reason: site.name);
+      }
+      expect(blocked.toSet(), {for (final s in ProbeSite.values) s.uri});
+
+      // The same probe fails a case that runs under runNetworkAudited. (Not
+      // expectLater: it would run while the body's pumpWidget is still
+      // pending, which TestAsyncUtils rejects.)
+      final failing = EgressProbeLog();
+      TestFailure? failure;
+      try {
+        await runNetworkAudited(() async {
+          await tester.pumpWidget(EgressProbe(key: UniqueKey(), log: failing));
+          await pumpUntil(tester, () => failing.allSettled,
+              reason: 'every probe request to settle');
+        });
+      } on TestFailure catch (e) {
+        failure = e;
+      }
+      expect(failure?.message, contains('E2E network audit (#435)'));
+
+      final outside = EgressProbeLog();
+      await tester.pumpWidget(
+          EgressProbe(key: UniqueKey(), log: outside, send: false));
+      await pumpUntil(tester, () => outside.allClientsSeen,
+          reason: 'every probe client outside the audit');
+      for (final site in ProbeSite.values) {
+        expect(outside.clients[site], isNot(isA<AuditingHttpClient>()),
+            reason: site.name);
+      }
+    });
+  });
 
   group('Favorites', () {
     _case('FAV-01 a favorited product is listed on the Favorites tab with its '
@@ -345,7 +396,13 @@ void main() {
         (tester) async {
       final app = await E2eApp.launch(tester, persona: E2ePersona.peanutMilk);
       final report = ReportIssuePage(tester);
+      // Positive control: the reader must see a stored row, or the "no row"
+      // check below could not fail (the report submit is a no-op, #509).
+      final control = (await SuiteDDb.feedbackRows(product.id)).length;
+      await SuiteDDb.insertControlRow(
+          product.id, SuiteDData.reportControlMessage);
       final before = await SuiteDDb.feedbackRows(product.id);
+      expect(before, hasLength(control + 1));
 
       await ProductFlowPage(app).openByBarcode(product.barcode);
       await ProductFlowPage(app).openReport();
@@ -476,8 +533,8 @@ void main() {
 
       await contact.enter(ContactField.email, SuiteDData.contactEmail);
       await contact.submit();
-      expect(contact.errorCount, 0);
-      expect(contact.text(ContactPage.successTitle), findsOneWidget); // §5.5
+      expect(contact.form, findsNothing); // §5.5: the success state replaces it
+      expect(contact.text(ContactPage.successTitle), findsOneWidget);
       expect(contact.text(ContactPage.successBody), findsOneWidget);
       await _shot(tester, SuiteDShots.cnt02Success);
       await contact.returnHome();

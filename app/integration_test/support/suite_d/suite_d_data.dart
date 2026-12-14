@@ -9,6 +9,10 @@ abstract final class SuiteDData {
   static const reportDetails =
       'רשימת הרכיבים באריזה שונה מהמוצג באפליקציה (E2E)';
 
+  /// FDB-03: the positive-control row's message, so a stored control row is
+  /// never mistaken for a submitted report.
+  static const reportControlMessage = 'שורת ביקורת של FDB-03 (E2E)';
+
   /// AIF-01: the two user turns sent to the scripted Gemini session.
   static const aiFirstMessage = 'הסריקה לא מציגה את המוצר הנכון';
   static const aiSecondMessage = 'במסך הסריקה, ציפיתי לראות את פרטי המוצר';

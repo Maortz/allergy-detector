@@ -34,6 +34,9 @@ final class ContactPage {
 
   Finder get screen => find.byType(ContactScreen);
 
+  /// The contact form; gone once the in-place success state shows (§5.5).
+  Finder get form => find.descendant(of: screen, matching: find.byType(Form));
+
   Finder text(String s) =>
       find.descendant(of: screen, matching: find.text(s));
 

@@ -53,6 +53,16 @@ void main() {
     });
   });
 
+  group('auditNetwork', () {
+    test('returns the blocked requests instead of failing', () async {
+      final remote = Uri.parse('https://example.invalid/y');
+      final blocked = await auditNetwork(() async {
+        await expectLater(http.get(remote), throwsA(isA<http.ClientException>()));
+      });
+      expect(blocked, [remote]);
+    });
+  });
+
   group('runNetworkAudited', () {
     test('http.Client() inside the body is the auditing client', () async {
       await runNetworkAudited(() async {

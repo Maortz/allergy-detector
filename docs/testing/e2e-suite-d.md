@@ -11,11 +11,12 @@ Suite D files (all under `app/`):
 | Path | Responsibility |
 |---|---|
 | `integration_test/suite_d_test.dart` | The cases |
-| `integration_test/support/suite_d/suite_d_network_audit.dart` | `leavesMachine`, `AuditingHttpClient`, `runNetworkAudited`, `remoteImageUrls`, `expectNoRemoteImages` |
+| `integration_test/support/suite_d/suite_d_network_audit.dart` | `leavesMachine`, `AuditingHttpClient`, `auditNetwork`, `runNetworkAudited`, `remoteImageUrls`, `expectNoRemoteImages` |
+| `integration_test/support/suite_d/suite_d_audit_probe.dart` | `EgressProbe`: AUDIT-01's lifecycle request probe |
 | `integration_test/support/suite_d/suite_d_url_launcher.dart` | `RecordingUrlLauncher`, `recordUrlLaunches()` |
 | `integration_test/support/suite_d/suite_d_data.dart` | Pure-Dart test data (`SuiteDData`) |
 | `integration_test/support/suite_d/suite_d_shots.dart` | `SuiteDShots`: every screenshot id |
-| `integration_test/support/suite_d/suite_d_db.dart` | `SuiteDDb.feedbackRows` (the app's anonymous client) |
+| `integration_test/support/suite_d/suite_d_db.dart` | `SuiteDDb.feedbackRows` and FDB-03's `insertControlRow` (the app's anonymous client) |
 | `integration_test/support/suite_d/suite_d_history.dart` | `seedSyntheticHistory` (HIS-02) |
 | `integration_test/support/suite_d/suite_d_screens.dart` | `pushOnAppNavigator`, `scrollToEnd`, `expectNoFrameworkErrors` |
 | `integration_test/support/pages/favorites_page.dart` | Favorites tab |
@@ -47,18 +48,19 @@ Personas come from the fixture manifest (`E2ePersona`).
 | SAV-01 | `peanutMilk` | Saved products: empty state, then one favorite listed with its brand, which opens its details (nav-drawer-user §3 row 3) | run |
 | FDB-01 | `peanutMilk` | Report screen: product context card (name, barcode), `allergens_wrong` preselected (report-issue §4.2, §4.4, §6.2) | run |
 | FDB-02 | `peanutMilk` | Submit an `ingredients_wrong` report → success screen, one new `feedback_reports` row, no AI session, no GitHub issue (report-issue §5.5, §6.3) | skipped → #509 |
-| FDB-03 | `peanutMilk` | Cancel pops back to details; no row stored (report-issue §5.6) | run |
+| FDB-03 | `peanutMilk` | Cancel pops back to details; no row stored (report-issue §5.6). A positive control first stores one `other` row through the app's `FeedbackService` and checks that `SuiteDDb.feedbackRows` sees it, so the "no row" check can fail | run |
 | FDB-04 | `peanutMilk`, backend down | Submit shows the error toast and stays on the form; a retry after `comeBack` succeeds (report-issue §5.5) | skipped → #509 |
 | AIF-01 | `peanutMilk` | AI assistant renders the scripted clarifying question and final markdown; "צור דיווח" files issue #9001 through the recording GitHub fake | run |
 | CNT-01 | `peanutMilk` | E-mail and phone rows ask the platform to launch `mailto:support@allergycare.co.il` and `tel:031234567`; the hours row does nothing (contact-us §5.7, §6.5) | run |
 | CNT-02 | `peanutMilk` | Empty submit: four inline errors; invalid e-mail: one; valid form: the in-place success state, then back to the shell (contact-us §5.3, §5.5) | run |
 | CNT-02 (copy) | `peanutMilk` | Inline errors use the §5.3 copy | skipped → #510 |
 | CON-01 | `peanutMilk` | Help center (FAQ expands), help tips, weekly tip, about and app preferences render with no framework error; back returns each time | run |
+| AUDIT-01 | none | Not a #435 case: the network audit's self-check (§4). A probe widget's requests from `initState`, `build`, a post-frame callback and a future started in `initState` are blocked and recorded, and they fail a case run under `runNetworkAudited`; after the audit the same sites get a real client | run |
 
 ## 3. Seams and interpretations
 
 - **CNT-01: url_launcher recorder.** `integration_test` cannot observe an Android intent (dialer, mail app) or a new browser window: both leave the app under test. So `recordUrlLaunches()` installs a `UrlLauncherPlatform` that records each launch and answers "launched". The url_launcher platform call is the observable contract, and the app stays in the foreground. `addTearDown` restores the real platform, also when a case fails.
-- **Search without the initial-load race.** `SearchScreenContent` starts its empty-query load when it opens and runs the typed query alongside it; whichever response lands last wins. When the initial load answers after the text is typed, the unfiltered list replaces the loading state, the target row is found below the viewport and the tap misses (seen once in a web run of HIS-01 (search)). FAV-01 and HIS-01 (search) therefore use `ProductFlowPage.searchAndOpenSettled`, which waits for the initial load before typing and taps only a hit-testable row. The shared `searchAndOpen` is unchanged.
+- **Search without the empty-query load race (app bug #512).** `SearchScreenContent` loads the unfiltered list when it opens, and again when the field is first focused (placing the caret changes the controller value). It runs the typed query alongside them and applies whichever response lands last. When an empty-query load answers after the text is typed, the unfiltered list replaces the loading state, the target row is found below the viewport and the tap misses (seen once in a web run of HIS-01 (search)). FAV-01 and HIS-01 (search) therefore use `ProductFlowPage.searchAndOpenSettled`, which waits for the open load, focuses the field and waits for that load too, then types and taps only a hit-testable row. The shared `searchAndOpen` is unchanged. PR #502's `SearchPage.open()`/`search()` does the same; whichever of the two merges second should reuse the other.
 - **Help tips and weekly tip are pushed directly.** The spec defers their entry points (search-scan §7.3 tip cards, community-hub §7.2 non-tappable insight cards), so CON-01 pushes both screens on the app's own navigator with `pushOnAppNavigator`.
 - **HIS-02 seeding.** The fixture catalog has 24 products and the history dedupes by product id, so real scans cannot reach the cap. HIS-02 first records 49 synthetic entries through the app's own `ScanHistoryService.record` (never raw SharedPreferences keys), then scans three fixtures.
 - **FDB-02 and the fakes.** The case table's "fake GitHub/Gemini recorded the expected call" is read as "a product report creates no AI session and no GitHub issue". A product report goes to `feedback_reports`; only the AI assistant (AIF-01) files a GitHub issue.
@@ -71,6 +73,8 @@ Personas come from the fixture manifest (`E2ePersona`).
 Every Suite D case runs inside `runNetworkAudited`, and every screenshot first runs `expectNoRemoteImages`.
 
 - `runNetworkAudited` runs the case under `http.runWithClient`, so every `http.Client()` created inside the case (and the top-level `http.get`/`http.post` helpers) is an `AuditingHttpClient`. A request to a host other than `127.0.0.1`/`localhost` is recorded, never sent, and fails the case when it ends, even if the app swallowed the error.
+- That includes widget lifecycle code: `initState`, `build`, post-frame callbacks, and the timers, futures and microtasks they start. Under the live `IntegrationTestWidgetsFlutterBinding` the engine runs each frame in the zone in which `onBeginFrame`/`onDrawFrame` were registered, which is outside the case. So `auditNetwork` (which `runNetworkAudited` wraps) re-registers both inside the audit zone while the case runs and back outside it when it ends.
+- AUDIT-01 proves this on the live binding, so it runs on web and Android with the suite. A host test cannot prove it: `test/flutter_test_config.dart` installs the automated binding, which builds widgets in the caller's zone.
 - `expectNoRemoteImages` walks the widget tree for `NetworkImage`s (plain or wrapped in `ResizeImage`, in an `Image` or a `BoxDecoration`) whose URL leaves the machine. That covers image loads that go through dart:io's `HttpClient` instead of `package:http`.
 - Only `http`/`https`/`ws`/`wss` URIs to another host count. `data:`, `asset:`, `blob:`, `file:` and relative URIs never do (pinned by the `leavesMachine` table in `suite_d_harness_test.dart`).
 
@@ -79,10 +83,11 @@ Limits:
 - Supabase traffic is local by construction: `E2eBackend` refuses a non-local `SUPABASE_URL`.
 - GitHub and Gemini are #430 fakes (`MockClient`, scripted session), so a *recorded* GitHub issue is never *sent*.
 - Browser-level fetches that bypass Dart are not intercepted. Fonts and assets are bundled (#429) and served by the local `flutter drive` web server.
+- Code the engine calls outside a frame through a callback registered before the case (a platform-channel handler, a metrics or lifecycle change) keeps its registration zone, so a client it creates is not audited. `lib/` registers no such handler today.
 
 ## 5. Database access
 
-`SuiteDDb.feedbackRows` reads `feedback_reports` through `Supabase.instance.client`: the app's own anonymous session, through `E2eBackend.network`. On master `feedback_reports` has no row level security, so the anon role can read it. The report cases compare row counts before and after (deltas), never absolute counts, so a re-run on a stack that was not reset still passes. If RLS is added to `feedback_reports`, switch to #508's harness DB client.
+`SuiteDDb.feedbackRows` reads `feedback_reports` through `Supabase.instance.client`: the app's own anonymous session, through `E2eBackend.network`. On master `feedback_reports` has no row level security, so the anon role can read it (and FDB-03's positive control can insert through the app's `FeedbackService`). The report cases compare row counts before and after (deltas), never absolute counts, so a re-run on a stack that was not reset still passes. If RLS is added to `feedback_reports`, switch to #508's harness DB client.
 
 ## 6. Running it
 
