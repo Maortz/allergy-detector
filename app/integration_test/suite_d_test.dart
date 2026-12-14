@@ -16,8 +16,12 @@
 // 4. Run: `scripts/e2e/run.sh web suite_d_test.dart` (see
 //    docs/testing/e2e-suite-d.md, also for Android on your own emulator).
 // 5. Cases do not depend on each other and may run alone.
+import 'package:app/e2e/recording_github_backend.dart';
+import 'package:app/e2e/scripted_ai_chat_session.dart';
 import 'package:app/models/allergen.dart';
+import 'package:app/screens/product_details.dart';
 import 'package:app/services/favorites_service.dart';
+import 'package:app/services/issue_ai_service.dart';
 import 'package:app/services/scan_history_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -30,12 +34,16 @@ import 'support/harness/e2e_screenshots.dart';
 import 'support/harness/e2e_shot.dart';
 import 'support/harness/e2e_system.dart';
 import 'support/harness/e2e_waits.dart';
+import 'support/pages/ai_feedback_page.dart';
 import 'support/pages/favorites_page.dart';
+import 'support/pages/help_center_page.dart';
 import 'support/pages/main_shell_page.dart';
 import 'support/pages/product_flow_page.dart';
+import 'support/pages/report_issue_page.dart';
 import 'support/pages/saved_products_page.dart';
 import 'support/pages/scan_history_page.dart';
 import 'support/suite_d/suite_d_data.dart';
+import 'support/suite_d/suite_d_db.dart';
 import 'support/suite_d/suite_d_history.dart';
 import 'support/suite_d/suite_d_network_audit.dart';
 import 'support/suite_d/suite_d_screens.dart';
@@ -260,6 +268,156 @@ void main() {
       expect(flow.status(AllergenStatus.caution), findsOneWidget);
       await pressSystemBack(tester);
       expect(saved.name(product.nameHe), findsOneWidget);
+    });
+  });
+
+  group('Product report', () {
+    // The Avoid fixture, opened through the scan path: peanutMilk's default
+    // filter hides Avoid from lists. Its details render Safe until #495; the
+    // FDB cases assert the report flow only.
+    const product = E2eProducts.containsPeanut;
+
+    _case('FDB-01 the report screen shows the product context card and '
+        'preselects allergens_wrong', (tester) async {
+      final app = await E2eApp.launch(tester, persona: E2ePersona.peanutMilk);
+      final report = ReportIssuePage(tester);
+      expect(E2ePersona.peanutMilk.expectedStatus(product), FixtureStatus.avoid);
+
+      await ProductFlowPage(app).openByBarcode(product.barcode);
+      await ProductFlowPage(app).openReport();
+      expect(report.text(ReportIssuePage.title), findsOneWidget);
+      expect(report.text(product.nameHe), findsOneWidget); // §4.2
+      expect(report.text(product.barcode), findsOneWidget); // §4.2
+      expect(report.isChipSelected('allergens_wrong'), isTrue); // §6.2/§7.7
+      for (final key in ['ingredients_wrong', 'image_mismatch', 'other']) {
+        expect(report.isChipSelected(key), isFalse, reason: key);
+      }
+      await _shot(tester, SuiteDShots.fdb01Report);
+    });
+
+    // Skipped: spec divergence, see #509.
+    _case('FDB-02 submitting an ingredients report shows success and stores '
+        'one feedback_reports row', skip: true, (tester) async {
+      final app = await E2eApp.launch(tester, persona: E2ePersona.peanutMilk);
+      final report = ReportIssuePage(tester);
+      final before = await SuiteDDb.feedbackRows(product.id);
+
+      await ProductFlowPage(app).openByBarcode(product.barcode);
+      await ProductFlowPage(app).openReport();
+      await report.chooseChip('ingredients_wrong');
+      expect(report.isChipSelected('ingredients_wrong'), isTrue);
+      expect(report.isChipSelected('allergens_wrong'), isFalse);
+      await report.enterDetails(SuiteDData.reportDetails);
+      await report.submit();
+      await pumpUntilFound(tester, find.text(ReportIssuePage.successHeadline));
+      // Let the replaced route finish its exit transition.
+      await settle(tester);
+      expect(report.screen, findsNothing); // §5.5 pushReplacement
+      await _shot(tester, SuiteDShots.fdb02Success);
+
+      final rows = await SuiteDDb.feedbackRows(product.id);
+      expect(rows, hasLength(before.length + 1));
+      expect(
+        rows.where((r) =>
+            r['type'] == 'ingredients_wrong' &&
+            r['message'] == SuiteDData.reportDetails),
+        hasLength(before.where((r) =>
+                r['type'] == 'ingredients_wrong' &&
+                r['message'] == SuiteDData.reportDetails).length +
+            1),
+      );
+      // A product report goes to the database only: no Gemini session and no
+      // GitHub issue (the #430 fakes record nothing).
+      expect(app.services.gitHub.issues, isEmpty);
+      expect(app.services.lastAiSession, isNull);
+    });
+
+    _case('FDB-03 cancel pops back to the details without storing a report',
+        (tester) async {
+      final app = await E2eApp.launch(tester, persona: E2ePersona.peanutMilk);
+      final report = ReportIssuePage(tester);
+      final before = await SuiteDDb.feedbackRows(product.id);
+
+      await ProductFlowPage(app).openByBarcode(product.barcode);
+      await ProductFlowPage(app).openReport();
+      await report.chooseChip('other');
+      await report.enterDetails(SuiteDData.reportDetails);
+      await _shot(tester, SuiteDShots.fdb03Filled);
+      await report.cancel(); // §5.6
+      expect(find.byType(ProductDetailsScreen), findsOneWidget);
+      expect(find.text(ReportIssuePage.successHeadline), findsNothing);
+      expect(await SuiteDDb.feedbackRows(product.id), hasLength(before.length));
+      expect(app.services.gitHub.issues, isEmpty);
+    });
+
+    // Skipped: spec divergence, see #509.
+    _case('FDB-04 with the backend stopped submit shows an error toast, stays '
+        'on the form, and a retry succeeds', skip: true, (tester) async {
+      final app = await E2eApp.launch(tester, persona: E2ePersona.peanutMilk);
+      final report = ReportIssuePage(tester);
+      final before = await SuiteDDb.feedbackRows(product.id);
+
+      await ProductFlowPage(app).openByBarcode(product.barcode);
+      await ProductFlowPage(app).openReport();
+      await report.enterDetails(SuiteDData.reportDetails);
+      E2eBackend.network.goDown();
+      addTearDown(E2eBackend.network.comeBack);
+      await report.submit();
+      await pumpUntilFound(tester, find.text(ReportIssuePage.errorToast));
+      expect(report.screen, findsOneWidget);
+      expect(find.text(ReportIssuePage.successHeadline), findsNothing);
+      await _shot(tester, SuiteDShots.fdb04Error);
+
+      E2eBackend.network.comeBack();
+      await report.submit();
+      await pumpUntilFound(tester, find.text(ReportIssuePage.successHeadline));
+      await _shot(tester, SuiteDShots.fdb04RetrySuccess);
+      expect(await SuiteDDb.feedbackRows(product.id),
+          hasLength(before.length + 1));
+    });
+  });
+
+  group('AI feedback', () {
+    _case('AIF-01 the assistant renders the scripted Gemini turns and files '
+        'the issue through the recording GitHub fake', (tester) async {
+      final app = await E2eApp.launch(tester, persona: E2ePersona.peanutMilk);
+      final help = HelpCenterPage(tester);
+      final ai = AiFeedbackPage(tester);
+
+      await help.open();
+      await help.openAiFeedback();
+      await ai.waitUntilReady();
+      expect(ai.text(AiFeedbackPage.greeting), findsOneWidget);
+
+      await ai.send(SuiteDData.aiFirstMessage,
+          awaitText: ScriptedAiChatSession.clarifyingQuestion);
+      await _shot(tester, SuiteDShots.aif01Question);
+
+      final markdown = AiReply.parse(ScriptedAiChatSession.finalMarkdown).text;
+      await ai.send(SuiteDData.aiSecondMessage,
+          awaitText: AiFeedbackPage.summaryNote);
+      expect(ai.text(markdown), findsOneWidget);
+      await _shot(tester, SuiteDShots.aif01Final);
+      expect(app.services.lastAiSession!.sentMessages,
+          [SuiteDData.aiFirstMessage, SuiteDData.aiSecondMessage]);
+
+      await ai.createIssue();
+      expect(
+          find.text(AiFeedbackPage.successBody(
+              RecordingGitHubBackend.firstIssueNumber)),
+          findsOneWidget);
+      await _shot(tester, SuiteDShots.aif01Created);
+      // Recorded by the in-memory fake (MockClient), never sent.
+      final issue = app.services.gitHub.issues.single;
+      expect(issue.uri, Uri.parse(
+          'https://api.github.com/repos/Maortz/allergy-detector/issues'));
+      expect(issue.title, ScriptedAiChatSession.finalIssueTitle);
+      expect(issue.body, markdown);
+      expect(issue.body,
+          startsWith('# ${ScriptedAiChatSession.finalIssueTitle}\n'));
+
+      await ai.closeSuccess();
+      expect(help.screen, findsOneWidget);
     });
   });
 }
