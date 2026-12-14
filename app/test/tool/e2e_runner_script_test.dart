@@ -435,5 +435,30 @@ void main() {
       expect(r.exitCode, 0, reason: '${r.stdout}\n${r.stderr}');
       expect(r.stderr, contains('e2e: WARNING: UX report generation failed'));
     });
+
+    test('harness defines come from a private temp file that is removed afterwards (#434)', () async {
+      final r = await e.run(['web', poc]);
+      expect(r.exitCode, 0, reason: '${r.stdout}\n${r.stderr}');
+      final drive = e.callLines('flutter drive').single;
+      final files = RegExp(r'--dart-define-from-file=(\S+)')
+          .allMatches(drive)
+          .map((m) => m.group(1)!)
+          .toList();
+      expect(files, hasLength(2));
+      expect(files.first, e.envFile);
+      expect(files.last, endsWith('/harness.env.json'));
+      expect(files.last, isNot(startsWith(e.artifacts)));
+      expect(File(files.last).existsSync(), isFalse);
+      expect(drive, isNot(contains('service-key')));
+    });
+
+    test('the service-role key never reaches the app env file or the artifacts (#434)', () async {
+      final r = await e.run(['web', poc]);
+      expect(r.exitCode, 0, reason: '${r.stdout}\n${r.stderr}');
+      expect(File(e.envFile).readAsStringSync(), isNot(contains('service-key')));
+      for (final f in Directory(e.artifacts).listSync(recursive: true).whereType<File>()) {
+        expect(f.readAsStringSync(), isNot(contains('service-key')), reason: f.path);
+      }
+    });
   });
 }
