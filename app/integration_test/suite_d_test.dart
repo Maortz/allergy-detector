@@ -19,7 +19,13 @@
 import 'package:app/e2e/recording_github_backend.dart';
 import 'package:app/e2e/scripted_ai_chat_session.dart';
 import 'package:app/models/allergen.dart';
+import 'package:app/screens/about_screen.dart';
+import 'package:app/screens/app_preferences_screen.dart';
+import 'package:app/screens/drawer_user_screen.dart';
+import 'package:app/screens/help_tips_screen.dart';
 import 'package:app/screens/product_details.dart';
+import 'package:app/screens/settings_screen.dart';
+import 'package:app/screens/weekly_tip_screen.dart';
 import 'package:app/services/favorites_service.dart';
 import 'package:app/services/issue_ai_service.dart';
 import 'package:app/services/scan_history_service.dart';
@@ -35,6 +41,7 @@ import 'support/harness/e2e_shot.dart';
 import 'support/harness/e2e_system.dart';
 import 'support/harness/e2e_waits.dart';
 import 'support/pages/ai_feedback_page.dart';
+import 'support/pages/contact_page.dart';
 import 'support/pages/favorites_page.dart';
 import 'support/pages/help_center_page.dart';
 import 'support/pages/main_shell_page.dart';
@@ -42,12 +49,14 @@ import 'support/pages/product_flow_page.dart';
 import 'support/pages/report_issue_page.dart';
 import 'support/pages/saved_products_page.dart';
 import 'support/pages/scan_history_page.dart';
+import 'support/pages/settings_page.dart';
 import 'support/suite_d/suite_d_data.dart';
 import 'support/suite_d/suite_d_db.dart';
 import 'support/suite_d/suite_d_history.dart';
 import 'support/suite_d/suite_d_network_audit.dart';
 import 'support/suite_d/suite_d_screens.dart';
 import 'support/suite_d/suite_d_shots.dart';
+import 'support/suite_d/suite_d_url_launcher.dart';
 
 /// Every Suite D case runs under the #435 network audit.
 void _case(String description, WidgetTesterCallback body, {bool skip = false}) =>
@@ -418,6 +427,138 @@ void main() {
 
       await ai.closeSuccess();
       expect(help.screen, findsOneWidget);
+    });
+  });
+
+  group('Contact', () {
+    _case('CNT-01 the e-mail and phone rows ask the platform to open mailto: '
+        'and tel:', (tester) async {
+      final launches = recordUrlLaunches();
+      await E2eApp.launch(tester, persona: E2ePersona.peanutMilk);
+      final help = HelpCenterPage(tester);
+      final contact = ContactPage(tester);
+
+      await help.open();
+      await help.openContact();
+      expect(contact.text('support@allergycare.co.il'), findsOneWidget);
+      expect(contact.text('03-1234567'), findsOneWidget);
+      await _shot(tester, SuiteDShots.cnt01Contact);
+
+      await contact.tapRow(ContactPage.emailRow);
+      await contact.tapRow(ContactPage.phoneRow);
+      await contact.tapRow(ContactPage.hoursRow); // §5.7: no tap action
+      // §5.7 / §6.5 (the dial string has no dash, §6.5 code).
+      expect(launches.launched,
+          ['mailto:support@allergycare.co.il', 'tel:031234567']);
+      expect(contact.screen, findsOneWidget);
+    });
+
+    _case('CNT-02 the contact form validates on submit, then replaces itself '
+        'with the success state', (tester) async {
+      await E2eApp.launch(tester, persona: E2ePersona.peanutMilk);
+      final help = HelpCenterPage(tester);
+      final contact = ContactPage(tester);
+      await help.open();
+      await help.openContact();
+
+      await contact.submit(); // §5.1 eager-enabled, §5.3 validates on submit
+      expect(contact.errorCount, 4);
+      expect(contact.text(ContactPage.successTitle), findsNothing);
+      await _shot(tester, SuiteDShots.cnt02Errors);
+
+      await contact.enter(ContactField.name, SuiteDData.contactName);
+      await contact.enter(ContactField.email, SuiteDData.contactBadEmail);
+      await contact.chooseSubject(SuiteDData.contactSubject);
+      await contact.enter(ContactField.message, SuiteDData.contactMessage);
+      await contact.submit();
+      expect(contact.errorCount, 1);
+      expect(contact.text(ContactPage.invalidEmailError), findsOneWidget);
+
+      await contact.enter(ContactField.email, SuiteDData.contactEmail);
+      await contact.submit();
+      expect(contact.errorCount, 0);
+      expect(contact.text(ContactPage.successTitle), findsOneWidget); // §5.5
+      expect(contact.text(ContactPage.successBody), findsOneWidget);
+      await _shot(tester, SuiteDShots.cnt02Success);
+      await contact.returnHome();
+      expect(MainShellPage(tester).shell, findsOneWidget);
+    });
+
+    // Skipped: spec divergence, see #510.
+    _case('CNT-02 (copy) inline errors use the contact-us.md §5.3 copy',
+        skip: true, (tester) async {
+      await E2eApp.launch(tester, persona: E2ePersona.peanutMilk);
+      final help = HelpCenterPage(tester);
+      final contact = ContactPage(tester);
+      await help.open();
+      await help.openContact();
+      await contact.submit();
+      for (final error in ContactPage.specErrors) {
+        expect(contact.text(error), findsOneWidget, reason: error);
+      }
+    });
+  });
+
+  group('Content screens', () {
+    _case('CON-01 help center, help tips, weekly tip, about and app '
+        'preferences render without errors and back returns', (tester) async {
+      await E2eApp.launch(tester, persona: E2ePersona.peanutMilk);
+      final shell = MainShellPage(tester);
+      final help = HelpCenterPage(tester);
+
+      await help.open(); // nav-drawer-user §3 row 5
+      expect(find.text(HelpCenterPage.faqHeading), findsOneWidget);
+      for (final q in HelpCenterPage.faqQuestions) {
+        expect(find.text(q), findsOneWidget, reason: q);
+      }
+      await help.expandFaq(HelpCenterPage.faqQuestions.first);
+      expect(find.text(HelpCenterPage.firstAnswer), findsOneWidget);
+      await scrollToEnd(tester, help.screen);
+      expectNoFrameworkErrors(tester, 'help center');
+      await _shot(tester, SuiteDShots.con01HelpCenter);
+      await pressSystemBack(tester);
+      expect(help.screen, findsNothing);
+      expect(shell.shell, findsOneWidget);
+
+      // No in-app entry point by spec: search-scan §7.3 defers the tip-card
+      // destinations, community-hub §7.2 keeps the insight cards non-tappable.
+      // So these two are pushed on the app's own navigator.
+      for (final (screen, title, shot) in [
+        (const HelpTipsScreen(), 'טיפים לבטיחות', SuiteDShots.con01HelpTips),
+        (const WeeklyTipScreen(), 'טיפ השבוע', SuiteDShots.con01WeeklyTip),
+      ]) {
+        await pushOnAppNavigator(tester, screen);
+        final finder = find.byType(screen.runtimeType);
+        expect(find.descendant(of: finder, matching: find.text(title)),
+            findsWidgets);
+        await scrollToEnd(tester, finder);
+        expectNoFrameworkErrors(tester, title);
+        await _shot(tester, shot);
+        await pressSystemBack(tester);
+        expect(finder, findsNothing);
+      }
+
+      await shell.openDrawerDestination(DrawerDestination.about); // row 6
+      expect(find.text('אודות האפליקציה'), findsOneWidget);
+      await scrollToEnd(tester, find.byType(AboutScreen));
+      expectNoFrameworkErrors(tester, 'about');
+      await _shot(tester, SuiteDShots.con01About);
+      await pressSystemBack(tester);
+      expect(find.byType(AboutScreen), findsNothing);
+
+      final settings = SettingsPage(tester);
+      await settings.open();
+      await settings.openAppPreferences(); // settings-profile §4.3
+      expect(find.text('התראות'), findsOneWidget);
+      expect(find.text('נקה מטמון חיפוש'), findsOneWidget);
+      await scrollToEnd(tester, find.byType(AppPreferencesScreen));
+      expectNoFrameworkErrors(tester, 'app preferences');
+      await _shot(tester, SuiteDShots.con01AppPreferences);
+      await pressSystemBack(tester);
+      expect(find.byType(AppPreferencesScreen), findsNothing);
+      expect(find.byType(SettingsScreen), findsOneWidget);
+      await pressSystemBack(tester);
+      expect(shell.shell, findsOneWidget);
     });
   });
 }
