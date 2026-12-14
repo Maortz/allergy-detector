@@ -1,0 +1,115 @@
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+import '../fixtures/e2e_fixture_data.dart';
+import '../harness/e2e_db.dart';
+import 'suite_c_data.dart';
+
+/// A product row as Suite C asserts it. Each allergen pair is
+/// `(allergenId, severity)`.
+typedef SuiteCProduct = ({
+  String id,
+  String? brandId,
+  Set<(String, String)> allergens,
+});
+
+/// Suite C's DB restore and typed queries (#434), over the service-role
+/// harness client ([E2eDb]). Harness code only.
+final class SuiteCDb {
+  SuiteCDb(this._db);
+
+  final E2eDb _db;
+
+  SupabaseClient get _c => _db.client;
+
+  /// Restores the DB state every Suite C case starts from, which makes the
+  /// cases order-independent (AC 2) without a `db reset`. A reset would also
+  /// wipe other suites' state and take about a minute per case.
+  ///
+  /// The order matters because of the foreign keys:
+  /// 1. delete Suite C products (reserved barcode prefix); `product_allergens`
+  ///    and their `pending_reviews` cascade;
+  /// 2. delete Suite C brands (reserved name prefix), after step 1 because
+  ///    `products.brand_id` has no cascade;
+  /// 3. re-upsert the fixture `pending_reviews` rows;
+  /// 4. reset the base-seed reviews to pending;
+  /// 5. reset `verified = false` on the unverified fixture and base products;
+  /// 6. reset `verified = true` on the verified fixture products;
+  /// 7. demote the app's anonymous user ([uid]).
+  Future<void> restore(String uid) async {
+    await _c.from('products').delete().like('barcode', '${SuiteCData.barcodePrefix}%');
+    await _c.from('brands').delete().like('name_he', '${SuiteCData.brandPrefix}%');
+    await _c.from('pending_reviews').upsert(
+      [for (final r in E2ePendingReviews.all) SuiteCData.pendingReviewRow(r)],
+    );
+    await _c.from('pending_reviews').update({
+      'status': 'pending',
+      'rejection_reason': null,
+      'reviewer_id': null,
+      'reviewed_at': null,
+    }).inFilter('id', E2eBaseSeed.pendingReviewIds);
+    await _c
+        .from('products')
+        .update({'verified': false}).inFilter('id', SuiteCData.unverifiedProductIds);
+    await _c
+        .from('products')
+        .update({'verified': true}).inFilter('id', SuiteCData.verifiedProductIds);
+    await _db.setAdmin(uid, isAdmin: false);
+  }
+
+  /// The product with [barcode] and its allergen links, or null.
+  Future<SuiteCProduct?> productByBarcode(String barcode) async {
+    final row = await _c
+        .from('products')
+        .select('id, brand_id, product_allergens(allergen_id, severity)')
+        .eq('barcode', barcode)
+        .maybeSingle();
+    if (row == null) return null;
+    final links = (row['product_allergens'] as List?) ?? const [];
+    return (
+      id: row['id'] as String,
+      brandId: row['brand_id'] as String?,
+      allergens: {
+        for (final l in links.cast<Map<String, dynamic>>())
+          (l['allergen_id'] as String, l['severity'] as String),
+      },
+    );
+  }
+
+  Future<int> productsWithBarcode(String barcode) =>
+      _c.from('products').count(CountOption.exact).eq('barcode', barcode);
+
+  Future<int> productCount() => _c.from('products').count(CountOption.exact);
+
+  Future<int> reviewCount(String status) =>
+      _c.from('pending_reviews').count(CountOption.exact).eq('status', status);
+
+  Future<({String status, String? reason})> review(String id) async {
+    final row = await _c
+        .from('pending_reviews')
+        .select('status, rejection_reason')
+        .eq('id', id)
+        .single();
+    return (status: row['status'] as String, reason: row['rejection_reason'] as String?);
+  }
+
+  Future<bool> isVerified(String productId) async {
+    final row =
+        await _c.from('products').select('verified').eq('id', productId).single();
+    return row['verified'] as bool;
+  }
+
+  Future<int> reviewsForProduct(String productId) => _c
+      .from('pending_reviews')
+      .count(CountOption.exact)
+      .eq('product_id', productId);
+
+  /// The brand's trust score, or null when there is no such brand.
+  Future<double?> brandTrustScore(String nameHe) async {
+    final row = await _c
+        .from('brands')
+        .select('trust_score')
+        .eq('name_he', nameHe)
+        .maybeSingle();
+    return (row?['trust_score'] as num?)?.toDouble();
+  }
+}

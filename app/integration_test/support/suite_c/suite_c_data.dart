@@ -1,0 +1,82 @@
+// Suite C (#434) test data. Pure Dart (only the pure fixture file), so the
+// host-side manifest test can load it.
+//
+// Reserved for Suite C: products whose barcode starts with [SuiteCData.barcodePrefix]
+// and brands whose name starts with [SuiteCData.brandPrefix]. `SuiteCDb.restore`
+// deletes exactly those before every case.
+import '../fixtures/e2e_fixture_data.dart';
+
+abstract final class SuiteCData {
+  /// `29904287`: inside the fixture prefix, but no fixture barcode uses it.
+  static const String barcodePrefix = '${E2eBarcodes.reservedPrefix}7';
+
+  static const String add01Barcode = '2990428700001';
+  static const String add02Barcode = '2990428700002';
+  static const String add03Barcode = '2990428700003';
+  static const String add04Barcode = '2990428700004';
+  static const String myr01Barcode = '2990428700005';
+
+  static const List<String> barcodes = [
+    add01Barcode,
+    add02Barcode,
+    add03Barcode,
+    add04Barcode,
+    myr01Barcode,
+  ];
+
+  /// The product name a case types into the wizard.
+  static String productName(String caseId) => 'מוצר בדיקה $caseId';
+
+  static const String brandPrefix = 'E2E-C ';
+
+  /// A Suite C brand name (deleted by restore).
+  static String brandName(String tag) => '$brandPrefix$tag';
+
+  static const String rejectionReason = 'רשימת הרכיבים באריזה שונה מהמידע שהוזן';
+
+  /// supabase/seed.sql products (all unverified after a reset).
+  static const List<String> baseProductIds = [
+    'c0000000-0000-0000-0000-000000000001',
+    'c0000000-0000-0000-0000-000000000002',
+    'c0000000-0000-0000-0000-000000000003',
+  ];
+
+  /// Products restore resets to `verified = false`.
+  static List<String> get unverifiedProductIds => [
+        for (final p in E2eProducts.all)
+          if (!p.verified) p.id,
+        ...baseProductIds,
+      ];
+
+  /// Products restore resets to `verified = true`.
+  static List<String> get verifiedProductIds => [
+        for (final p in E2eProducts.all)
+          if (p.verified) p.id,
+      ];
+
+  /// The `pending_reviews` row the seed writes for [r]. A copy of
+  /// `tool/e2e_seed/seed_plan.dart` `pendingReviewRow` (`tool/` cannot be
+  /// imported from `integration_test/`); the manifest test pins the parity.
+  static Map<String, Object?> pendingReviewRow(FixturePendingReview r) => {
+        'id': r.id,
+        'product_id': r.productId,
+        'contributor_id': r.contributorId,
+        'allergen_reports': [
+          for (final rep in r.reports)
+            {'allergen_id': rep.allergenId, 'status': rep.status.wire},
+        ],
+        'contributor_note': r.contributorNote,
+        'status': r.status.wire,
+        'rejection_reason': r.rejectionReason,
+        'reviewer_id': r.reviewerId,
+        'created_at': r.createdAt,
+        'reviewed_at': r.reviewedAt,
+      };
+
+  /// CMR-06 viewport sizes (logical px).
+  static const double narrowWidth = 390, wideWidth = 1024, viewportHeight = 915;
+
+  /// `nav-drawer-admin.md` lists six rows; the issue's "7 admin rows" is a
+  /// miscount.
+  static const int adminRowCount = 6;
+}
