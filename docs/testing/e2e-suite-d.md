@@ -25,7 +25,7 @@ Suite D files (all under `app/`):
 | `integration_test/support/pages/help_center_page.dart` | Help center, with its AI and contact entries |
 | `integration_test/support/pages/ai_feedback_page.dart` | `AiFeedbackScreen` |
 | `integration_test/support/pages/contact_page.dart` | `ContactScreen` (bottom sheet) |
-| `integration_test/support/pages/product_flow_page.dart` | Added: favorite toggle, report entry |
+| `integration_test/support/pages/product_flow_page.dart` | Added: `searchAndOpenSettled`, favorite toggle, report entry |
 | `integration_test/support/pages/settings_page.dart` | Added: `openAppPreferences()` |
 | `test/e2e_fixtures/suite_d_harness_test.dart` | Host tests: network audit and url_launcher recorder |
 | `test/e2e_fixtures/suite_d_manifest_test.dart` | Host tests: shots and test data |
@@ -58,6 +58,7 @@ Personas come from the fixture manifest (`E2ePersona`).
 ## 3. Seams and interpretations
 
 - **CNT-01: url_launcher recorder.** `integration_test` cannot observe an Android intent (dialer, mail app) or a new browser window: both leave the app under test. So `recordUrlLaunches()` installs a `UrlLauncherPlatform` that records each launch and answers "launched". The url_launcher platform call is the observable contract, and the app stays in the foreground. `addTearDown` restores the real platform, also when a case fails.
+- **Search without the initial-load race.** `SearchScreenContent` starts its empty-query load when it opens and runs the typed query alongside it; whichever response lands last wins. When the initial load answers after the text is typed, the unfiltered list replaces the loading state, the target row is found below the viewport and the tap misses (seen once in a web run of HIS-01 (search)). FAV-01 and HIS-01 (search) therefore use `ProductFlowPage.searchAndOpenSettled`, which waits for the initial load before typing and taps only a hit-testable row. The shared `searchAndOpen` is unchanged.
 - **Help tips and weekly tip are pushed directly.** The spec defers their entry points (search-scan §7.3 tip cards, community-hub §7.2 non-tappable insight cards), so CON-01 pushes both screens on the app's own navigator with `pushOnAppNavigator`.
 - **HIS-02 seeding.** The fixture catalog has 24 products and the history dedupes by product id, so real scans cannot reach the cap. HIS-02 first records 49 synthetic entries through the app's own `ScanHistoryService.record` (never raw SharedPreferences keys), then scans three fixtures.
 - **FDB-02 and the fakes.** The case table's "fake GitHub/Gemini recorded the expected call" is read as "a product report creates no AI session and no GitHub issue". A product report goes to `feedback_reports`; only the AI assistant (AIF-01) files a GitHub issue.
