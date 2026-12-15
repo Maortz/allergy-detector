@@ -31,6 +31,30 @@ RUN curl -fsSL https://github.com/aptible/supercronic/releases/latest/download/s
     -o /usr/local/bin/supercronic \
     && chmod +x /usr/local/bin/supercronic
 
+# --- E2E web inside the container (#489): just, socat (forwards 127.0.0.1:<api
+# port> to the host's Supabase; scripts/e2e/run.sh --external-backend), and a
+# pinned Chrome for Testing + the same-version chromedriver. run.sh finds them
+# under /opt/chrome-for-testing/<version>/. Chrome's runtime libs come from the
+# archive's own deb.deps via apt-get satisfy (handles noble's t64 renames).
+# Both just and Chrome for Testing are pinned; bump the ARGs deliberately.
+ARG JUST_VERSION=1.59.0
+ARG CFT_VERSION=158.0.8127.107
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends socat unzip \
+    && curl --proto '=https' --tlsv1.2 -sSf https://just.systems/install.sh | bash -s -- --tag "${JUST_VERSION}" --to /usr/local/bin \
+    && just --version \
+    && mkdir -p /opt/chrome-for-testing/${CFT_VERSION} \
+    && curl -fsSL -o /tmp/chrome-linux64.zip https://storage.googleapis.com/chrome-for-testing-public/${CFT_VERSION}/linux64/chrome-linux64.zip \
+    && curl -fsSL -o /tmp/chromedriver-linux64.zip https://storage.googleapis.com/chrome-for-testing-public/${CFT_VERSION}/linux64/chromedriver-linux64.zip \
+    && unzip -q /tmp/chrome-linux64.zip -d /opt/chrome-for-testing/${CFT_VERSION} \
+    && unzip -q /tmp/chromedriver-linux64.zip -d /opt/chrome-for-testing/${CFT_VERSION} \
+    && rm /tmp/chrome-linux64.zip /tmp/chromedriver-linux64.zip \
+    && apt-get satisfy -y --no-install-recommends "$(paste -sd, /opt/chrome-for-testing/${CFT_VERSION}/chrome-linux64/deb.deps)" \
+    && chmod -R a+rX /opt/chrome-for-testing \
+    && /opt/chrome-for-testing/${CFT_VERSION}/chrome-linux64/chrome --version \
+    && /opt/chrome-for-testing/${CFT_VERSION}/chromedriver-linux64/chromedriver --version \
+    && rm -rf /var/lib/apt/lists/*
+
 # --- Claude Code CLI ---
 RUN npm install -g @anthropic-ai/claude-code
 

@@ -29,7 +29,7 @@ A `Justfile` at the repo root wraps the commands above (`just pub-get`/`analyze`
 
 Local E2E backend (issue #427): `just e2e-up` starts and resets the local Supabase stack, writes the git-ignored `app/e2e.env.json` (use it with `flutter run --dart-define-from-file=e2e.env.json`), and runs the schema parity check. `db reset` wipes the stack's data, so point `SUPABASE_WORKDIR` at a scratch copy when a shared stack is running. See `docs/testing/local-supabase-e2e.md` for emulator `adb reverse`, ports and teardown.
 
-One-command E2E runner (issue #431): `scripts/e2e/run.sh <web|android|all|goldens> [--keep] [suite ...]`, or `just e2e-web` / `just e2e-android` / `just e2e` / `just goldens`. Run it from the **repo root**, not `app/` (it `cd`s into `app/` itself for `flutter drive` / `flutter test`). It brings up, resets and seeds the local stack (a shared stack's data is wiped, so use `SUPABASE_WORKDIR` for a scratch copy), runs the `integration_test` suites with `--dart-define-from-file` + `E2E=true`, writes artifacts to the git-ignored `build/e2e/<timestamp>/<platform>/`, and stops only what it started (`--keep` leaves Supabase and the emulator up). Inside the `docker/` container, `web`/`android` fail fast (run them on the host, #489); `goldens` works there. See `docs/testing/e2e-runner.md`.
+One-command E2E runner (issue #431): `scripts/e2e/run.sh <web|android|all|goldens> [--keep] [suite ...]`, or `just e2e-web` / `just e2e-android` / `just e2e` / `just goldens`. Run it from the **repo root**, not `app/` (it `cd`s into `app/` itself for `flutter drive` / `flutter test`). It brings up, resets and seeds the local stack (a shared stack's data is wiped, so use `SUPABASE_WORKDIR` for a scratch copy), runs the `integration_test` suites with `--dart-define-from-file` + `E2E=true`, writes artifacts to the git-ignored `build/e2e/<timestamp>/<platform>/`, and stops only what it started (`--keep` leaves Supabase and the emulator up). Inside the `docker/` container, `web` runs against the host's already-seeded backend (`--external-backend`, see the Docker section, #489), `android`/`all` fail fast (no emulator), and `goldens` works. See `docs/testing/e2e-runner.md`.
 
 ## Docker (dangerous mode)
 
@@ -76,12 +76,18 @@ The pipeline auto-merges at most one `agent/` PR per cycle after it has stayed R
 
 **Remote SSH access:** container exposes port 2222. Set `SSH_PUBKEY` in `.env` — entrypoint seeds it into `~/.ssh/authorized_keys`. Connect with: `ssh -p 2222 dev@localhost`.
 
+**Web E2E inside the container (two steps, #489):** the container has no Docker socket, so the Supabase backend runs on the host.
+1. On the host, from the repo root: `just e2e-up`, then `just e2e-seed`. This writes the bind-mounted `app/e2e.env.json`.
+2. In the container: `just e2e-web` (or `scripts/e2e/run.sh web`). It skips backend up/reset/seed, forwards `127.0.0.1:54321` to the host's stack (`host.docker.internal`, via `socat`), and fails with a clear message when the host stack is not up. `e2e-android` / `e2e` still refuse with "emulator not available in container".
+
+This needs an image rebuilt after #489 (`docker compose build`) and a recreated container (`docker compose up -d --force-recreate`) for `extra_hosts`. On the host, `scripts/e2e/run.sh web --external-backend` runs the same way against an already-seeded stack. Details: `docs/testing/e2e-runner.md`.
+
 **Key facts:**
 - Repo bind-mounted at `/workspace` — edits visible on host immediately.
 - Runs as non-root `dev` (UID 1001) — required for `--dangerously-skip-permissions`.
 - `pub-cache` / `gradle-cache` volumes survive rebuilds.
-- No Android emulator; image builds APKs and runs tests/analyze only.
-- `ALLERGY_DEV_CONTAINER=1` (set in `docker-compose.yml`) marks the container; the E2E runner refuses `web`/`android` there (host only until #489).
+- No Android emulator; the image builds APKs, runs tests/analyze/goldens, and runs web E2E against the host's backend (above).
+- `ALLERGY_DEV_CONTAINER=1` (set in `docker-compose.yml`) marks the container; the E2E runner runs `web` there against the host's backend and refuses `android`/`all` (no emulator).
 - Web dev server inside container: `flutter run -d web-server --web-port 8080 --web-hostname 0.0.0.0` (add `ports: ["8080:8080"]` to compose service to reach from host).
 - Entrypoint deep-merges `claude-settings.seed.json` into `~/.claude/settings.json` on each start (seed wins for keys it defines).
 
