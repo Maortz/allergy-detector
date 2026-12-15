@@ -138,6 +138,46 @@ void main() {
       );
     });
 
+    // An entry saved while the device clock ran ahead must not stay fresh
+    // for the whole skew once the clock is corrected.
+    group('saved_at in the future', () {
+      final aheadByADay = _t0.add(const Duration(days: 1));
+      final twelveHoursLater = aheadByADay.subtract(const Duration(hours: 12));
+
+      test('text entry beyond the threshold is a miss', () async {
+        await SearchCache.save('alpha', [a], now: aheadByADay);
+        expect(await SearchCache.load('alpha', now: _t0), isNull);
+        expect(await SearchCache.load('alpha', now: twelveHoursLater), isNull);
+        expect(await SearchCache.isStale(now: _t0), isTrue);
+      });
+
+      test('barcode entry beyond the threshold is a miss', () async {
+        await SearchCache.saveBarcode('111', a, now: aheadByADay);
+        expect(await SearchCache.loadBarcode('111', now: _t0), isNull);
+        expect(
+            await SearchCache.loadBarcode('111', now: twelveHoursLater), isNull);
+      });
+
+      test('a skew within the threshold still hits', () async {
+        await SearchCache.save('alpha', [a],
+            now: _t0.add(SearchCache.staleThreshold));
+        await SearchCache.saveBarcode('111', a,
+            now: _t0.add(SearchCache.staleThreshold));
+        expect(await SearchCache.load('alpha', now: _t0), hasLength(1));
+        expect((await SearchCache.loadBarcode('111', now: _t0))?.id, 'a');
+      });
+
+      test('save prunes it', () async {
+        await SearchCache.save('alpha', [a], now: aheadByADay);
+        await SearchCache.save('beta', [b], now: _t0);
+
+        final prefs = await SharedPreferences.getInstance();
+        final stored = jsonDecode(prefs.getString('search_cache_v2')!)
+            as Map<String, dynamic>;
+        expect(stored.keys, ['beta']);
+      });
+    });
+
     test('isStale is false while any text entry is fresh', () async {
       expect(await SearchCache.isStale(now: _t0), isTrue);
       await SearchCache.save('alpha', [a], now: _t0);

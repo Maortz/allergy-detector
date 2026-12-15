@@ -161,10 +161,14 @@ class SearchCache {
     return savedAt is String ? DateTime.tryParse(savedAt) : null;
   }
 
+  /// Fresh when `saved_at` is within [staleThreshold] of [reference] in either
+  /// direction. An entry saved while the device clock ran ahead would otherwise
+  /// stay fresh for the whole skew once the clock is corrected; a small skew
+  /// (e.g. an NTP correction) still hits.
   static bool _isFresh(Object? entry, DateTime reference) {
     final savedAt = _savedAt(entry);
     return savedAt != null &&
-        reference.difference(savedAt) <= staleThreshold;
+        reference.difference(savedAt).abs() <= staleThreshold;
   }
 
   /// Stores [payload] under [entryKey] with its own `saved_at`, pruning entries
