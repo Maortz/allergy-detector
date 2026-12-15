@@ -96,6 +96,128 @@ void main() {
     });
   });
 
+  // #523 — the offline fallback shows the cached list, which already holds
+  // every page that was loaded when it was saved. Scrolling it must not fetch
+  // page 1 again and append rows the list already has. "נסה שוב" refetches
+  // from page 0 and turns paging back on.
+  group('load more after the offline fallback (#523)', () {
+    setUp(() => SharedPreferences.setMockInitialValues({}));
+
+    final field = find.byKey(const ValueKey<String>(AppKeys.searchField));
+    final offlineBanner = find.text('מצב לא מקוון - מציג תוצאות שמורות');
+
+    /// Every product matching 'abc' on the server: two full pages of 20.
+    final matching = [for (var i = 0; i < 40; i++) _product('מוצר $i')];
+
+    Widget host(ProductService service) => MaterialApp(
+          locale: const Locale('he'),
+          supportedLocales: const [Locale('he')],
+          localizationsDelegates: const [
+            GlobalMaterialLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+          ],
+          home: SearchScreenContent(
+            userProfile: const UserProfile(),
+            allergens: const [],
+            onProfileUpdated: (_) {},
+            productService: service,
+          ),
+        );
+
+    /// Lets responses, the SharedPreferences-backed SearchCache and the
+    /// resulting setState run. No pumpAndSettle: the focused field's cursor
+    /// blinks and the loading skeleton shimmers.
+    Future<void> flush(WidgetTester tester) async {
+      for (var i = 0; i < 5; i++) {
+        await tester.pump();
+      }
+    }
+
+    /// Rows the result list is built with (its `itemCount`).
+    int shownRowCount(WidgetTester tester) {
+      final list = tester.widget<ListView>(find.byType(ListView));
+      return (list.childrenDelegate as SliverChildBuilderDelegate).childCount!;
+    }
+
+    /// Answers every pending load-more call the way a server that is back
+    /// online would: page n holds rows n*20 .. n*20+19 of [matching].
+    void answerLoadMore(_ControlledProductService service) {
+      final pending = service.calls
+          .where((c) => c.page > 0 && !c.completer.isCompleted)
+          .toList();
+      for (final c in pending) {
+        c.completer.complete(matching.skip(c.page * 20).take(20).toList());
+      }
+    }
+
+    /// Caches all 40 matching rows, searches 'abc' and fails the request, so
+    /// the offline fallback shows the cached list.
+    Future<void> showCachedFallback(
+      WidgetTester tester,
+      _ControlledProductService service,
+    ) async {
+      await SearchCache.save('abc', matching);
+      await tester.pumpWidget(host(service));
+      await tester.pump();
+      service.answer('', const []);
+      await flush(tester);
+      await tester.enterText(field, 'abc');
+      await tester.pump();
+      service.fail('abc', const SocketException('Connection refused'));
+      await flush(tester);
+      expect(offlineBanner, findsOneWidget);
+      expect(shownRowCount(tester), 40);
+    }
+
+    testWidgets('scrolling the cached list does not append duplicate pages',
+        (tester) async {
+      final service = _ControlledProductService();
+      await showCachedFallback(tester, service);
+
+      // Connectivity is back; the user scrolls to the end before tapping
+      // "נסה שוב". Any load-more request is answered by the server.
+      for (var i = 0; i < 3; i++) {
+        await tester.drag(find.byType(ListView), const Offset(0, -10000));
+        await tester.pump();
+        answerLoadMore(service);
+        await flush(tester);
+      }
+
+      expect(shownRowCount(tester), 40);
+      final saved = await SearchCache.load('abc');
+      expect(saved, hasLength(40));
+      expect({for (final p in saved!) p.id}, hasLength(40));
+      expect(service.calls.where((c) => c.page > 0), isEmpty);
+    });
+
+    testWidgets('retry refetches page 0 and paging works again',
+        (tester) async {
+      final service = _ControlledProductService();
+      await showCachedFallback(tester, service);
+
+      await tester.tap(find.text('נסה שוב'));
+      await tester.pump();
+      expect(service.calls.last.query, 'abc');
+      expect(service.calls.last.page, 0);
+      service.answer('abc', matching.take(20).toList());
+      await flush(tester);
+      expect(offlineBanner, findsNothing);
+      expect(shownRowCount(tester), 20);
+
+      await tester.drag(find.byType(ListView), const Offset(0, -10000));
+      await tester.pump();
+      final pageOne = service.calls.singleWhere((c) => c.page == 1);
+      expect(pageOne.query, 'abc');
+      answerLoadMore(service);
+      await flush(tester);
+
+      expect(shownRowCount(tester), 40);
+      final saved = await SearchCache.load('abc');
+      expect({for (final p in saved!) p.id}, hasLength(40));
+    });
+  });
+
   // #512 — focusing the field must not reload the unfiltered list, and a late
   // older response must never overwrite newer results.
   group('request ordering (#512)', () {
