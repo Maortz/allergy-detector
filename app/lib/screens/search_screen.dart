@@ -78,6 +78,11 @@ class _SearchScreenContentState extends State<SearchScreenContent> {
   int _currentPage = 0;
   bool _hasMore = true;
 
+  /// When page 0 of the shown query was fetched; null while it loads or when
+  /// the rows came from the offline cache. Load-more re-saves the list under
+  /// this time so earlier pages keep their cache TTL (#521).
+  DateTime? _firstPageFetchedAt;
+
   /// Numbers list requests so only the latest one is applied (#512).
   final _requests = SearchRequestTracker();
 
@@ -155,11 +160,15 @@ class _SearchScreenContentState extends State<SearchScreenContent> {
         }
         _isLoadingMore = false;
       });
-      await SearchCache.save(
-        query,
-        _results,
-        now: _clock.now(),
-      );
+      // Nothing new to cache for an empty page, rows served from the offline
+      // cache, or a first page that has already expired.
+      final fetchedAt = _firstPageFetchedAt;
+      if (moreResults.isEmpty ||
+          fetchedAt == null ||
+          _clock.now().difference(fetchedAt) > SearchCache.staleThreshold) {
+        return;
+      }
+      await SearchCache.save(query, _results, now: fetchedAt);
     } catch (e) {
       if (!_isLatest(requestId)) return;
       setState(() => _isLoadingMore = false);
@@ -195,13 +204,16 @@ class _SearchScreenContentState extends State<SearchScreenContent> {
       _isStaleData = false;
       _currentPage = 0;
       _hasMore = true;
+      _firstPageFetchedAt = null;
     });
 
     try {
       final results = await _productService.searchProducts(query);
-      await SearchCache.save(query, results, now: _clock.now());
+      final fetchedAt = _clock.now();
+      await SearchCache.save(query, results, now: fetchedAt);
       if (!_isLatest(requestId)) return;
       setState(() {
+        _firstPageFetchedAt = fetchedAt;
         _results = results;
         _isLoading = false;
         _hasMore = results.length >= 20;
