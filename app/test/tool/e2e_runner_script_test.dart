@@ -4,6 +4,7 @@
 // docker/ dev container (ALLERGY_DEV_CONTAINER=1, /.dockerenv) still tests
 // the host path. The dev-container path (`web` -> external backend through a
 // socat forward, #489) is tested with ALLERGY_DEV_CONTAINER=1 and stubs.
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -12,11 +13,19 @@ final String runnerPath = File('../scripts/e2e/run.sh').absolute.path;
 
 const String androidContainerMessage = 'emulator not available in container';
 
-Future<int> freePort() async {
-  final socket = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
-  final port = socket.port;
-  await socket.close();
-  return port;
+/// Returns [count] distinct free loopback ports. Every socket stays bound until all ports are read, so the OS cannot hand out one port twice (#513).
+Future<List<int>> freePorts(int count) async {
+  final sockets = <ServerSocket>[];
+  try {
+    for (var i = 0; i < count; i++) {
+      sockets.add(await ServerSocket.bind(InternetAddress.loopbackIPv4, 0));
+    }
+    return [for (final s in sockets) s.port];
+  } finally {
+    for (final s in sockets) {
+      await s.close();
+    }
+  }
 }
 
 class RunnerEnv {
@@ -38,7 +47,8 @@ class RunnerEnv {
 
   static Future<RunnerEnv> create() async {
     final root = await Directory.systemTemp.createTemp('e2e_runner_test');
-    final env = RunnerEnv._(root, await freePort(), await freePort());
+    final ports = await freePorts(2);
+    final env = RunnerEnv._(root, ports[0], ports[1]);
     for (final dir in [env.stubs, env.state, '${env.workdir}/supabase', '${env.sdk}/emulator']) {
       Directory(dir).createSync(recursive: true);
     }
@@ -162,6 +172,50 @@ void main() {
   late RunnerEnv e;
   setUp(() async => e = await RunnerEnv.create());
   tearDown(() => e.dispose());
+
+  group('freePorts (#513)', () {
+    test('RunnerEnv gets distinct api and chromedriver ports', () {
+      expect(e.apiPort, isNot(e.driverPort));
+    });
+    // Deterministic: a close-then-bind freePorts fails this on every run, not
+    // only when the OS happens to hand out the same port twice.
+    test('holds earlier sockets while binding the next', () async {
+      final held = <int>[];
+      final ports = await IOOverrides.runZoned(
+        () => freePorts(3),
+        serverSocketBind: (address, port,
+            {backlog = 0, v6Only = false, shared = false}) async {
+          for (final p in held) {
+            // RawServerSocket.bind is not routed through IOOverrides, so this
+            // is a real bind on a port freePorts has already taken.
+            RawServerSocket? reused;
+            try {
+              reused = await RawServerSocket.bind(address, p);
+            } on SocketException {
+              // Expected: the earlier socket still holds the port.
+            }
+            if (reused != null) {
+              await reused.close();
+              fail('port $p was released before socket ${held.length + 1} was bound');
+            }
+          }
+          // Zone.root has no IOOverrides, so this is the real bind.
+          final socket = await Zone.root.run(() => ServerSocket.bind(address, port,
+              backlog: backlog, v6Only: v6Only, shared: shared));
+          held.add(socket.port);
+          return socket;
+        },
+      );
+      expect(held, hasLength(3));
+      expect(ports, held);
+    });
+    test('ports are released when it returns', () async {
+      for (final port in await freePorts(2)) {
+        final socket = await ServerSocket.bind(InternetAddress.loopbackIPv4, port);
+        await socket.close();
+      }
+    });
+  });
 
   group('usage', () {
     test('--help prints usage and exits 0', () async {
