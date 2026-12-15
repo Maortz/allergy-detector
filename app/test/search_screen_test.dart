@@ -7,6 +7,9 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:app/core/app_keys.dart';
+import 'package:app/core/app_services_scope.dart';
+import 'package:app/e2e/e2e_app_services.dart';
+import 'package:app/e2e/manual_clock.dart';
 import 'package:app/models/product.dart';
 import 'package:app/models/user_profile.dart';
 import 'package:app/screens/community_screen.dart';
@@ -311,6 +314,152 @@ void main() {
       expect(find.text('חדש'), findsOneWidget);
       expect(find.text('מאוחר'), findsNothing);
       expect(find.byType(CircularProgressIndicator), findsNothing);
+    });
+  });
+
+  // #521 — appending a load-more page re-saves the whole list under the query.
+  // It must keep page 0's fetch time, so loading more never extends how long
+  // the earlier pages are served from the cache.
+  group('load-more cache TTL (#521)', () {
+    setUp(() => SharedPreferences.setMockInitialValues({}));
+
+    final field = find.byKey(const ValueKey<String>(AppKeys.searchField));
+    final firstFetch = E2EAppServices.defaultNow;
+
+    Widget host(ProductService service, ManualClock clock) => AppServicesScope(
+          services: E2EAppServices(clock: clock),
+          child: MaterialApp(
+            locale: const Locale('he'),
+            supportedLocales: const [Locale('he')],
+            localizationsDelegates: const [
+              GlobalMaterialLocalizations.delegate,
+              GlobalWidgetsLocalizations.delegate,
+              GlobalCupertinoLocalizations.delegate,
+            ],
+            home: SearchScreenContent(
+              userProfile: const UserProfile(),
+              allergens: const [],
+              onProfileUpdated: (_) {},
+              productService: service,
+            ),
+          ),
+        );
+
+    /// Lets responses, the SharedPreferences-backed SearchCache and the
+    /// resulting setState run. No pumpAndSettle: the focused field's cursor
+    /// blinks.
+    Future<void> flush(WidgetTester tester) async {
+      for (var i = 0; i < 5; i++) {
+        await tester.pump();
+      }
+    }
+
+    /// Searches 'abc' at [firstFetch] and answers with a full first page, so
+    /// load-more can fire. Returns after page 0 is shown and cached.
+    Future<void> searchFullPage(
+      WidgetTester tester,
+      _ControlledProductService service,
+    ) async {
+      service.answer('', const []);
+      await flush(tester);
+      await tester.enterText(field, 'abc');
+      await tester.pump();
+      service.answer('abc', [for (var i = 0; i < 20; i++) _product('מוצר $i')]);
+      await flush(tester);
+    }
+
+    /// Scrolls to the end and answers the page-1 request with [page].
+    Future<void> loadMore(
+      WidgetTester tester,
+      _ControlledProductService service,
+      List<Product> page,
+    ) async {
+      await tester.drag(find.byType(ListView), const Offset(0, -5000));
+      await tester.pump();
+      final pageOne = service.calls.singleWhere((c) => c.page == 1);
+      expect(pageOne.query, 'abc');
+      pageOne.completer.complete(page);
+      await flush(tester);
+    }
+
+    testWidgets('a loaded page is cached but expires with the first page',
+        (tester) async {
+      final clock = ManualClock(firstFetch);
+      final service = _ControlledProductService();
+      await tester.pumpWidget(host(service, clock));
+      await tester.pump();
+      await searchFullPage(tester, service);
+
+      clock.advance(const Duration(minutes: 29));
+      await loadMore(tester, service, [_product('עמוד שני')]);
+
+      final beforeExpiry = await SearchCache.load(
+        'abc',
+        now: firstFetch.add(const Duration(minutes: 29)),
+      );
+      expect(beforeExpiry, hasLength(21));
+      final afterExpiry = await SearchCache.load(
+        'abc',
+        now: firstFetch.add(const Duration(minutes: 31)),
+      );
+      expect(afterExpiry, isNull);
+    });
+
+    testWidgets('an empty next page writes nothing to the cache',
+        (tester) async {
+      final clock = ManualClock(firstFetch);
+      final service = _ControlledProductService();
+      await tester.pumpWidget(host(service, clock));
+      await tester.pump();
+      await searchFullPage(tester, service);
+      // Drop page 0's entry so any write by load-more would show up.
+      await SearchCache.clear();
+
+      clock.advance(const Duration(minutes: 29));
+      await loadMore(tester, service, const []);
+
+      expect(await SearchCache.load('abc', now: firstFetch), isNull);
+    });
+
+    testWidgets('a page loaded after the first page expired is not cached',
+        (tester) async {
+      final clock = ManualClock(firstFetch);
+      final service = _ControlledProductService();
+      await tester.pumpWidget(host(service, clock));
+      await tester.pump();
+      await searchFullPage(tester, service);
+
+      clock.advance(const Duration(minutes: 31));
+      await loadMore(tester, service, [_product('עמוד שני')]);
+
+      // Still only page 0, stored at its own fetch time.
+      expect(await SearchCache.load('abc', now: firstFetch), hasLength(20));
+    });
+
+    testWidgets('a page loaded onto offline rows is not cached',
+        (tester) async {
+      final savedAt = firstFetch.subtract(const Duration(minutes: 5));
+      await SearchCache.save(
+        'abc',
+        [for (var i = 0; i < 20; i++) _product('שמור $i')],
+        now: savedAt,
+      );
+      final clock = ManualClock(firstFetch);
+      final service = _ControlledProductService();
+      await tester.pumpWidget(host(service, clock));
+      await tester.pump();
+      service.answer('', const []);
+      await flush(tester);
+      await tester.enterText(field, 'abc');
+      await tester.pump();
+      service.fail('abc', const SocketException('Connection refused'));
+      await flush(tester);
+      expect(find.text('מצב לא מקוון - מציג תוצאות שמורות'), findsOneWidget);
+
+      await loadMore(tester, service, [_product('עמוד שני')]);
+
+      // Still only the cached rows, stored at their own save time.
+      expect(await SearchCache.load('abc', now: savedAt), hasLength(20));
     });
   });
 }
