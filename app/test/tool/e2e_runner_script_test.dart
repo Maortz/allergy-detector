@@ -3,6 +3,7 @@
 // is ever touched. includeParentEnvironment is false so a run inside the
 // docker/ dev container (ALLERGY_DEV_CONTAINER=1, /.dockerenv) still tests
 // the host path.
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -160,12 +161,37 @@ void main() {
     test('RunnerEnv gets distinct api and chromedriver ports', () {
       expect(e.apiPort, isNot(e.driverPort));
     });
-    test('returns distinct ports on every call', () async {
-      for (var i = 0; i < 200; i++) {
-        final ports = await freePorts(2);
-        expect(ports, hasLength(2));
-        expect(ports.toSet(), hasLength(2), reason: 'iteration $i: $ports');
-      }
+    // Deterministic: a close-then-bind freePorts fails this on every run, not
+    // only when the OS happens to hand out the same port twice.
+    test('holds earlier sockets while binding the next', () async {
+      final held = <int>[];
+      final ports = await IOOverrides.runZoned(
+        () => freePorts(3),
+        serverSocketBind: (address, port,
+            {backlog = 0, v6Only = false, shared = false}) async {
+          for (final p in held) {
+            // RawServerSocket.bind is not routed through IOOverrides, so this
+            // is a real bind on a port freePorts has already taken.
+            RawServerSocket? reused;
+            try {
+              reused = await RawServerSocket.bind(address, p);
+            } on SocketException {
+              // Expected: the earlier socket still holds the port.
+            }
+            if (reused != null) {
+              await reused.close();
+              fail('port $p was released before socket ${held.length + 1} was bound');
+            }
+          }
+          // Zone.root has no IOOverrides, so this is the real bind.
+          final socket = await Zone.root.run(() => ServerSocket.bind(address, port,
+              backlog: backlog, v6Only: v6Only, shared: shared));
+          held.add(socket.port);
+          return socket;
+        },
+      );
+      expect(held, hasLength(3));
+      expect(ports, held);
     });
     test('ports are released when it returns', () async {
       for (final port in await freePorts(2)) {
