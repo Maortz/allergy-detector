@@ -12,6 +12,7 @@ import 'package:app/models/user_profile.dart';
 import 'package:app/screens/community_screen.dart';
 import 'package:app/screens/search_screen.dart';
 import 'package:app/services/product_service.dart';
+import 'package:app/services/search_cache.dart';
 import 'package:app/widgets/skeleton_box.dart';
 
 void main() {
@@ -190,6 +191,59 @@ void main() {
       await flush(tester);
 
       expect(find.text('התאמה'), findsOneWidget);
+      expect(find.text('שגיאה בטעינת תוצאות'), findsNothing);
+    });
+
+    // Two typed queries in flight, answered out of order: the common case
+    // while typing. Pins the latest-request guards in `_search`.
+    testWidgets('a late response to an older typed query is dropped',
+        (tester) async {
+      final service = _ControlledProductService();
+      await tester.pumpWidget(host(service));
+      await tester.pump();
+      service.answer('', const []);
+      await flush(tester);
+      await tester.enterText(field, 'a');
+      await tester.pump();
+      await tester.enterText(field, 'ab');
+      await tester.pump();
+      expect(service.queries, ['', 'a', 'ab']);
+
+      service.answer('ab', [_product('תוצאה חדשה')]);
+      await flush(tester);
+      expect(find.text('תוצאה חדשה'), findsOneWidget);
+
+      service.answer('a', [_product('תוצאה ישנה')]);
+      await flush(tester);
+
+      expect(find.text('תוצאה חדשה'), findsOneWidget);
+      expect(find.text('תוצאה ישנה'), findsNothing);
+    });
+
+    testWidgets(
+        'a late failure of an older typed query does not show its cached rows',
+        (tester) async {
+      // A fresh cache entry for the older query, so its failure path would
+      // serve cached rows and the offline banner if it were not dropped.
+      await SearchCache.save('a', [_product('שמור ישן')]);
+      final service = _ControlledProductService();
+      await tester.pumpWidget(host(service));
+      await tester.pump();
+      service.answer('', const []);
+      await flush(tester);
+      await tester.enterText(field, 'a');
+      await tester.pump();
+      await tester.enterText(field, 'ab');
+      await tester.pump();
+
+      service.answer('ab', [_product('תוצאה חדשה')]);
+      await flush(tester);
+      service.fail('a', const SocketException('Connection refused'));
+      await flush(tester);
+
+      expect(find.text('תוצאה חדשה'), findsOneWidget);
+      expect(find.text('שמור ישן'), findsNothing);
+      expect(find.text('מצב לא מקוון - מציג תוצאות שמורות'), findsNothing);
       expect(find.text('שגיאה בטעינת תוצאות'), findsNothing);
     });
 
