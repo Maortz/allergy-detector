@@ -49,6 +49,29 @@ void main() {
       expect(product.isKosher, false);
     });
 
+    test('fromJson attaches the allergens and allergenIds the caller passes',
+        () {
+      final json = {'id': '4', 'name_he': 'מוצר עם אלרגנים', 'is_archived': true};
+      final allergens = [
+        ProductAllergen(
+            allergenId: 'milk', allergenNameHe: 'חלב', severity: 'may_contain'),
+      ];
+      final product = Product.fromJson(
+        json,
+        allergens: allergens,
+        allergenIds: const ['milk'],
+      );
+      expect(product.isArchived, isTrue);
+      expect(product.mayContainAllergens.single.allergenId, 'milk');
+      expect(product.allergenIds, ['milk']);
+    });
+
+    test('fromJson defaults to no allergens and null allergenIds', () {
+      final product = Product.fromJson({'id': '5', 'name_he': 'מוצר'});
+      expect(product.allergens, isEmpty);
+      expect(product.allergenIds, isNull);
+    });
+
     test('containsAllergens getter filters by severity', () {
       final product = Product(
         id: '1',

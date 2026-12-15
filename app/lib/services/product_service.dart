@@ -47,21 +47,12 @@ class ProductService {
       ));
     }
 
-    return productResponse.map((map) {
-      return Product(
-        id: map['id'] as String,
-        nameHe: map['name_he'] as String,
-        barcode: map['barcode'] as String?,
-        brandId: map['brand_id'] as String?,
-        brandNameHe: map['brands']?['name_he'] as String?,
-        brandTrustScore: (map['brands']?['trust_score'] as num?)?.toDouble(),
-        imageUrl: map['image_url'] as String?,
-        ingredients: map['ingredients'] as String?,
-        isKosher: map['is_kosher'] as bool? ?? false,
-        isArchived: map['is_archived'] as bool? ?? false,
-        allergens: allergenByProduct[map['id'] as String] ?? [],
-      );
-    }).toList();
+    return productResponse
+        .map((map) => Product.fromJson(
+              map,
+              allergens: allergenByProduct[map['id'] as String] ?? const [],
+            ))
+        .toList();
   }
 
   Future<Product> addProduct({
@@ -182,16 +173,10 @@ class ProductService {
       allergenIds.add(pa['allergen_id'] as String);
     }
     
-    return Product(
-      id: response['id'] as String,
-      nameHe: response['name_he'] as String,
-      barcode: response['barcode'] as String?,
-      brandId: response['brand_id'] as String?,
-      brandNameHe: response['brands']?['name_he'] as String?,
-      imageUrl: response['image_url'] as String?,
-      ingredients: response['ingredients'] as String?,
-      allergenIds: allergenIds,
-    );
+    // Shared mapper: the barcode lookup used to drop is_kosher, the brand
+    // trust_score and is_archived (#520). Allergen handling is unchanged here:
+    // only the legacy allergenIds are filled (severities are tracked in #495).
+    return Product.fromJson(response, allergenIds: allergenIds);
   }
 
   /// Fetches a single product by its id with its full allergen list, or `null`
@@ -221,19 +206,7 @@ class ProductService {
       );
     }).toList();
 
-    return Product(
-      id: response['id'] as String,
-      nameHe: response['name_he'] as String,
-      barcode: response['barcode'] as String?,
-      brandId: response['brand_id'] as String?,
-      brandNameHe: response['brands']?['name_he'] as String?,
-      brandTrustScore: (response['brands']?['trust_score'] as num?)?.toDouble(),
-      imageUrl: response['image_url'] as String?,
-      ingredients: response['ingredients'] as String?,
-      isKosher: response['is_kosher'] as bool? ?? false,
-      isArchived: response['is_archived'] as bool? ?? false,
-      allergens: allergens,
-    );
+    return Product.fromJson(response, allergens: allergens);
   }
 
   Future<void> updateProductAllergens(
