@@ -27,7 +27,18 @@ class Product {
     this.allergenIds,
   });
 
-  factory Product.fromJson(Map<String, dynamic> json) {
+  /// Maps a `products` row as `select('*, brands(name_he, trust_score)')`
+  /// returns it. Every `ProductService` lookup (search, barcode, by id) builds
+  /// its [Product] here so their field mapping cannot drift apart (#520).
+  ///
+  /// Allergens live in the separate `product_allergens` table, so the caller
+  /// passes what it fetched: [allergens] (with severities) and/or the legacy
+  /// [allergenIds].
+  factory Product.fromJson(
+    Map<String, dynamic> json, {
+    List<ProductAllergen> allergens = const [],
+    List<String>? allergenIds,
+  }) {
     return Product(
       id: json['id'] as String,
       nameHe: json['name_he'] as String,
@@ -39,6 +50,8 @@ class Product {
       ingredients: json['ingredients'] as String?,
       isKosher: json['is_kosher'] as bool? ?? false,
       isArchived: json['is_archived'] as bool? ?? false,
+      allergens: allergens,
+      allergenIds: allergenIds,
     );
   }
 
