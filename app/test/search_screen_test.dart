@@ -456,7 +456,15 @@ void main() {
       await flush(tester);
       expect(find.text('מצב לא מקוון - מציג תוצאות שמורות'), findsOneWidget);
 
-      await loadMore(tester, service, [_product('עמוד שני')]);
+      // Scroll to the end. Whether page 1 is requested here depends on #523
+      // (it turns paging off for offline rows), so answer it only if it was
+      // requested: the test must hold with and without that change.
+      await tester.drag(find.byType(ListView), const Offset(0, -5000));
+      await tester.pump();
+      for (final c in service.calls.where((c) => c.page > 0).toList()) {
+        c.completer.complete([_product('עמוד שני')]);
+      }
+      await flush(tester);
 
       // Still only the cached rows, stored at their own save time.
       expect(await SearchCache.load('abc', now: savedAt), hasLength(20));
