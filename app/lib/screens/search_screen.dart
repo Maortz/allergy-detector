@@ -226,6 +226,10 @@ class _SearchScreenContentState extends State<SearchScreenContent> {
           _results = cached;
           _isStaleData = true;
           _error = null;
+          // The cached list already holds every page loaded when it was
+          // saved, so paging on from page 1 would append duplicate rows.
+          // "נסה שוב" refetches from page 0 and turns paging back on (#523).
+          _hasMore = false;
         } else {
           _results = [];
           _error = _friendlyErrorMessage(e);
