@@ -172,7 +172,7 @@ Personas are from the fixture manifest. Allergen names come from `E2eAllergens.*
 
 ## 9. Suite B cases
 
-Suite B (#433): search, scan and the allergen status computation. Every status assertion also checks the DD-16 colour token, read from the theme (`context.colors`), never a hex literal. Search results come back sorted by the backend (`name_he`, descending) and the list is lazy, so `SearchPage` scrolls a row into view before asserting it, and the filter cases collect every row before asserting absence.
+Suite B (#433): search, scan and the allergen status computation. Every status assertion also checks the DD-16 colour token, read from the theme (`context.colors`), never a hex literal. Search results come back sorted by the backend on `name_he` and the list is lazy, so `SearchPage` scrolls a row into view before asserting it, and the filter cases collect every row before asserting absence.
 
 | ID | Persona | Asserted (spec) | Status |
 |---|---|---|---|
