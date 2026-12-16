@@ -71,7 +71,9 @@ The issue or comment lists:
 - the failed jobs and their failed steps;
 - the failing suites (`FAIL` lines of each artifact's `summary.txt`) and failing golden tests (`goldens/results.json`), or a note that the artifacts list none;
 - the run link and the commit;
-- the last nightly where the same jobs passed (searched in the last 30 completed scheduled runs), a compare link and one line per commit since then.
+- the last nightly older than this run where the same jobs passed (searched in the last 30 completed scheduled runs), a compare link and one line per commit since then.
+
+The test lists, the history and the commit list are best effort: a truncated `results.json` (e.g. a goldens job killed by its timeout) gets a "Could not parse" line, and a failed history or compare API call gets a note in its section. The issue or comment is still filed. Commit subjects and golden test names are rendered as code spans, so an `@name` in one notifies nobody. Pull requests that carry the label are ignored when looking for the open issue.
 
 It adds no label other than `nightly-e2e-failure`: the maintainer triages whether a failure is a flake or work for the pipeline, and labels it. Re-running a nightly reports again (one more comment).
 

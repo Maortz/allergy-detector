@@ -41,18 +41,27 @@ failed_steps() {
 }
 
 # FAIL lines of every artifact's summary.txt (run.sh) and failing golden tests.
+# Best effort: a goldens run killed mid-write (e.g. by its job timeout) leaves
+# a truncated results.json; that file gets a note instead of stopping the
+# report. Test names are rendered as code spans so an @name in one notifies
+# nobody.
 failing_tests() {
   [ -n "$artifacts" ] && [ -d "$artifacts" ] || return 0
-  local f
+  local f out
   for f in "$artifacts"/*/*/summary.txt; do
     [ -f "$f" ] || continue
     grep '^FAIL ' "$f" | sed 's/^/- /' || true
   done
   for f in "$artifacts"/*/*/goldens/results.json; do
     [ -f "$f" ] || continue
-    jq -rs '(map(select(.type == "testStart")) | map({key: (.test.id | tostring), value: .test.name}) | from_entries) as $names
+    if out="$(jq -rs '(map(select(.type == "testStart")) | map({key: (.test.id | tostring), value: .test.name}) | from_entries) as $names
       | .[] | select(.type == "testDone" and .result != "success" and (.hidden | not))
-      | "- FAIL goldens " + $names[.testID | tostring]' "$f"
+      | "- FAIL goldens `" + (($names[.testID | tostring] // "unknown test") | gsub("`"; "")) + "`"' "$f")"; then
+      [ -z "$out" ] || printf '%s\n' "$out"
+    else
+      echo "nightly-report: could not parse $f" >&2
+      echo "- Could not parse ${f#"$artifacts"/}; see the goldens job log."
+    fi
   done
 }
 
@@ -62,7 +71,9 @@ for name in "${watched[@]}"; do
   if [ "$(conclusion "$jobs_json" "$name")" != success ]; then failed+=("$name"); fi
 done
 
-open_issue="$(gh api "repos/$repo/issues?labels=$label&state=open&per_page=1" | jq -r '.[0].number // empty')"
+# The issues endpoint also lists pull requests; a labelled PR is not the issue.
+open_issue="$(gh api "repos/$repo/issues?labels=$label&state=open&per_page=100" |
+  jq -r '[.[] | select(has("pull_request") | not)][0].number // empty')"
 body="$(mktemp)"
 trap 'rm -f "$body"' EXIT
 
@@ -77,19 +88,39 @@ if [ "${#failed[@]}" -eq 0 ]; then
   exit 0
 fi
 
-# Newest completed scheduled run (not this one) where every failed job passed.
+# Newest completed scheduled run older than this one where every failed job
+# passed. Run ids grow over time, so `id < run_id` keeps a re-run of an old
+# nightly from taking a newer run as its base. The history and the compare
+# below are enrichment only: if the API fails, the report says so and is still
+# filed.
 base_run=""
 base_sha=""
-runs="$(gh api "repos/$repo/actions/workflows/e2e.yml/runs?event=schedule&status=completed&per_page=$limit")"
-while read -r -u 3 id sha; do
-  [ -n "$id" ] && [ "$id" != "$run_id" ] || continue
-  prev="$(gh api "repos/$repo/actions/runs/$id/jobs")"
-  ok=1
-  for name in "${failed[@]}"; do
-    if [ "$(conclusion "$prev" "$name")" != success ]; then ok=0; break; fi
-  done
-  if [ "$ok" -eq 1 ]; then base_run="$id"; base_sha="$sha"; break; fi
-done 3< <(jq -r '.workflow_runs[] | "\(.id) \(.head_sha)"' <<<"$runs")
+history_ok=1
+if runs="$(gh api "repos/$repo/actions/workflows/e2e.yml/runs?event=schedule&status=completed&per_page=$limit")"; then
+  while read -r -u 3 id sha; do
+    [ -n "$id" ] && [ "$id" -lt "$run_id" ] || continue
+    if ! prev="$(gh api "repos/$repo/actions/runs/$id/jobs")"; then history_ok=0; break; fi
+    ok=1
+    for name in "${failed[@]}"; do
+      if [ "$(conclusion "$prev" "$name")" != success ]; then ok=0; break; fi
+    done
+    if [ "$ok" -eq 1 ]; then base_run="$id"; base_sha="$sha"; break; fi
+  done 3< <(jq -r '.workflow_runs[] | "\(.id) \(.head_sha)"' <<<"$runs")
+else
+  history_ok=0
+fi
+[ "$history_ok" -eq 1 ] || echo "nightly-report: could not read the nightly history" >&2
+
+# Commit subjects are rendered as code spans so an @name in one notifies nobody.
+commits=""
+compare_ok=1
+if [ -n "$base_sha" ] && [ "$base_sha" != "$head" ]; then
+  if ! commits="$(gh api "repos/$repo/compare/$base_sha...$head" |
+    jq -r '.commits[] | "- \(.sha[0:7]) `\(.commit.message | split("\n")[0] | gsub("`"; ""))`"')"; then
+    compare_ok=0
+    echo "nightly-report: could not list the commits since $base_sha" >&2
+  fi
+fi
 
 tests="$(failing_tests)"
 {
@@ -115,7 +146,9 @@ tests="$(failing_tests)"
   echo
   echo "### Commits"
   echo
-  if [ -z "$base_sha" ]; then
+  if [ "$history_ok" -eq 0 ]; then
+    echo "Could not read the earlier nightly runs, so the last nightly where these jobs passed is unknown; see the Actions history."
+  elif [ -z "$base_sha" ]; then
     echo "No nightly in the last $limit scheduled runs passed these jobs."
   else
     echo "Last nightly where these jobs passed: $server/$repo/actions/runs/$base_run (commit ${base_sha:0:7})."
@@ -124,8 +157,11 @@ tests="$(failing_tests)"
     else
       echo "Range: $server/$repo/compare/$base_sha...$head"
       echo
-      gh api "repos/$repo/compare/$base_sha...$head" |
-        jq -r '.commits[] | "- \(.sha[0:7]) \(.commit.message | split("\n")[0])"'
+      if [ "$compare_ok" -eq 1 ]; then
+        [ -z "$commits" ] || echo "$commits"
+      else
+        echo "Commit list unavailable; see the range link."
+      fi
     fi
   fi
   echo

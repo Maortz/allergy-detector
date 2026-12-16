@@ -17,7 +17,7 @@ const String passSha = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
 const String goldens = 'Goldens (non-blocking)';
 const String web = 'E2E web (non-blocking)';
 const String android = 'E2E Android (non-blocking)';
-const String issuesEndpoint = 'repos/o/r/issues?labels=nightly-e2e-failure&state=open&per_page=1';
+const String issuesEndpoint = 'repos/o/r/issues?labels=nightly-e2e-failure&state=open&per_page=100';
 const String runsEndpoint =
     'repos/o/r/actions/workflows/e2e.yml/runs?event=schedule&status=completed&per_page=30';
 const String compareEndpoint = 'repos/o/r/compare/$passSha...$headSha';
@@ -207,7 +207,7 @@ void main() {
     // 999 failed the web job too, so the base is 998.
     expect(b, contains('Last nightly where these jobs passed: https://github.com/o/r/actions/runs/998 (commit aaaaaaa).'));
     expect(b, contains('Range: https://github.com/o/r/compare/$passSha...$headSha'));
-    expect(b, contains('- 1234567 fix: something'));
+    expect(b, contains('- 1234567 `fix: something`'));
     expect(b, isNot(contains('details')));
     expect(e.callLines('gh api ${jobsEndpoint(runId)}'), hasLength(1),
         reason: 'the current run is never used as its own base');
@@ -263,7 +263,7 @@ void main() {
     final r = await e.run();
     expect(r.exitCode, 0, reason: '${r.stdout}${r.stderr}');
     expect(e.body, contains('- $goldens (failure; failed step: Goldens)'));
-    expect(e.body, contains('- FAIL goldens home screen golden'));
+    expect(e.body, contains('- FAIL goldens `home screen golden`'));
     expect(e.body, isNot(contains('scan screen golden')));
     expect(e.body, isNot(contains('loading')));
   });
@@ -299,5 +299,119 @@ void main() {
     final r = await e.run(env: {'STUB_LABEL_EXIT': '1'});
     expect(r.exitCode, 0, reason: '${r.stdout}${r.stderr}');
     expect(e.callLines('gh issue create'), hasLength(1));
+  });
+
+  test('a truncated results.json is noted and the report is still filed', () async {
+    e.serve(jobsEndpoint(runId), jobsJson(webFails, failedSteps: {web: ['E2E web']}));
+    e.openIssue(null);
+    e.serveHistory();
+    e.writeArtifact('e2e-web-1000-1/20261216T023000Z/summary.txt', 'FAIL web search_scan_test\n');
+    e.writeArtifact('goldens-1000-1/20261216T023000Z/goldens/results.json',
+        '{"type":"testStart","test":{"id":1,"name":"home screen golden"}}\n{"type":"testDone","testID":1,"resu');
+    final r = await e.run();
+    expect(r.exitCode, 0, reason: '${r.stdout}${r.stderr}');
+    expect(e.callLines('gh issue create'), hasLength(1));
+    expect(e.body, contains('- FAIL web search_scan_test'));
+    expect(e.body,
+        contains('- Could not parse goldens-1000-1/20261216T023000Z/goldens/results.json; see the goldens job log.'));
+    expect(e.body, contains('Range: https://github.com/o/r/compare/$passSha...$headSha'));
+  });
+
+  test('a labelled pull request is not taken for the open issue', () async {
+    e.serve(jobsEndpoint(runId), jobsJson(webFails));
+    e.serveHistory();
+    e.serve(issuesEndpoint, [
+      {'number': 555, 'pull_request': {'url': 'https://api.github.com/repos/o/r/pulls/555'}},
+      {'number': 77},
+    ]);
+    final r = await e.run();
+    expect(r.exitCode, 0, reason: '${r.stdout}${r.stderr}');
+    expect(e.callLines('gh issue comment'), [startsWith('gh issue comment 77 ')]);
+    expect(e.callLines('gh issue create'), isEmpty);
+  });
+
+  test('only a labelled pull request open: opens an issue, never comments on the PR', () async {
+    e.serve(jobsEndpoint(runId), jobsJson(webFails));
+    e.serveHistory();
+    e.serve(issuesEndpoint, [
+      {'number': 555, 'pull_request': {'url': 'https://api.github.com/repos/o/r/pulls/555'}},
+    ]);
+    final r = await e.run();
+    expect(r.exitCode, 0, reason: '${r.stdout}${r.stderr}');
+    expect(e.callLines('gh issue comment'), isEmpty);
+    expect(e.callLines('gh issue create'), hasLength(1));
+  });
+
+  test('re-running an old nightly never takes a newer run as its base', () async {
+    e.serve(jobsEndpoint(runId), jobsJson(webFails));
+    e.openIssue(null);
+    e.serveHistory();
+    e.serve(runsEndpoint, runsJson([('1001', prevFailSha), (runId, headSha), ('998', passSha)]));
+    e.serve(jobsEndpoint('1001'), jobsJson(allPass));
+    final r = await e.run();
+    expect(r.exitCode, 0, reason: '${r.stdout}${r.stderr}');
+    expect(e.body, contains('https://github.com/o/r/actions/runs/998 (commit aaaaaaa).'));
+    expect(e.body, contains('Range: https://github.com/o/r/compare/$passSha...$headSha'));
+    expect(e.callLines('gh api ${jobsEndpoint('1001')}'), isEmpty);
+    expect(e.callLines('gh api repos/o/r/compare/$prevFailSha'), isEmpty);
+  });
+
+  test('a failing compare call still files the report with the range link', () async {
+    e.serve(jobsEndpoint(runId), jobsJson(webFails));
+    e.openIssue(null);
+    e.serveHistory();
+    File('${e.fixtures}/${compareEndpoint.replaceAll(RegExp('[^A-Za-z0-9]'), '_')}.json').deleteSync();
+    final r = await e.run();
+    expect(r.exitCode, 0, reason: '${r.stdout}${r.stderr}');
+    expect(e.callLines('gh api $compareEndpoint'), hasLength(1));
+    expect(e.callLines('gh issue create'), hasLength(1));
+    expect(e.body, contains('Range: https://github.com/o/r/compare/$passSha...$headSha'));
+    expect(e.body, contains('Commit list unavailable; see the range link.'));
+  });
+
+  test('a failing history lookup still files the report', () async {
+    e.serve(jobsEndpoint(runId), jobsJson(webFails));
+    e.openIssue(null);
+    final r = await e.run();
+    expect(r.exitCode, 0, reason: '${r.stdout}${r.stderr}');
+    expect(e.callLines('gh issue create'), hasLength(1));
+    expect(e.body, contains('- $web (failure)'));
+    expect(e.body, contains('Could not read the earlier nightly runs'));
+    expect(e.body, isNot(contains('Range:')));
+  });
+
+  test('a failing jobs lookup for an earlier run still files the report', () async {
+    e.serve(jobsEndpoint(runId), jobsJson(webFails));
+    e.openIssue(null);
+    e.serve(runsEndpoint, runsJson([(runId, headSha), ('999', prevFailSha), ('998', passSha)]));
+    e.serve(jobsEndpoint('998'), jobsJson(allPass));
+    final r = await e.run();
+    expect(r.exitCode, 0, reason: '${r.stdout}${r.stderr}');
+    expect(e.callLines('gh issue create'), hasLength(1));
+    expect(e.body, contains('Could not read the earlier nightly runs'));
+    expect(e.callLines('gh api ${jobsEndpoint('998')}'), isEmpty,
+        reason: 'a gap in the history must not yield a wrong base');
+  });
+
+  test('commit subjects and golden test names cannot mention anyone', () async {
+    e.serve(jobsEndpoint(runId),
+        jobsJson({goldens: 'failure', web: 'success', android: 'success'}));
+    e.openIssue(null);
+    e.serveHistory();
+    e.serve('repos/o/r/compare/$prevFailSha...$headSha', {
+      'commits': [
+        {'sha': '1234567890abcdef1234567890abcdef12345678', 'commit': {'message': 'bump `@types/node`'}},
+      ],
+    });
+    e.writeArtifact(
+        'goldens-1000-1/20261216T023000Z/goldens/results.json',
+        [
+          {'type': 'testStart', 'test': {'id': 2, 'name': 'golden for @someone'}},
+          {'type': 'testDone', 'testID': 2, 'result': 'failure', 'hidden': false},
+        ].map(jsonEncode).join('\n'));
+    final r = await e.run();
+    expect(r.exitCode, 0, reason: '${r.stdout}${r.stderr}');
+    expect(e.body, contains('- 1234567 `bump @types/node`'));
+    expect(e.body, contains('- FAIL goldens `golden for @someone`'));
   });
 }
