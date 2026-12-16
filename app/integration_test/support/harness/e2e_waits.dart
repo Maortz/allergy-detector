@@ -21,6 +21,29 @@ Future<void> pumpUntil(
   }
 }
 
+/// Awaits [read] until its value satisfies [matcher], pumping 200 ms frames in
+/// between, or fails after [timeout]. For state outside the widget tree, such
+/// as a database row a write is expected to change.
+Future<void> pollUntil<T>(
+  WidgetTester tester,
+  Future<T> Function() read,
+  Matcher matcher, {
+  required String reason,
+  Duration timeout = kE2eTimeout,
+}) async {
+  final watch = Stopwatch()..start();
+  while (true) {
+    final value = await read();
+    if (matcher.matches(value, <Object?, Object?>{})) return;
+    if (watch.elapsed > timeout) {
+      throw TestFailure(
+        'Timed out after $timeout waiting for $reason (last value: $value)',
+      );
+    }
+    await tester.pump(const Duration(milliseconds: 200));
+  }
+}
+
 /// Pumps until [finder] finds at least one widget.
 Future<void> pumpUntilFound(
   WidgetTester tester,

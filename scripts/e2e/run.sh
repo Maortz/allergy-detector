@@ -160,6 +160,7 @@ chromedriver_pid=""
 forward_pid=""
 serial=""
 failed=0
+harness_dir=""
 
 stop_chromedriver() {
   if [ -n "$chromedriver_pid" ]; then
@@ -182,6 +183,7 @@ stop_forward() {
 teardown() {
   local status=$?
   set +e
+  if [ -n "$harness_dir" ]; then rm -rf "$harness_dir"; fi
   stop_chromedriver
   stop_forward
   if [ "$keep" -eq 0 ]; then
@@ -253,6 +255,17 @@ fi
 grep -Eq '"SUPABASE_URL": "http://(127\.0\.0\.1|localhost):[0-9]+"' "$env_file" ||
   e2e_die "$env_file does not point at a local stack"
 
+# Harness-only defines (#434): the service-role key that integration_test
+# harness code uses for DB assertions and admin promotion. It never goes
+# into the app's env file, lives outside the artifacts (CI uploads those)
+# and is removed on exit.
+harness_dir="$(mktemp -d)"
+harness_env="$harness_dir/harness.env.json"
+if ! supabase --workdir "$workdir" status -o env 2>>"$run_dir/backend.log" |
+  "$repo_root/scripts/e2e/write-harness-defines.sh" "$harness_env" >>"$run_dir/backend.log" 2>&1; then
+  e2e_die "could not write the harness define file — see $run_dir/backend.log"
+fi
+
 # run_suite <platform> <suite> <device args...>
 run_suite() {
   local platform="$1" suite="$2"
@@ -271,6 +284,7 @@ run_suite() {
         --target="$suite" \
         "$@" \
         --dart-define-from-file="$env_file" \
+        --dart-define-from-file="$harness_env" \
         --dart-define=E2E=true \
         --screenshot="$dir/failure_screenshots" \
         --timeout="${E2E_SUITE_TIMEOUT:-900}"

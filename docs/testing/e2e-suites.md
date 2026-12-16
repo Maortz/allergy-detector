@@ -1,6 +1,6 @@
 # How E2E suites are built (issue #432)
 
-Part of epic #425. This page describes how the `flutter drive` suites under `app/integration_test/` are put together. It uses Suite A (#432) as the example. Suites B–D (#433–#435) follow the same layout. The framework choice is in [e2e-framework-decision.md](e2e-framework-decision.md). The runner is in [e2e-runner.md](e2e-runner.md). The fixtures are in [`scripts/README.md`](../../scripts/README.md).
+Part of epic #425. This page describes how the `flutter drive` suites under `app/integration_test/` are put together. It uses Suite A (#432) as the example. Suites B–D (#433–#435) follow the same layout. Suite C (#434) adds a harness-only service-role client for DB assertions and admin promotion; see [e2e-suite-c.md](e2e-suite-c.md). The framework choice is in [e2e-framework-decision.md](e2e-framework-decision.md). The runner is in [e2e-runner.md](e2e-runner.md). The fixtures are in [`scripts/README.md`](../../scripts/README.md).
 
 ## 1. Layout
 

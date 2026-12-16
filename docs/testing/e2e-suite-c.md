@@ -1,0 +1,96 @@
+# E2E Suite C: add product, community review, my reviews and admin (issue #434)
+
+## 1. What Suite C covers
+
+Suite C (#434, part of epic #425) is `app/integration_test/suite_c_test.dart`. It drives the add-product wizard (ADD-01..05), the community hub and review flow (CMR-01..06), My Reviews (MYR-01) and the admin surfaces (ADM-01..04). Unlike Suite A, it **writes** to the database (products, brands, review decisions, `profiles.is_admin`) and asserts the rows it expects, including the `brands` RLS policies. It follows the layout and conventions of [e2e-suites.md](e2e-suites.md).
+
+## 2. The harness service-role key
+
+DB assertions, restores and admin promotion need a client that bypasses RLS. That client exists only in harness code:
+
+- `scripts/e2e/write-harness-defines.sh` reads `supabase status -o env` and writes `{"E2E_SERVICE_ROLE_KEY": …}` (mode 600). It refuses a non-local `API_URL` and never prints the key.
+- `scripts/e2e/run.sh` writes that file to a private `mktemp -d` directory (outside the artifacts, which CI uploads), passes it to every `flutter drive` as a **second** `--dart-define-from-file`, and deletes it on exit. The app's own env file (`e2e.env.json`, from `write-dart-defines.sh`) still carries only `SUPABASE_URL` and `SUPABASE_KEY`.
+- Only `app/integration_test/support/harness/e2e_db.dart` reads the define. `E2eDb.checkTarget` refuses an empty key and any URL other than `http://127.0.0.1:<port>` / `http://localhost:<port>` (exact host match). `lib/` never references a service-role key. `app/test/e2e_fixtures/service_role_isolation_test.dart` enforces all three rules.
+- On web the key is compiled into the locally served test bundle. That is acceptable only because the URL guard limits it to a local stack, whose keys are the Supabase CLI's local defaults.
+- #493's `--external-backend` mode has no `supabase status`. There, pass the harness file by hand; without it Suite C fails fast with `E2E: E2E_SERVICE_ROLE_KEY missing; run via scripts/e2e/run.sh …`.
+
+## 3. Per-case restore
+
+`setUp` calls `SuiteCDb.restore(<app uid>)`, and `tearDownAll` calls it once more so later suites start clean. That makes every case order-independent and runnable alone, without a `db reset` (which would also wipe other suites' state and take about a minute per case). The steps, in foreign-key order:
+
+1. Delete products whose barcode starts with `29904287` (`product_allergens` and their `pending_reviews` cascade).
+2. Delete brands whose `name_he` starts with `E2E-C ` (after step 1: `products.brand_id` has no cascade).
+3. Re-upsert the five fixture `pending_reviews` rows exactly as `seed-e2e` writes them.
+4. Reset the two base-seed reviews (`supabase/seed.sql`) to `pending` with no reason, reviewer or review time.
+5. Reset `verified = false` on the unverified fixture products and the three base-seed products.
+6. Reset `verified = true` on the verified fixture products.
+7. Demote the app's anonymous user (`profiles.is_admin = false`).
+
+Reserved for Suite C: barcodes `29904287xxxxx` and brand names `E2E-C …`. `app/test/e2e_fixtures/suite_c_manifest_test.dart` pins that no fixture uses either, and that the restore's review rows match the seed plan.
+
+`setUp` also calls `E2eBackend.network.comeBack()`, and every case that takes the backend down registers `addTearDown(E2eBackend.network.comeBack)`, so a failed case never leaves the switch down.
+
+## 4. Seams
+
+| Seam | Used by | Why |
+|---|---|---|
+| `E2eBackend.network` (`goDown()` / `comeBack()`) | ADD-04, CMR-05 | Same connection error as a stopped stack, without touching Docker. The harness `E2eDb` client does not go through it, so DB asserts still work while the app's backend is "down". |
+| `IntegrationTestWidgetsFlutterBinding.setSurfaceSize` | CMR-06 | Drives the 390 / 1024 px layouts on one device. The case resets it in `addTearDown` and asserts the restored width. On web the 1024 layout is scaled into the 412-wide window, so its screenshots are scaled. |
+| `E2eDb.setAdmin(uid, isAdmin:)` | ADM-02, ADM-03, ADM-04 | Promotes / demotes the app's own anonymous uid. The `guard_profiles_is_admin` trigger lets only `service_role` change the flag. Followed by `app.relaunch()` because `AppShell` reads `is_admin` at startup. |
+| The app's own `Supabase.instance.client` | ADM-04 (RLS) | RLS writes must come from the anon session, never the service role. |
+
+## 5. Cases
+
+| ID | Asserted | Status |
+|---|---|---|
+| ADD-01 | Full wizard → success screen (`ממתין לאישור`); the `products` row has the trusted brand id and `product_allergens` = {peanut contains, milk may_contain} with catalog UUIDs | runs |
+| ADD-01 (review queue) | The submission creates one `pending_reviews` row: `pending`, `allergen_reports` = exactly {peanut contains, milk may_contain} with catalog UUIDs (#42) | skipped → #506 |
+| ADD-01 (brand list) | Step 1's brand menu lists the catalog brands (spec §6) | skipped → #505 |
+| ADD-01 (new brand) | A contributor can add a brand that is not in the catalog | skipped → #505 |
+| ADD-02 | Continue disabled until name + brand are valid; §7.6 error copy; barcode takes digits only | runs |
+| ADD-03 | Back ×3 and forward keeps barcode, name, brand, contains and may-contain picks | runs |
+| ADD-04 | Backend down at submit: offline error, still step 4, no row; retry inserts exactly one row | runs |
+| ADD-05 | Existing fixture barcode at submit: duplicate error, still exactly one product, total count unchanged | runs |
+| ADD-05 (redirect) | Known barcode in step 1 opens its details with the §7.5 toast | skipped → #507 |
+| CMR-01 | Stat cards and pending count match the database | runs |
+| CMR-02 | Approve all 5 items: `N נותרו` decrements, next-item screens, All Clear, `חזרה לבית` lands on the Home tab (#326); every review approved, fixture products verified | runs |
+| CMR-03 | Reject without a reason shows `יש להזין סיבת פסילה` and writes nothing; with a reason it stores `rejected` + the reason | runs |
+| CMR-04 | A fast double tap on `התחל בבדיקה` opens exactly one review session (#356) | runs |
+| CMR-05 | Backend down at start: error toast, no false All Clear, CTA re-enabled; retry opens the review (#354) | runs |
+| CMR-06 | Hub and review: one column at 390 px (the review's product name sits above the approve button in the same column), two columns at 1024 px with the RTL order (#392 / #410); the restored surface width equals the device's | runs |
+| MYR-01 | My Reviews lists the submitted product as pending | skipped → #506 |
+| ADM-01 | Non-admin: user drawer only, no admin rows, no `נהל מותגים` in settings | runs |
+| ADM-01 (pushed screen) | The production admin brands screen shows the TB11 denied view to a non-admin | skipped → #504 |
+| ADM-02 | Promoted uid after relaunch: admin drawer, `שלום, מנהל`, both section labels, all six rows | runs |
+| ADM-03 | Admin brands: search filters, add brand, toggle verified on the added `E2E-C adm03` brand; the toggle is polled in `brands` (column per #503) | skipped → #503 |
+| ADM-04 | `brands` RLS through the app's session: insert denied (`42501`) as non-admin; insert + update allowed as admin; after a mid-session demotion the update affects no row and a new insert is denied | runs |
+| ADM-04 (UI) | A demoted admin editing a brand sees an error, never a false success | skipped → #503 |
+
+ADM-02 asserts **six** admin rows, as `nav-drawer-admin.md` lists them; the issue's "7 admin rows" is a miscount.
+
+## 6. Running it
+
+Never run Suite C against a shared stack: the runner's `db reset` wipes it, and the suite writes to it.
+
+Web, on a scratch stack (copy `<repo>/supabase` to `<scratch>/stack/supabase`, give its `config.toml` its own `project_id` and a free port range, as in [e2e-suites.md](e2e-suites.md) §7). From `<repo>`:
+
+```bash
+SUPABASE_WORKDIR=<scratch>/stack \
+E2E_ENV_FILE=<scratch>/stack/e2e.env.json \
+E2E_ARTIFACTS_ROOT=<scratch>/artifacts \
+E2E_CHROMEDRIVER_PORT=<free port> \
+scripts/e2e/run.sh web --keep suite_c_test.dart
+```
+
+Android, on your own AVD: follow [e2e-suites.md](e2e-suites.md) §7, then also write the harness file and pass it as a second define file:
+
+```bash
+supabase --workdir <scratch>/stack status -o env | scripts/e2e/write-harness-defines.sh <scratch>/harness.env.json
+# from <repo>/app:
+E2E_SCREENSHOT_DIR=<scratch>/android flutter drive --driver=test_driver/integration_test.dart \
+  --target=integration_test/suite_c_test.dart -d emulator-<port> \
+  --dart-define-from-file=<scratch>/stack/e2e.env.json \
+  --dart-define-from-file=<scratch>/harness.env.json --dart-define=E2E=true
+```
+
+Afterwards delete `<scratch>/harness.env.json`, then `supabase --workdir <scratch>/stack stop --no-backup`.
