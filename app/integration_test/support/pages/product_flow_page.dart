@@ -25,11 +25,13 @@ final class ProductFlowPage {
 
   /// Opens [p]'s details through the search overlay. The target row is
   /// tapped only after the typed query's results are on screen, never a row
-  /// of the list shown before typing (#530).
+  /// of the list shown before typing (#530), and only once it can be hit, so
+  /// a row below the viewport fails here rather than as a missed tap.
   Future<void> searchAndOpen(FixtureProduct p) async {
     final search = SearchPage(_tester);
     await search.open();
     await search.search(p.nameHe);
+    await pumpUntilFound(_tester, search.row(p).hitTestable());
     await search.openRow(p);
   }
 
