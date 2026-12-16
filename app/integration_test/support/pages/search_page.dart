@@ -102,15 +102,19 @@ final class SearchPage {
     await pumpUntilFound(tester, screen);
     await tester.pump();
     await _waitForLoad('the initial results');
-    // The first focus places the caret (the selection was invalid), which
-    // notifies the controller with an empty query and starts a second initial
-    // load. Focus now and wait for it, so it cannot race a typed query.
+    // Since #516, focusing the field starts no load, so the wait below
+    // normally returns at once. It stays as a guard.
     await tester.showKeyboard(field);
     await tester.pump();
     await _waitForLoad('the results after focusing the field');
     await settle(tester);
   }
 
+  /// Types [query] and waits for its results. `enterText` does not pump a
+  /// frame, so the `pump()` after it builds the listener's `setState` (the
+  /// skeleton) before the wait. Without it, the wait would see the list from
+  /// before typing (#530; pinned by
+  /// `test/e2e_fixtures/search_page_wait_test.dart`).
   Future<void> search(String query) async {
     await tester.enterText(field, query);
     await tester.pump();
