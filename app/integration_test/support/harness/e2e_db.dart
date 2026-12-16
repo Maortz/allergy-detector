@@ -14,8 +14,10 @@ import 'e2e_backend.dart';
 /// while a case has the app's backend "down".
 ///
 /// The key comes from the harness-only define file that
-/// `scripts/e2e/run.sh` writes (`scripts/e2e/write-harness-defines.sh`), and
-/// [checkTarget] refuses anything but a local stack.
+/// `scripts/e2e/run.sh` writes (`scripts/e2e/write-harness-defines.sh`): from
+/// `supabase status` by default, or from the `E2E_SERVICE_ROLE_KEY`
+/// environment variable with `--external-backend` (#528). [checkTarget]
+/// refuses anything but a local stack.
 final class E2eDb {
   E2eDb._(this.client);
 
@@ -32,7 +34,8 @@ final class E2eDb {
     if (key.isEmpty) {
       throw StateError(
         'E2E: E2E_SERVICE_ROLE_KEY missing; run via scripts/e2e/run.sh, '
-        'which passes the harness define file (#434)',
+        'which passes the harness define file (#434); with --external-backend, '
+        'export E2E_SERVICE_ROLE_KEY first (docs/testing/e2e-runner.md)',
       );
     }
     final uri = Uri.tryParse(url);
