@@ -3,18 +3,28 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../models/product.dart';
 
 class SearchCache {
-  static const _cacheKey = 'search_cache';
-  static const _cacheTimestampKey = 'search_cache_timestamp';
+  // v2 (#515): each entry carries its own `saved_at`. v1 used one shared
+  // timestamp per map, so saving any query revived every stale entry.
+  static const _cacheKey = 'search_cache_v2';
 
   // --- Barcode-result cache (issue #81) ---
   //
   // Barcode scans resolve to a single product by exact barcode, so they cache
   // independently of the text-search results map (keyed by barcode string)
-  // with their own freshness timestamp. Same SharedPreferences-backed,
+  // with a per-entry freshness timestamp (#515). Same SharedPreferences-backed,
   // TTL-bounded pattern as the text search above; reuses [_productToJson] /
   // [_productFromJson] for the payload shape.
-  static const _barcodeCacheKey = 'search_cache_barcode';
-  static const _barcodeTimestampKey = 'search_cache_barcode_timestamp';
+  static const _barcodeCacheKey = 'search_cache_barcode_v2';
+
+  static const _legacyKeys = [
+    'search_cache',
+    'search_cache_timestamp',
+    'search_cache_barcode',
+    'search_cache_barcode_timestamp',
+  ];
+  static const _savedAtField = 'saved_at';
+  static const _productsField = 'products';
+  static const _productField = 'product';
 
   /// How long a cached result stays fresh.
   ///
@@ -37,12 +47,14 @@ class SearchCache {
   }) async {
     final reference = now ?? DateTime.now();
     final prefs = await SharedPreferences.getInstance();
-    final cache = await _getFullCache();
-    cache[query.toLowerCase()] =
-        products.map((p) => _productToJson(p)).toList();
-    await prefs.setString(_cacheKey, jsonEncode(cache));
-    await prefs.setString(
-        _cacheTimestampKey, reference.toUtc().toIso8601String());
+    await _writeEntry(
+      prefs,
+      _cacheKey,
+      query.toLowerCase(),
+      _productsField,
+      products.map(_productToJson).toList(),
+      reference,
+    );
   }
 
   /// [now] is injectable for deterministic tests / E2E; defaults to
@@ -50,32 +62,30 @@ class SearchCache {
   static Future<List<Product>?> load(String query, {DateTime? now}) async {
     final reference = now ?? DateTime.now();
     final prefs = await SharedPreferences.getInstance();
-    final timestampStr = prefs.getString(_cacheTimestampKey);
-    if (timestampStr != null) {
-      final timestamp = DateTime.parse(timestampStr);
-      if (reference.difference(timestamp) > staleThreshold) {
-        return null;
-      }
-    }
+    final cached = _freshPayload(
+      prefs,
+      _cacheKey,
+      query.toLowerCase(),
+      _productsField,
+      reference,
+    );
+    if (cached is! List) return null;
 
-    final cache = await _getFullCache();
-    final cached = cache[query.toLowerCase()];
-    if (cached == null) return null;
-
-    return (cached as List)
+    return cached
         .map((json) => _productFromJson(json as Map<String, dynamic>))
         .toList();
   }
 
+  /// True when no text-search entry is fresh (including an empty cache).
+  ///
   /// [now] is injectable for deterministic tests / E2E; defaults to
   /// `DateTime.now()`.
   static Future<bool> isStale({DateTime? now}) async {
     final reference = now ?? DateTime.now();
     final prefs = await SharedPreferences.getInstance();
-    final timestampStr = prefs.getString(_cacheTimestampKey);
-    if (timestampStr == null) return true;
-    final timestamp = DateTime.parse(timestampStr);
-    return reference.difference(timestamp) > staleThreshold;
+    return !_readStore(prefs, _cacheKey)
+        .values
+        .any((entry) => _isFresh(entry, reference));
   }
 
   /// Caches the [product] resolved for an exact [barcode] scan. Storing `null`
@@ -91,33 +101,33 @@ class SearchCache {
   }) async {
     final reference = now ?? DateTime.now();
     final prefs = await SharedPreferences.getInstance();
-    final cache = await _getBarcodeCache();
-    cache[barcode] = _productToJson(product);
-    await prefs.setString(_barcodeCacheKey, jsonEncode(cache));
-    await prefs.setString(
-        _barcodeTimestampKey, reference.toUtc().toIso8601String());
+    await _writeEntry(
+      prefs,
+      _barcodeCacheKey,
+      barcode,
+      _productField,
+      _productToJson(product),
+      reference,
+    );
   }
 
-  /// Returns the cached product for [barcode], or `null` on a miss or once the
-  /// barcode cache has aged past [staleThreshold].
+  /// Returns the cached product for [barcode], or `null` on a miss or once
+  /// that entry has aged past [staleThreshold].
   ///
   /// [now] is injectable for deterministic tests / E2E; defaults to
   /// `DateTime.now()`.
   static Future<Product?> loadBarcode(String barcode, {DateTime? now}) async {
     final reference = now ?? DateTime.now();
     final prefs = await SharedPreferences.getInstance();
-    final timestampStr = prefs.getString(_barcodeTimestampKey);
-    if (timestampStr != null) {
-      final timestamp = DateTime.parse(timestampStr);
-      if (reference.difference(timestamp) > staleThreshold) {
-        return null;
-      }
-    }
-
-    final cache = await _getBarcodeCache();
-    final cached = cache[barcode];
-    if (cached == null) return null;
-    return _productFromJson(cached as Map<String, dynamic>);
+    final cached = _freshPayload(
+      prefs,
+      _barcodeCacheKey,
+      barcode,
+      _productField,
+      reference,
+    );
+    if (cached is! Map<String, dynamic>) return null;
+    return _productFromJson(cached);
   }
 
   /// Clears every cached search/barcode result and their freshness timestamps.
@@ -126,32 +136,89 @@ class SearchCache {
   static Future<void> clear() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(_cacheKey);
-    await prefs.remove(_cacheTimestampKey);
     await prefs.remove(_barcodeCacheKey);
-    await prefs.remove(_barcodeTimestampKey);
+    for (final key in _legacyKeys) {
+      await prefs.remove(key);
+    }
   }
 
-  static Future<Map<String, dynamic>> _getBarcodeCache() async {
-    final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getString(_barcodeCacheKey);
+  /// Decodes the store under [key]; `{}` when it is absent, not JSON, or not a
+  /// JSON object.
+  static Map<String, dynamic> _readStore(SharedPreferences prefs, String key) {
+    final raw = prefs.getString(key);
     if (raw == null) return {};
-    return jsonDecode(raw) as Map<String, dynamic>;
+    try {
+      final decoded = jsonDecode(raw);
+      return decoded is Map<String, dynamic> ? decoded : {};
+    } on FormatException {
+      return {};
+    }
   }
 
-  static Future<Map<String, dynamic>> _getFullCache() async {
-    final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getString(_cacheKey);
-    if (raw == null) return {};
-    return jsonDecode(raw) as Map<String, dynamic>;
+  static DateTime? _savedAt(Object? entry) {
+    if (entry is! Map) return null;
+    final savedAt = entry[_savedAtField];
+    return savedAt is String ? DateTime.tryParse(savedAt) : null;
+  }
+
+  /// Fresh when `saved_at` is within [staleThreshold] of [reference] in either
+  /// direction. An entry saved while the device clock ran ahead would otherwise
+  /// stay fresh for the whole skew once the clock is corrected; a small skew
+  /// (e.g. an NTP correction) still hits.
+  static bool _isFresh(Object? entry, DateTime reference) {
+    final savedAt = _savedAt(entry);
+    return savedAt != null &&
+        reference.difference(savedAt).abs() <= staleThreshold;
+  }
+
+  /// Stores [payload] under [entryKey] with its own `saved_at`, pruning entries
+  /// that are already stale and dropping the legacy v1 keys.
+  static Future<void> _writeEntry(
+    SharedPreferences prefs,
+    String storeKey,
+    String entryKey,
+    String payloadField,
+    Object payload,
+    DateTime reference,
+  ) async {
+    final store = _readStore(prefs, storeKey)
+      ..removeWhere((_, entry) => !_isFresh(entry, reference))
+      ..[entryKey] = {
+        _savedAtField: reference.toUtc().toIso8601String(),
+        payloadField: payload,
+      };
+    await prefs.setString(storeKey, jsonEncode(store));
+    for (final key in _legacyKeys) {
+      await prefs.remove(key);
+    }
+  }
+
+  /// The [payloadField] of the entry under [entryKey], or `null` when the
+  /// entry is absent or no longer fresh.
+  static Object? _freshPayload(
+    SharedPreferences prefs,
+    String storeKey,
+    String entryKey,
+    String payloadField,
+    DateTime reference,
+  ) {
+    final entry = _readStore(prefs, storeKey)[entryKey];
+    if (!_isFresh(entry, reference)) return null;
+    return (entry as Map)[payloadField];
   }
 
   static Map<String, dynamic> _productToJson(Product p) => {
         'id': p.id,
         'name_he': p.nameHe,
         'barcode': p.barcode,
+        'brand_id': p.brandId,
         'brand_name_he': p.brandNameHe,
         'brand_trust_score': p.brandTrustScore,
         'image_url': p.imageUrl,
+        'ingredients': p.ingredients,
+        'is_kosher': p.isKosher,
+        'is_archived': p.isArchived,
+        'allergen_ids': p.allergenIds,
         'allergens': p.allergens
             .map((a) => {
                   'allergen_id': a.allergenId,
@@ -165,9 +232,15 @@ class SearchCache {
         id: json['id'] as String,
         nameHe: json['name_he'] as String,
         barcode: json['barcode'] as String?,
+        brandId: json['brand_id'] as String?,
         brandNameHe: json['brand_name_he'] as String?,
-        brandTrustScore: json['brand_trust_score'] as double?,
+        brandTrustScore: (json['brand_trust_score'] as num?)?.toDouble(),
         imageUrl: json['image_url'] as String?,
+        ingredients: json['ingredients'] as String?,
+        isKosher: json['is_kosher'] as bool? ?? false,
+        isArchived: json['is_archived'] as bool? ?? false,
+        allergenIds:
+            (json['allergen_ids'] as List?)?.cast<String>().toList(),
         allergens: (json['allergens'] as List?)
                 ?.map((a) {
                   final m = a as Map;
