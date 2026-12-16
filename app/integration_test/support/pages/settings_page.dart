@@ -1,4 +1,5 @@
 import 'package:app/screens/allergen_management_screen.dart';
+import 'package:app/screens/app_preferences_screen.dart';
 import 'package:app/screens/drawer_user_screen.dart';
 import 'package:app/screens/settings_screen.dart';
 import 'package:flutter/material.dart';
@@ -47,6 +48,15 @@ final class SettingsPage {
     await tester.tap(row);
     await settle(tester);
     await pumpUntilFound(tester, find.byType(AllergenManagementScreen));
+  }
+
+  /// Settings §4.3 "העדפות אפליקציה" row (Suite D, #435).
+  Future<void> openAppPreferences() async {
+    final row = _inSettings('העדפות אפליקציה');
+    await _scrollSettingsTo(row);
+    await tester.tap(row);
+    await settle(tester);
+    await pumpUntilFound(tester, find.byType(AppPreferencesScreen));
   }
 
   Finder managedCounter(int n) => find.text('אלרגנים פעילים: $n');
