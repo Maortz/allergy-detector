@@ -79,7 +79,7 @@ Every `flutter drive` gets `--dart-define-from-file=<E2E_ENV_FILE>` and `--dart-
 Suites that assert DB state or promote the app's session need the local stack's service-role key as the `E2E_SERVICE_ROLE_KEY` define. Today that is `suite_c_test`, through `E2eDb`. The runner passes the key as a second `--dart-define-from-file`. `scripts/e2e/write-harness-defines.sh` writes that file (mode 600) to a private `mktemp -d` directory outside the artifacts, and the runner removes it on exit (#434). The app's env file never holds the key.
 
 - Default mode: the key comes from `supabase --workdir <workdir> status -o env`. An `E2E_SERVICE_ROLE_KEY` in the environment is ignored.
-- `--external-backend` (and `web` in the dev container): the runner never calls the `supabase` CLI (#528). It takes the key from the `E2E_SERVICE_ROLE_KEY` environment variable and checks it with the same script: the URL must be local and the key may contain only `A-Z a-z 0-9 . _ -`. A bad key stops the run with `E2E_SERVICE_ROLE_KEY was rejected …` (exit 3). Without the variable, the runner prints `e2e: E2E_SERVICE_ROLE_KEY is not set …` and runs every suite without the harness file. Suites that need the key then fail fast with `E2E: E2E_SERVICE_ROLE_KEY missing …`. The other suites are unaffected.
+- `--external-backend` (and `web` in the dev container): the runner never calls the `supabase` CLI (#528). It takes the key from the `E2E_SERVICE_ROLE_KEY` environment variable, which must be a single line of only `A-Z a-z 0-9 . _ -`, and then writes the file with the same script. A bad key stops the run with `E2E_SERVICE_ROLE_KEY was rejected …` (exit 3). Without the variable, the runner prints `e2e: E2E_SERVICE_ROLE_KEY is not set …` and runs every suite without the harness file. Suites that need the key then fail fast with `E2E: E2E_SERVICE_ROLE_KEY missing …`. The other suites are unaffected.
 - In both modes the runner unsets `E2E_SERVICE_ROLE_KEY` before `flutter drive`.
 
 On the host, the key is the local stack's default, printed by `supabase status`:
@@ -161,7 +161,7 @@ build/e2e/<UTC yyyymmddThhmmssZ>/
 | `<env file> does not point at a local stack` | The env file is not a local URL; re-run `scripts/e2e/supabase-up.sh`. |
 | `<env file> not found — bring the backend up on the host first: just e2e-up, then just e2e-seed` | `--external-backend` / container: on the host run `just e2e-up`, then `just e2e-seed`. |
 | `external Supabase backend not reachable at http://127.0.0.1:<port> …` | The stack is down (or not forwarded). On the host run `just e2e-up`, then `just e2e-seed`. In the container see `forward.log`. |
-| `E2E_SERVICE_ROLE_KEY was rejected — see <run>/backend.log` | `--external-backend`: the variable holds more than the key (quotes, spaces) or the env file is not local. Re-export the bare `SERVICE_ROLE_KEY` value. |
+| `E2E_SERVICE_ROLE_KEY was rejected — see <run>/backend.log` | `--external-backend`: the variable holds more than the key (quotes, spaces, more than one line). Re-export the bare `SERVICE_ROLE_KEY` value. |
 | `socat not found — rebuild the dev image …` | The image predates #489: `docker compose build` from `docker/`. |
 | `host.docker.internal does not resolve — recreate the container …` | The container predates `extra_hosts`: `docker compose up -d --force-recreate` from `docker/`. |
 | `emulator not available in container — run e2e-android / e2e on the host …` | `android` / `all` need an emulator: run them on the host. `e2e-web` works in the container. |

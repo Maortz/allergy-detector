@@ -460,6 +460,18 @@ void main() {
       expect(e.callLines('flutter drive'), isEmpty);
       e.expectArtifactsFree('bad key');
     });
+    test('(c) a multi-line E2E_SERVICE_ROLE_KEY is rejected, not truncated to its first line (#528)', () async {
+      e.writeEnvFile();
+      final r = await e.run(['web', '--external-backend', poc],
+          env: {'E2E_SERVICE_ROLE_KEY': 'goodprefix\nbad key"x with spaces'});
+      expect(r.exitCode, 3);
+      expect(r.stderr, contains('e2e: E2E_SERVICE_ROLE_KEY was rejected — see '));
+      expect(e.callLines('chromedriver'), isEmpty);
+      expect(e.callLines('flutter drive'), isEmpty);
+      expect(File('${e.state}/harness.json').existsSync(), isFalse);
+      e.expectArtifactsFree('goodprefix');
+      e.expectArtifactsFree('bad key');
+    });
   });
 
   group('goldens', () {

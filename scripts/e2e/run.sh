@@ -268,6 +268,14 @@ grep -Eq '"SUPABASE_URL": "http://(127\.0\.0\.1|localhost):[0-9]+"' "$env_file" 
 harness_args=()
 if [ "$external" -eq 1 ]; then
   if [ -n "${E2E_SERVICE_ROLE_KEY:-}" ]; then
+    # Check the raw value first: write-harness-defines.sh reads line-based
+    # input and validates only the first SERVICE_ROLE_KEY= line, so a
+    # multi-line value would otherwise be silently truncated. The value is
+    # never echoed.
+    if ! [[ "$E2E_SERVICE_ROLE_KEY" =~ ^[A-Za-z0-9._-]+$ ]]; then
+      echo "run.sh: E2E_SERVICE_ROLE_KEY may contain only A-Z a-z 0-9 . _ - (one line, no quotes or spaces)" >>"$run_dir/backend.log"
+      e2e_die "E2E_SERVICE_ROLE_KEY was rejected — see $run_dir/backend.log"
+    fi
     harness_dir="$(mktemp -d)"
     harness_env="$harness_dir/harness.env.json"
     if ! printf 'API_URL="%s"\nSERVICE_ROLE_KEY="%s"\n' "$backend_url" "$E2E_SERVICE_ROLE_KEY" |
