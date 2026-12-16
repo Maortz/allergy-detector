@@ -9,6 +9,7 @@
 # `--external-backend` (implied for `web` in the docker/ dev container) uses an
 # already seeded stack via E2E_ENV_FILE, forwarding to the host's stack from
 # the container (#489).
+# There the harness service-role key comes from E2E_SERVICE_ROLE_KEY (#528).
 #
 # Usage: scripts/e2e/run.sh <web|android|all|goldens> [--keep] [--external-backend] [suite ...]
 #
@@ -40,6 +41,8 @@ Options:
   --external-backend  use a stack that is already up and seeded (host: just e2e-up,
                       then just e2e-seed) through E2E_ENV_FILE; no up, reset or seed.
                       Implied for web inside the docker/ dev container.
+                      Suites that need the service-role key read it from
+                      E2E_SERVICE_ROLE_KEY (never via the supabase CLI).
   -h, --help          print this help
 
 Suites: integration_test/<name>_test.dart or <name>_test.dart (relative to
@@ -258,13 +261,41 @@ grep -Eq '"SUPABASE_URL": "http://(127\.0\.0\.1|localhost):[0-9]+"' "$env_file" 
 # Harness-only defines (#434): the service-role key that integration_test
 # harness code uses for DB assertions and admin promotion. It never goes
 # into the app's env file, lives outside the artifacts (CI uploads those)
-# and is removed on exit.
-harness_dir="$(mktemp -d)"
-harness_env="$harness_dir/harness.env.json"
-if ! supabase --workdir "$workdir" status -o env 2>>"$run_dir/backend.log" |
-  "$repo_root/scripts/e2e/write-harness-defines.sh" "$harness_env" >>"$run_dir/backend.log" 2>&1; then
-  e2e_die "could not write the harness define file — see $run_dir/backend.log"
+# and is removed on exit. With --external-backend no supabase CLI runs
+# (#489, #528): the key comes from E2E_SERVICE_ROLE_KEY, checked by the same
+# script; without it, suites that need it fail fast in E2eDb. The variable is
+# unset before any flutter drive, in both modes.
+harness_args=()
+if [ "$external" -eq 1 ]; then
+  if [ -n "${E2E_SERVICE_ROLE_KEY:-}" ]; then
+    # Check the raw value first: write-harness-defines.sh reads line-based
+    # input and validates only the first SERVICE_ROLE_KEY= line, so a
+    # multi-line value would otherwise be silently truncated. The value is
+    # never echoed.
+    if ! [[ "$E2E_SERVICE_ROLE_KEY" =~ ^[A-Za-z0-9._-]+$ ]]; then
+      echo "run.sh: E2E_SERVICE_ROLE_KEY may contain only A-Z a-z 0-9 . _ - (one line, no quotes or spaces)" >>"$run_dir/backend.log"
+      e2e_die "E2E_SERVICE_ROLE_KEY was rejected — see $run_dir/backend.log"
+    fi
+    harness_dir="$(mktemp -d)"
+    harness_env="$harness_dir/harness.env.json"
+    if ! printf 'API_URL="%s"\nSERVICE_ROLE_KEY="%s"\n' "$backend_url" "$E2E_SERVICE_ROLE_KEY" |
+      "$repo_root/scripts/e2e/write-harness-defines.sh" "$harness_env" >>"$run_dir/backend.log" 2>&1; then
+      e2e_die "E2E_SERVICE_ROLE_KEY was rejected — see $run_dir/backend.log"
+    fi
+    harness_args=(--dart-define-from-file="$harness_env")
+  else
+    echo "e2e: E2E_SERVICE_ROLE_KEY is not set — suites that use the harness service-role client (suite_c_test) fail with 'E2E_SERVICE_ROLE_KEY missing'; export it to run them (docs/testing/e2e-runner.md)"
+  fi
+else
+  harness_dir="$(mktemp -d)"
+  harness_env="$harness_dir/harness.env.json"
+  if ! supabase --workdir "$workdir" status -o env 2>>"$run_dir/backend.log" |
+    "$repo_root/scripts/e2e/write-harness-defines.sh" "$harness_env" >>"$run_dir/backend.log" 2>&1; then
+    e2e_die "could not write the harness define file — see $run_dir/backend.log"
+  fi
+  harness_args=(--dart-define-from-file="$harness_env")
 fi
+unset E2E_SERVICE_ROLE_KEY
 
 # run_suite <platform> <suite> <device args...>
 run_suite() {
@@ -284,7 +315,7 @@ run_suite() {
         --target="$suite" \
         "$@" \
         --dart-define-from-file="$env_file" \
-        --dart-define-from-file="$harness_env" \
+        ${harness_args[@]+"${harness_args[@]}"} \
         --dart-define=E2E=true \
         --screenshot="$dir/failure_screenshots" \
         --timeout="${E2E_SUITE_TIMEOUT:-900}"
