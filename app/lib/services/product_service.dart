@@ -15,7 +15,8 @@ class ProductService {
           .select('*, brands(name_he, trust_score)')
           .eq('is_archived', false)
           .range(page * limit, (page + 1) * limit - 1)
-          .order('name_he');
+          // postgrest's order() defaults to descending; results list א→ת (#514).
+          .order('name_he', ascending: true);
     } else {
       productResponse = await _client
           .from('products')
@@ -23,7 +24,7 @@ class ProductService {
           .eq('is_archived', false)
           .like('name_he', '%$query%')
           .range(page * limit, (page + 1) * limit - 1)
-          .order('name_he');
+          .order('name_he', ascending: true);
     }
 
     if (productResponse.isEmpty) return [];
