@@ -5,6 +5,7 @@
 // the host path. The dev-container path (`web` -> external backend through a
 // socat forward, #489) is tested with ALLERGY_DEV_CONTAINER=1 and stubs.
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -12,6 +13,14 @@ import 'package:flutter_test/flutter_test.dart';
 final String runnerPath = File('../scripts/e2e/run.sh').absolute.path;
 
 const String androidContainerMessage = 'emulator not available in container';
+
+const String noKeyNote = 'e2e: E2E_SERVICE_ROLE_KEY is not set';
+
+/// The `--dart-define-from-file=` paths of one logged `flutter drive` line.
+List<String> defineFiles(String drive) => RegExp(r'--dart-define-from-file=(\S+)')
+    .allMatches(drive)
+    .map((m) => m.group(1)!)
+    .toList();
 
 /// Returns [count] distinct free loopback ports. Every socket stays bound until all ports are read, so the OS cannot hand out one port twice (#513).
 Future<List<int>> freePorts(int count) async {
@@ -73,7 +82,8 @@ case " \$* " in
 esac
 exit 0''');
     env.stub('${env.stubs}/flutter',
-        'echo "flutter \$* | pwd=\$PWD | shots=\${E2E_SCREENSHOT_DIR:-} | outputs=\${FLUTTER_TEST_OUTPUTS_DIR:-}" >> "\$STUB_STATE/calls.log"\n'
+        'echo "flutter \$* | pwd=\$PWD | shots=\${E2E_SCREENSHOT_DIR:-} | outputs=\${FLUTTER_TEST_OUTPUTS_DIR:-} | svc-env=\${E2E_SERVICE_ROLE_KEY+set}" >> "\$STUB_STATE/calls.log"\n'
+        'for a in "\$@"; do case "\$a" in --dart-define-from-file=*/harness.env.json) cp "\${a#*=}" "\$STUB_STATE/harness.json" ;; esac; done\n'
         'exit "\${STUB_FLUTTER_EXIT:-0}"');
     env.stub('${env.stubs}/dart', '''
 $log
@@ -138,6 +148,13 @@ exec sleep 30''');
     expect(dirs, hasLength(1));
     expect(dirs.single.path.split('/').last, matches(RegExp(r'^\d{8}T\d{6}Z$')));
     return dirs.single;
+  }
+
+  /// Fails if any file under [artifacts] contains [secret].
+  void expectArtifactsFree(String secret) {
+    for (final f in Directory(artifacts).listSync(recursive: true).whereType<File>()) {
+      expect(f.readAsStringSync(), isNot(contains(secret)), reason: f.path);
+    }
   }
 
   Future<ProcessResult> run(List<String> args, {Map<String, String> env = const {}}) {
@@ -265,6 +282,7 @@ void main() {
           'socat TCP-LISTEN:${e.apiPort},bind=127.0.0.1,fork,reuseaddr TCP:localhost:${e.apiPort}');
       expect(r.stdout, contains('e2e: forwarding 127.0.0.1:${e.apiPort} -> localhost:${e.apiPort} (socat)'));
       expect(e.callLines('supabase'), isEmpty);
+      expect(r.stdout, contains(noKeyNote));
       expect(e.callLines('docker'), isEmpty);
       expect(e.callLines('dart scripts/seed-e2e.dart'), isEmpty);
       expect(e.callLines('flutter drive').single, contains('--dart-define-from-file=${e.envFile}'));
@@ -402,6 +420,57 @@ void main() {
       expect(r.exitCode, 0, reason: '${r.stdout}\n${r.stderr}');
       expect(e.callLines('flutter drive').single, contains('--chrome-binary=$cft/chrome-linux64/chrome'));
       expect(e.callLines('chromedriver'), hasLength(1));
+    });
+    test('(a) without E2E_SERVICE_ROLE_KEY: no harness file and a note (#528)', () async {
+      e.writeEnvFile();
+      final r = await e.run(['web', '--external-backend', poc]);
+      expect(r.exitCode, 0, reason: '${r.stdout}\n${r.stderr}');
+      expect(e.callLines('supabase'), isEmpty);
+      expect(defineFiles(e.callLines('flutter drive').single), [e.envFile]);
+      expect(r.stdout, contains(noKeyNote));
+      expect(r.stdout, contains('docs/testing/e2e-runner.md'));
+    });
+    test('(b) E2E_SERVICE_ROLE_KEY becomes a private harness file without the supabase CLI (#528)', () async {
+      e.writeEnvFile();
+      final r = await e.run(['web', '--external-backend', poc], env: {'E2E_SERVICE_ROLE_KEY': 'service-key'});
+      expect(r.exitCode, 0, reason: '${r.stdout}\n${r.stderr}');
+      expect(e.callLines('supabase'), isEmpty);
+      final drive = e.callLines('flutter drive').single;
+      final files = defineFiles(drive);
+      expect(files, hasLength(2));
+      expect(files.first, e.envFile);
+      expect(files.last, endsWith('/harness.env.json'));
+      expect(files.last, isNot(startsWith(e.artifacts)));
+      expect(File(files.last).existsSync(), isFalse);
+      expect(jsonDecode(File('${e.state}/harness.json').readAsStringSync()),
+          {'E2E_SERVICE_ROLE_KEY': 'service-key'});
+      expect(drive, isNot(contains('service-key')));
+      expect(drive, isNot(contains('svc-env=set')));
+      expect(r.stdout, isNot(contains(noKeyNote)));
+      expect(File(e.envFile).readAsStringSync(), isNot(contains('service-key')));
+      e.expectArtifactsFree('service-key');
+    });
+    test('(c) a malformed E2E_SERVICE_ROLE_KEY exits 3 before any suite (#528)', () async {
+      e.writeEnvFile();
+      final r = await e.run(['web', '--external-backend', poc], env: {'E2E_SERVICE_ROLE_KEY': 'bad key"x'});
+      expect(r.exitCode, 3);
+      expect(r.stderr, contains('e2e: E2E_SERVICE_ROLE_KEY was rejected — see '));
+      expect(e.callLines('supabase'), isEmpty);
+      expect(e.callLines('chromedriver'), isEmpty);
+      expect(e.callLines('flutter drive'), isEmpty);
+      e.expectArtifactsFree('bad key');
+    });
+    test('(c) a multi-line E2E_SERVICE_ROLE_KEY is rejected, not truncated to its first line (#528)', () async {
+      e.writeEnvFile();
+      final r = await e.run(['web', '--external-backend', poc],
+          env: {'E2E_SERVICE_ROLE_KEY': 'goodprefix\nbad key"x with spaces'});
+      expect(r.exitCode, 3);
+      expect(r.stderr, contains('e2e: E2E_SERVICE_ROLE_KEY was rejected — see '));
+      expect(e.callLines('chromedriver'), isEmpty);
+      expect(e.callLines('flutter drive'), isEmpty);
+      expect(File('${e.state}/harness.json').existsSync(), isFalse);
+      e.expectArtifactsFree('goodprefix');
+      e.expectArtifactsFree('bad key');
     });
   });
 
@@ -658,6 +727,19 @@ void main() {
       for (final f in Directory(e.artifacts).listSync(recursive: true).whereType<File>()) {
         expect(f.readAsStringSync(), isNot(contains('service-key')), reason: f.path);
       }
+    });
+
+    test('(d) default mode takes the key from supabase status, never from the environment (#528)', () async {
+      final r = await e.run(['web', poc], env: {'E2E_SERVICE_ROLE_KEY': 'env-key'});
+      expect(r.exitCode, 0, reason: '${r.stdout}\n${r.stderr}');
+      // One call from supabase-up.sh (the app env file), one for the harness file.
+      expect(e.callLines('supabase --workdir ${e.workdir} status -o env'), hasLength(2));
+      expect(jsonDecode(File('${e.state}/harness.json').readAsStringSync()),
+          {'E2E_SERVICE_ROLE_KEY': 'service-key'});
+      final drive = e.callLines('flutter drive').single;
+      expect(drive, isNot(contains('svc-env=set')));
+      expect(drive, isNot(contains('env-key')));
+      expect(r.stdout, isNot(contains(noKeyNote)));
     });
   });
 }
