@@ -112,11 +112,13 @@ fi
 [ "$history_ok" -eq 1 ] || echo "nightly-report: could not read the nightly history" >&2
 
 # Commit subjects are rendered as code spans so an @name in one notifies nobody.
+# An empty message splits to [], so the subject defaults to "" before gsub.
 commits=""
 compare_ok=1
 if [ -n "$base_sha" ] && [ "$base_sha" != "$head" ]; then
   if ! commits="$(gh api "repos/$repo/compare/$base_sha...$head" |
-    jq -r '.commits[] | "- \(.sha[0:7]) `\(.commit.message | split("\n")[0] | gsub("`"; ""))`"')"; then
+    jq -r '.commits[] | ((.commit.message // "") | split("\n")[0] // "" | gsub("`"; "")) as $s
+      | "- \(.sha[0:7]) " + (if $s == "" then "(no commit message)" else "`" + $s + "`" end)')"; then
     compare_ok=0
     echo "nightly-report: could not list the commits since $base_sha" >&2
   fi

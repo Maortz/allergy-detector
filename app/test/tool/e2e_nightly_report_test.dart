@@ -393,6 +393,25 @@ void main() {
         reason: 'a gap in the history must not yield a wrong base');
   });
 
+  test('a commit with an empty message keeps the rest of the commit list', () async {
+    e.serve(jobsEndpoint(runId), jobsJson(webFails));
+    e.openIssue(null);
+    e.serveHistory();
+    e.serve(compareEndpoint, {
+      'commits': [
+        {'sha': '1234567890abcdef1234567890abcdef12345678', 'commit': {'message': 'fix: real one'}},
+        {'sha': 'abcdef1234567890abcdef1234567890abcdef12', 'commit': {'message': ''}},
+        {'sha': '7654321890abcdef1234567890abcdef12345678', 'commit': {'message': null}},
+      ],
+    });
+    final r = await e.run();
+    expect(r.exitCode, 0, reason: '${r.stdout}${r.stderr}');
+    expect(e.body, contains('- 1234567 `fix: real one`'));
+    expect(e.body, contains('- abcdef1 (no commit message)'));
+    expect(e.body, contains('- 7654321 (no commit message)'));
+    expect(e.body, isNot(contains('Commit list unavailable')));
+  });
+
   test('commit subjects and golden test names cannot mention anyone', () async {
     e.serve(jobsEndpoint(runId),
         jobsJson({goldens: 'failure', web: 'success', android: 'success'}));
