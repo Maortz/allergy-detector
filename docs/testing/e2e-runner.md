@@ -66,13 +66,30 @@ Errors go to stderr as `e2e: <message>`.
 1. Preflight: `flutter`, `curl`, and the env file (`E2E_ENV_FILE`): it must exist and point at `http://127.0.0.1:<port>` or `http://localhost:<port>`; the port is read from it. Inside the container also `socat` and that `host.docker.internal` resolves. Then the usual web / android preflight.
 2. Inside the container only, when nothing listens on `127.0.0.1:<port>`: start a `socat` forward `127.0.0.1:<port>` → `host.docker.internal:<port>`. An existing listener (e.g. a manual forward) is reused.
 3. `GET http://127.0.0.1:<port>/auth/v1/health` must answer 2xx, before chromedriver or any suite starts.
-4. The suites, as for `web` / `android`.
+4. The harness key: from `E2E_SERVICE_ROLE_KEY` when set, otherwise a note (see [The service-role key](#the-service-role-key-harness-only)). Then the suites, as for `web` / `android`.
 
-No `supabase-up.sh`, parity check or seed runs. Nothing is reset, so data written by earlier runs stays; re-run `just e2e-up` + `just e2e-seed` on the host for a clean state.
+No `supabase-up.sh`, parity check or seed runs. No `supabase` CLI call is made at all (#528). Nothing is reset, so data written by earlier runs stays; re-run `just e2e-up` + `just e2e-seed` on the host for a clean state.
 
 **`goldens`**: `flutter test --tags golden` from `app/`, with a JSON report and the log in the artifacts. It needs no backend and also runs inside the dev container. See [goldens.md](goldens.md).
 
-Every `flutter drive` gets `--dart-define-from-file=<E2E_ENV_FILE>` and `--dart-define=E2E=true`. The runner never reads or forwards `SUPABASE_URL` / `SUPABASE_KEY` from the environment (docker-compose sets them), and it aborts before any suite if the env file does not point at `http://127.0.0.1:<port>` or `http://localhost:<port>`. It also gets a second `--dart-define-from-file`: a harness-only file with `E2E_SERVICE_ROLE_KEY` (written by `scripts/e2e/write-harness-defines.sh` to a private temp dir outside the artifacts and removed on exit) that only `integration_test` harness code reads (#434).
+Every `flutter drive` gets `--dart-define-from-file=<E2E_ENV_FILE>` and `--dart-define=E2E=true`. The runner never reads or forwards `SUPABASE_URL` / `SUPABASE_KEY` from the environment (docker-compose sets them), and it aborts before any suite if the env file does not point at `http://127.0.0.1:<port>` or `http://localhost:<port>`. Harness code also gets the service-role key through a second `--dart-define-from-file`; see the next section.
+
+## The service-role key (harness only)
+
+Suites that assert DB state or promote the app's session need the local stack's service-role key as the `E2E_SERVICE_ROLE_KEY` define. Today that is `suite_c_test`, through `E2eDb`. The runner passes the key as a second `--dart-define-from-file`. `scripts/e2e/write-harness-defines.sh` writes that file (mode 600) to a private `mktemp -d` directory outside the artifacts, and the runner removes it on exit (#434). The app's env file never holds the key.
+
+- Default mode: the key comes from `supabase --workdir <workdir> status -o env`. An `E2E_SERVICE_ROLE_KEY` in the environment is ignored.
+- `--external-backend` (and `web` in the dev container): the runner never calls the `supabase` CLI (#528). It takes the key from the `E2E_SERVICE_ROLE_KEY` environment variable and checks it with the same script: the URL must be local and the key may contain only `A-Z a-z 0-9 . _ -`. A bad key stops the run with `E2E_SERVICE_ROLE_KEY was rejected …` (exit 3). Without the variable, the runner prints `e2e: E2E_SERVICE_ROLE_KEY is not set …` and runs every suite without the harness file. Suites that need the key then fail fast with `E2E: E2E_SERVICE_ROLE_KEY missing …`. The other suites are unaffected.
+- In both modes the runner unsets `E2E_SERVICE_ROLE_KEY` before `flutter drive`.
+
+On the host, the key is the local stack's default, printed by `supabase status`:
+
+```bash
+export E2E_SERVICE_ROLE_KEY="$(supabase --workdir . status -o env | sed -n 's/^SERVICE_ROLE_KEY="\(.*\)"$/\1/p')"
+scripts/e2e/run.sh web --external-backend
+```
+
+In the dev container, print it on the host with `supabase status -o env | grep '^SERVICE_ROLE_KEY='`. Then run `export E2E_SERVICE_ROLE_KEY=<value>` in the container before `just e2e-web`. Never put it in `docker/.env` or any committed file.
 
 ## Shared stack warning
 
@@ -102,7 +119,7 @@ Every run (except usage errors and fail-fast) writes to the git-ignored `build/e
 
 ```
 build/e2e/<UTC yyyymmddThhmmssZ>/
-  backend.log                                supabase-up + parity + seed output
+  backend.log                                supabase-up + parity + seed output (external backend: harness key check only)
   summary.txt                                one "PASS|FAIL <platform> <suite>" line per suite
   forward.log                                socat output (container, external backend)
   report.html                                UX review report (#439, e2e-screenshots.md)
@@ -144,6 +161,7 @@ build/e2e/<UTC yyyymmddThhmmssZ>/
 | `<env file> does not point at a local stack` | The env file is not a local URL; re-run `scripts/e2e/supabase-up.sh`. |
 | `<env file> not found — bring the backend up on the host first: just e2e-up, then just e2e-seed` | `--external-backend` / container: on the host run `just e2e-up`, then `just e2e-seed`. |
 | `external Supabase backend not reachable at http://127.0.0.1:<port> …` | The stack is down (or not forwarded). On the host run `just e2e-up`, then `just e2e-seed`. In the container see `forward.log`. |
+| `E2E_SERVICE_ROLE_KEY was rejected — see <run>/backend.log` | `--external-backend`: the variable holds more than the key (quotes, spaces) or the env file is not local. Re-export the bare `SERVICE_ROLE_KEY` value. |
 | `socat not found — rebuild the dev image …` | The image predates #489: `docker compose build` from `docker/`. |
 | `host.docker.internal does not resolve — recreate the container …` | The container predates `extra_hosts`: `docker compose up -d --force-recreate` from `docker/`. |
 | `emulator not available in container — run e2e-android / e2e on the host …` | `android` / `all` need an emulator: run them on the host. `e2e-web` works in the container. |
@@ -154,7 +172,7 @@ The runner detects the container through `ALLERGY_DEV_CONTAINER=1` (set by `dock
 
 - `web` implies `--external-backend`. Two steps:
   1. On the host, from the repo root: `just e2e-up`, then `just e2e-seed`. This writes the bind-mounted `app/e2e.env.json`.
-  2. In the container: `just e2e-web` (or `scripts/e2e/run.sh web`). It skips backend up/reset/seed, forwards `127.0.0.1:<port>` to the host's stack (`host.docker.internal`, via `socat`), checks `/auth/v1/health`, and fails with a clear message when the host stack is not up.
+  2. In the container: `just e2e-web` (or `scripts/e2e/run.sh web`). It skips backend up/reset/seed, forwards `127.0.0.1:<port>` to the host's stack (`host.docker.internal`, via `socat`), checks `/auth/v1/health`, and fails with a clear message when the host stack is not up. To run `suite_c_test` there too, export `E2E_SERVICE_ROLE_KEY` first (see [The service-role key](#the-service-role-key-harness-only)).
 - `android` / `all` → `emulator not available in container — run e2e-android / e2e on the host; e2e-web works here against the host's backend (docs/testing/e2e-runner.md)`, exit 3.
 - `goldens` works.
 
@@ -186,7 +204,8 @@ For an isolated host stack, `E2E_ENV_FILE` must point inside the repo (the bind 
 | `E2E_DOCKERENV` | `/.dockerenv` | Docker's container marker file |
 | `E2E_BACKEND_HOST` | `host.docker.internal` | The host the container's socat forward targets (`--external-backend` in the container) |
 | `E2E_CFT_SYSTEM_ROOT` | `/opt/chrome-for-testing` | System Chrome for Testing root (`<version>/chrome-linux64/chrome`), used by the dev image |
+| `E2E_SERVICE_ROLE_KEY` | unset | `--external-backend` only: the local stack's service-role key for harness code (`suite_c_test`). Ignored in default mode; unset before `flutter drive` |
 
 ## Tests
 
-`app/test/tool/e2e_runner_script_test.dart` runs the real script with stub executables (docker, supabase, flutter, dart, adb, emulator, chrome, chromedriver, curl, socat) first on `PATH`. It covers usage, the container fail-fast, every preflight failure, full fake web/android/all runs, the external-backend mode on the host and in the container (socat forward, health check, teardown), artifacts and teardown, with no Docker, emulator or Chrome. It is part of `flutter test`, and so of CI's blocking Test step. It also checks that checkpoint screenshots go to `<run>/<platform>/screens`, that one report runs after the suites (also after a failing suite), and that a failing report only warns.
+`app/test/tool/e2e_runner_script_test.dart` runs the real script with stub executables (docker, supabase, flutter, dart, adb, emulator, chrome, chromedriver, curl, socat) first on `PATH`. It covers usage, the container fail-fast, every preflight failure, full fake web/android/all runs, the external-backend mode on the host and in the container (socat forward, health check, teardown), artifacts and teardown, with no Docker, emulator or Chrome. It is part of `flutter test`, and so of CI's blocking Test step. It also checks that checkpoint screenshots go to `<run>/<platform>/screens`, that one report runs after the suites (also after a failing suite), and that a failing report only warns. It also checks that external-backend mode takes the harness key from `E2E_SERVICE_ROLE_KEY` (or prints a note without it), never calls the `supabase` CLI, and keeps the key out of the env file, the artifacts and `flutter`'s environment (#528).

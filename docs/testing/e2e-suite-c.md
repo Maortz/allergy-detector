@@ -12,7 +12,7 @@ DB assertions, restores and admin promotion need a client that bypasses RLS. Tha
 - `scripts/e2e/run.sh` writes that file to a private `mktemp -d` directory (outside the artifacts, which CI uploads), passes it to every `flutter drive` as a **second** `--dart-define-from-file`, and deletes it on exit. The app's own env file (`e2e.env.json`, from `write-dart-defines.sh`) still carries only `SUPABASE_URL` and `SUPABASE_KEY`.
 - Only `app/integration_test/support/harness/e2e_db.dart` reads the define. `E2eDb.checkTarget` refuses an empty key and any URL other than `http://127.0.0.1:<port>` / `http://localhost:<port>` (exact host match). `lib/` never references a service-role key. `app/test/e2e_fixtures/service_role_isolation_test.dart` enforces all three rules.
 - On web the key is compiled into the locally served test bundle. That is acceptable only because the URL guard limits it to a local stack, whose keys are the Supabase CLI's local defaults.
-- #493's `--external-backend` mode has no `supabase status`. There, pass the harness file by hand; without it Suite C fails fast with `E2E: E2E_SERVICE_ROLE_KEY missing; run via scripts/e2e/run.sh …`.
+- #493's `--external-backend` mode never calls the `supabase` CLI (#528). There, export `E2E_SERVICE_ROLE_KEY` before the run (see [e2e-runner.md](e2e-runner.md#the-service-role-key-harness-only)). Without it, the runner prints a note and Suite C fails fast with `E2E: E2E_SERVICE_ROLE_KEY missing; … with --external-backend, export E2E_SERVICE_ROLE_KEY first …`.
 
 ## 3. Per-case restore
 
