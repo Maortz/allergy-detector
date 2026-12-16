@@ -2,7 +2,7 @@
 
 Part of epic #425. `.github/workflows/e2e.yml` runs the one-command runner ([e2e-runner.md](e2e-runner.md)) on `ubuntu-latest`.
 
-**Non-blocking:** every job has `continue-on-error: true`. None is a required check, so the merge gate is still the three `CI` jobs (`Analyze, Test & Build (web)`, `Build debug APK`, `Build iOS (no codesign)`).
+**Non-blocking:** every E2E job (`goldens`, `e2e-web`, `e2e-android`) has `continue-on-error: true`. None is a required check, so the merge gate is still the three `CI` jobs (`Analyze, Test & Build (web)`, `Build debug APK`, `Build iOS (no codesign)`). A failed nightly files an issue instead ([below](#nightly-failure-issue-529)).
 
 ## When it runs
 
@@ -23,6 +23,7 @@ GitHub disables scheduled workflows on public repositories after 60 days without
 | `goldens` | `scripts/e2e/run.sh goldens` (`flutter test --tags golden`). No backend. | 20 min |
 | `e2e-web` | Supabase CLI 2.121.0 → `supabase start -x …` → `scripts/e2e/run.sh web` on the preinstalled Chrome + chromedriver. | 45 min |
 | `e2e-android` | KVM → Supabase → cached AVD snapshot (API 37.0 `google_apis` x86_64 `pixel_7`, 3 GB, matching the local `pixel` AVD) → `reactivecircus/android-emulator-runner` → `scripts/e2e/run.sh android` (reuses `emulator-5554` and adds the `adb reverse`). | 60 min |
+| `report-nightly` | Nightly only, after the three jobs: files or updates the nightly-failure issue ([below](#nightly-failure-issue-529)). | 10 min |
 
 The pins match `ci.yml`: Flutter 3.47.7, the same pub cache key, and Temurin 17 plus the Gradle cache in `e2e-android` (the only job that runs Gradle). `app/test/tool/e2e_workflow_test.dart` fails CI's blocking Test step if they drift.
 
@@ -51,6 +52,32 @@ Download:
 ```bash
 gh run download <run id> --repo Maortz/allergy-detector
 ```
+
+## Nightly failure issue (#529)
+
+The last job, `report-nightly` (`Nightly E2E report`), runs only for the nightly `schedule` event, after `goldens`, `e2e-web` and `e2e-android`, also when they fail (`if: always() && github.event_name == 'schedule'`). Manual (`workflow_dispatch`) and `run-e2e` PR runs skip it, so they never create or comment on an issue.
+
+**How it detects a failure.** Job-level `continue-on-error: true` makes the run conclude `success` when a job fails, and dependent jobs cannot rely on `needs.<job>.result` either. So `scripts/e2e/nightly-report.sh` reads each job's own `conclusion` from the Jobs API (`GET /repos/{owner}/{repo}/actions/runs/{run_id}/jobs`). Example: run 49657619599 (2026-12-15) concluded `success` while its `E2E web (non-blocking)` job concluded `failure`. Any conclusion other than `success` counts as failed: `failure`, `cancelled` (also when the whole run is cancelled), `timed_out`, or no result.
+
+| Nightly | Open issue labelled `nightly-e2e-failure`? | Reporter |
+|---|---|---|
+| A job failed | No | Opens `[nightly-e2e] Nightly E2E run failed` with that label |
+| A job failed | Yes | Comments on it; never opens a second one |
+| Every job passed | Yes | Comments that the run passed; never closes it (a flake can pass by itself) |
+| Every job passed | No | Nothing |
+
+The issue or comment lists:
+
+- the failed jobs and their failed steps;
+- the failing suites (`FAIL` lines of each artifact's `summary.txt`) and failing golden tests (`goldens/results.json`), or a note that the artifacts list none;
+- the run link and the commit;
+- the last nightly where the same jobs passed (searched in the last 30 completed scheduled runs), a compare link and one line per commit since then.
+
+It adds no label other than `nightly-e2e-failure`: the maintainer triages whether a failure is a flake or work for the pipeline, and labels it. Re-running a nightly reports again (one more comment).
+
+**Permissions.** The workflow token stays `contents: read`. Only `report-nightly` gets `actions: read` (runs and jobs), `contents: read` (checkout, compare) and `issues: write` (issue, comment, and creating the label on first use). It has no `continue-on-error`, so a broken reporter turns the nightly run red.
+
+`app/test/tool/e2e_workflow_test.dart` pins the trigger condition and permissions. `app/test/tool/e2e_nightly_report_test.dart` runs the script against a stub `gh`, so no test calls GitHub.
 
 ## Runtime and cost
 
@@ -88,3 +115,4 @@ This is a separate maintainer decision after at least two weeks of green nightli
 | `Chrome … and chromedriver … have different major versions` | Runner image drift. Pin Chrome with `browser-actions/setup-chrome` and set `CHROME_EXECUTABLE` / `CHROMEDRIVER`. |
 | `backend setup failed` | Read `backend.log` in the artifact. |
 | An AVD snapshot that stops booting | Bump the `-v1` suffix of the AVD cache key. |
+| `Nightly E2E report` fails | Read its log: a `gh api` call failed (token permissions or a GitHub outage). The nightly jobs' own results are unaffected; the next nightly reports again. |
