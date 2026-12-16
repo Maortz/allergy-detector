@@ -7,25 +7,21 @@ class ProductService {
   ProductService(this._client);
 
   Future<List<Product>> searchProducts(String query, {int page = 0, int limit = 20}) async {
-    PostgrestList productResponse;
-    
-    if (query.trim().isEmpty) {
-      productResponse = await _client
-          .from('products')
-          .select('*, brands(name_he, trust_score)')
-          .eq('is_archived', false)
-          .range(page * limit, (page + 1) * limit - 1)
-          // postgrest's order() defaults to descending; results list א→ת (#514).
-          .order('name_he', ascending: true);
-    } else {
-      productResponse = await _client
-          .from('products')
-          .select('*, brands(name_he, trust_score)')
-          .eq('is_archived', false)
-          .like('name_he', '%$query%')
-          .range(page * limit, (page + 1) * limit - 1)
-          .order('name_he', ascending: true);
+    var productQuery = _client
+        .from('products')
+        .select('*, brands(name_he, trust_score)')
+        .eq('is_archived', false);
+    if (query.trim().isNotEmpty) {
+      productQuery = productQuery.like('name_he', '%$query%');
     }
+
+    final productResponse = await productQuery
+        .range(page * limit, (page + 1) * limit - 1)
+        // postgrest's order() defaults to descending; results list א→ת (#514).
+        // name_he has ties, so the primary key keeps LIMIT/OFFSET pages
+        // from repeating or skipping same-named products (#522).
+        .order('name_he', ascending: true)
+        .order('id', ascending: true);
 
     if (productResponse.isEmpty) return [];
 

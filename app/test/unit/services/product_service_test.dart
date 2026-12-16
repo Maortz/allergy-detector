@@ -38,6 +38,9 @@ ProductService _serviceWith(_RecordingHttpClient httpClient) => ProductService(
 bool _isProducts(http.BaseRequest r) =>
     r.url.path.endsWith('/rest/v1/products');
 
+/// Paging needs a total order: `name_he` has ties, `id` is the primary key (#522).
+const _searchOrder = 'name_he.asc.nullslast,id.asc.nullslast';
+
 void main() {
   group('ProductService', () {
     test('Product model correctly parses from JSON', () {
@@ -143,24 +146,38 @@ void main() {
     });
   });
 
-  group('ProductService.searchProducts ordering (#514)', () {
-    test('an empty query orders by name_he ascending', () async {
+  group('ProductService.searchProducts ordering (#514, #522)', () {
+    test('an empty query orders by name_he ascending, then id', () async {
       final httpClient = _RecordingHttpClient((_) => '[]');
 
       await _serviceWith(httpClient).searchProducts('');
 
       final uri = httpClient.requests.single.url;
       expect(uri.path, endsWith('/rest/v1/products'));
-      expect(uri.queryParameters['order'], startsWith('name_he.asc.'));
+      expect(uri.queryParameters['order'], _searchOrder);
+      expect(uri.queryParameters['is_archived'], 'eq.false');
+      expect(uri.queryParameters.containsKey('name_he'), isFalse);
     });
 
-    test('a typed query orders by name_he ascending on every page', () async {
+    test('a whitespace-only query is treated as empty', () async {
+      final httpClient = _RecordingHttpClient((_) => '[]');
+
+      await _serviceWith(httpClient).searchProducts('   ');
+
+      final uri = httpClient.requests.single.url;
+      expect(uri.queryParameters['order'], _searchOrder);
+      expect(uri.queryParameters.containsKey('name_he'), isFalse);
+    });
+
+    test('a typed query orders by name_he ascending, then id, on every page',
+        () async {
       final httpClient = _RecordingHttpClient((_) => '[]');
 
       await _serviceWith(httpClient).searchProducts('חלב', page: 1);
 
       final uri = httpClient.requests.single.url;
-      expect(uri.queryParameters['order'], startsWith('name_he.asc.'));
+      expect(uri.queryParameters['order'], _searchOrder);
+      expect(uri.queryParameters['is_archived'], 'eq.false');
       expect(uri.queryParameters['name_he'], 'like.%חלב%');
       expect(uri.queryParameters['offset'], '20');
       expect(uri.queryParameters['limit'], '20');
