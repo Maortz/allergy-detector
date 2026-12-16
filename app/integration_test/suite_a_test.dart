@@ -10,7 +10,6 @@
 // 3. Run: `scripts/e2e/run.sh web suite_a_test.dart` (see
 //    docs/testing/e2e-suites.md, also for Android on your own emulator).
 // 4. Cases do not depend on each other and may run alone.
-import 'package:app/core/app_keys.dart';
 import 'package:app/core/prefs_keys.dart';
 import 'package:app/models/allergen.dart';
 import 'package:app/screens/allergen_management_screen.dart';
@@ -18,7 +17,6 @@ import 'package:app/screens/drawer_user_screen.dart';
 import 'package:app/screens/home_screen.dart';
 import 'package:app/screens/onboarding_screen.dart';
 import 'package:app/screens/product_details.dart';
-import 'package:app/screens/search_screen.dart';
 import 'package:app/screens/settings_screen.dart';
 import 'package:app/theme/app_spacing.dart';
 import 'package:app/widgets/allergen_card.dart';
@@ -35,6 +33,7 @@ import 'support/harness/e2e_waits.dart';
 import 'support/pages/main_shell_page.dart';
 import 'support/pages/onboarding_page.dart';
 import 'support/pages/product_flow_page.dart';
+import 'support/pages/search_page.dart';
 import 'support/pages/settings_page.dart';
 import 'support/suite_a/suite_a_shots.dart';
 
@@ -322,31 +321,17 @@ void main() {
       _expectBrightness(tester, find.byType(HomeScreen), Brightness.dark);
       await takeShot(tester, SuiteAShots.set01HomeDark);
 
-      await shell.selectTab(1);
-      await tester
-          .tap(find.byKey(const ValueKey<String>(AppKeys.scanSearchEntry)));
-      await tester.pump();
-      await pumpUntilFound(tester, find.byType(SearchScreenContent));
-      await settle(tester);
-      _expectBrightness(
-          tester, find.byType(SearchScreenContent), Brightness.dark);
+      // SearchPage waits for the typed query's results before the tap, so a
+      // row from the list shown before typing is never tapped (#530).
+      final search = SearchPage(tester);
+      await search.open();
+      _expectBrightness(tester, search.screen, Brightness.dark);
       await takeShot(tester, SuiteAShots.set01SearchDark);
 
       const product = E2eProducts.noAllergens;
-      await tester.enterText(
-        find.descendant(
-          of: find.byKey(const ValueKey<String>(AppKeys.searchField)),
-          matching: find.byType(TextField),
-        ),
-        product.nameHe,
-      );
-      final row =
-          find.byKey(ValueKey<String>(AppKeys.searchResultRow(product.id)));
-      await pumpUntilFound(tester, row);
-      await tester.tap(row);
-      await tester.pump();
-      await pumpUntilFound(tester, find.byType(ProductDetailsScreen));
-      await settle(tester);
+      await search.search(product.nameHe);
+      expect(search.row(product).hitTestable(), findsOneWidget);
+      await search.openRow(product);
       _expectBrightness(
           tester, find.byType(ProductDetailsScreen), Brightness.dark);
       await takeShot(tester, SuiteAShots.set01DetailsDark);
