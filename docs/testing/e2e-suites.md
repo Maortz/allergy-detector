@@ -165,7 +165,7 @@ Personas are from the fixture manifest. Allergen names come from `E2eAllergens.*
 | SET-04 | `peanutMilk` | Every drawer row (§3 copy) opens its destination; back returns to the shell | run |
 | SET-04 (highlight) | `peanutMilk` | Reopened drawer highlights the visited row | skipped → #494 |
 | SET-05 (drawer) | `peanutMilk` | D-2 dialog copy; cancel keeps the session; confirm → fresh onboarding, profile cleared (_dialogs D-2) | run |
-| SET-05 (settings) | `peanutMilk` | Confirm from Settings lands on onboarding with no Settings route left (D-2 `pushAndRemoveUntil`) | skipped → #496 |
+| SET-05 (settings) | `peanutMilk` | Confirm from Settings lands on onboarding with no Settings route left (D-2) | run |
 | NAV-01 | `peanutMilk` | Tabs `בית`, `סריקה`, `קהילה`, `מועדפים` right → left; each renders; each tab's State is kept (IndexedStack) | run |
 | NAV-02 | `peanutMilk` | Back closes the drawer, pops a two-level route, and at the root hands exit to the platform while the app stays mounted | run |
 
