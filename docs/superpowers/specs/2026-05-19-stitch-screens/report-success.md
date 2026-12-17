@@ -134,7 +134,7 @@ A centered footer block rendered at 60% opacity (`Opacity(opacity: 0.6)`), posit
 - **Line 1:** "תודה על תרומתך לבטיחות המזון בישראל" — Inter Medium 12 pt (`label-sm`), color `on-surface` = `#191C1D`.
 - **Line 2:** `Row(mainAxisAlignment: MainAxisAlignment.center)` with:
   - `Icons.health_and_safety`, `#00478D` (`AppColors.primary`).
-  - "בדיקת אלרגנים" — Public Sans Black (weight 900) 18 pt, `#005EB8`.
+  - "בטוח לאכול" (canonical brand per §7.3 / DD-8; the art shows the artifact "בדיקת אלרגנים") — Public Sans Black (weight 900) 18 pt, `#005EB8`.
   - Gap: 8 pt between icon and text.
 - The footer is decorative and optional — see §7.3 for the brand-name delta.
 
@@ -218,9 +218,9 @@ Semantic clarity over directional arrows; the `leadingIcon` prop is now part
 of the canonical `primary-button` (see glossary). In RTL the home icon sits
 on the right (RTL leading), label on the left.
 
-### 7.3 Footer brand name: "בדיקת אלרגנים" vs. "בטוח לאכול" <!-- DELTA -->
+### 7.3 Footer brand name: "בדיקת אלרגנים" vs. "בטוח לאכול" — resolved (#479)
 
-The footer renders **"בדיקת אלרגנים"** as the brand/app name. The app and all other screens use **"בטוח לאכול"**. This is a Stitch design artifact — an alternate brand name. On implementation, use "בטוח לאכול", or omit the footer brand line entirely if it adds no user value.
+The footer renders **"בדיקת אלרגנים"** as the brand/app name. The app and all other screens use **"בטוח לאכול"**. This is a Stitch design artifact — an alternate brand name. On implementation, use "בטוח לאכול", or omit the footer brand line entirely if it adds no user value. Resolved in #479: the footer brand line renders "בטוח לאכול".
 
 ### 7.4 CTA background — resolved (#00478D)
 Use `AppColors.primary` `#00478D` per the canonical `primary-button`. The
