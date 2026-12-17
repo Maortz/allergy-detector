@@ -30,7 +30,7 @@ void main() {
       variants: GoldenVariant.phoneThemes,
       arrange: (t) async {
         await tapSend(t);
-        await t.ensureVisible(find.text('נא להזין שם'));
+        await t.ensureVisible(find.text('נא למלא שם מלא'));
         await settleGolden(t);
       },
     ),

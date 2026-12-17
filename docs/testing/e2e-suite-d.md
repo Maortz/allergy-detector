@@ -53,7 +53,7 @@ Personas come from the fixture manifest (`E2ePersona`).
 | AIF-01 | `peanutMilk` | AI assistant renders the scripted clarifying question and final markdown; "צור דיווח" files issue #9001 through the recording GitHub fake | run |
 | CNT-01 | `peanutMilk` | E-mail and phone rows ask the platform to launch `mailto:support@allergycare.co.il` and `tel:031234567`; the hours row does nothing (contact-us §5.7, §6.5) | run |
 | CNT-02 | `peanutMilk` | Empty submit: four inline errors; invalid e-mail: one; valid form: the in-place success state, then back to the shell (contact-us §5.3, §5.5) | run |
-| CNT-02 (copy) | `peanutMilk` | Inline errors use the §5.3 copy | skipped → #510 |
+| CNT-02 (copy) | `peanutMilk` | Inline errors use the §5.3 copy | run |
 | CON-01 | `peanutMilk` | Help center (FAQ expands), help tips, weekly tip, about and app preferences render with no framework error; back returns each time | run |
 | AUDIT-01 | none | Not a #435 case: the network audit's self-check (§4). A probe widget's requests from `initState`, `build`, a post-frame callback and a future started in `initState` are blocked and recorded, and they fail a case run under `runNetworkAudited`; after the audit the same sites get a real client | run |
 
