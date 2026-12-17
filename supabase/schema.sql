@@ -9,7 +9,13 @@ create table brands (
   trust_score float not null default 0.5,
   logo_url text,
   external_source_id text,
-  created_at timestamptz not null default now()
+  created_at timestamptz not null default now(),
+  -- Admin-trusted-brands columns (admin-trusted-brands.md §6.1). is_verified is
+  -- the admin trust flag, separate from trust_score (product verified badge).
+  -- Migration: supabase/migrations/20261218000000_add_brands_admin_columns.sql (issue #503).
+  is_verified boolean not null default false,
+  last_updated timestamptz not null default now(),
+  notes text
 );
 
 create table allergens (
