@@ -3,7 +3,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_typography.dart';
-import '../utils/validators.dart';
+import '../utils/contact_form_validators.dart';
 import '../widgets/bottom_nav_bar.dart';
 
 /// Subject options for the contact form's subject picker (spec §6.2).
@@ -132,12 +132,7 @@ class _ContactScreenState extends State<ContactScreen> {
             hint: 'הזן את שמך',
             prefixIcon: Icons.person_outline,
           ),
-          validator: (value) {
-            if (value == null || value.isEmpty) {
-              return 'נא להזין שם';
-            }
-            return null;
-          },
+          validator: ContactFormValidators.name,
         ),
       ],
     );
@@ -163,15 +158,7 @@ class _ContactScreenState extends State<ContactScreen> {
             hint: 'הזן את הדוא"ל שלך',
             prefixIcon: Icons.email_outlined,
           ),
-          validator: (value) {
-            if (value == null || value.isEmpty) {
-              return 'נא להזין דוא"ל';
-            }
-            if (!Validators.isValidEmail(value)) {
-              return 'נא להזין כתובת דוא"ל תקינה';
-            }
-            return null;
-          },
+          validator: ContactFormValidators.email,
         ),
       ],
     );
@@ -212,12 +199,7 @@ class _ContactScreenState extends State<ContactScreen> {
               ),
           ],
           onChanged: (value) => setState(() => _selectedSubject = value),
-          validator: (value) {
-            if (value == null || value.isEmpty) {
-              return 'נא לבחור נושא';
-            }
-            return null;
-          },
+          validator: ContactFormValidators.subject,
         ),
       ],
     );
@@ -243,12 +225,7 @@ class _ContactScreenState extends State<ContactScreen> {
             hint: 'כתוב את ההודעה שלך...',
             prefixIcon: Icons.message_outlined,
           ),
-          validator: (value) {
-            if (value == null || value.isEmpty) {
-              return 'נא להזין הודעה';
-            }
-            return null;
-          },
+          validator: ContactFormValidators.message,
         ),
       ],
     );
