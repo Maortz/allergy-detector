@@ -145,7 +145,11 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
         appBar: AppBar(
           backgroundColor: colorScheme.surfaceContainerLowest,
           elevation: 0,
-          title: const Text('דיווח על שגיאה'),
+          // Spec §4.1: detail-bar title, Public Sans SemiBold 16 pt (#479).
+          title: Text(
+            'דיווח על שגיאה',
+            style: AppTypography.titleSm.copyWith(color: colorScheme.onSurface),
+          ),
           leading: IconButton(
             tooltip: 'חזרה',
             icon: const Icon(Icons.arrow_back_ios),
