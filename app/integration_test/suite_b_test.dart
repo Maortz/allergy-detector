@@ -470,11 +470,10 @@ void main() {
       await takeShot(tester, SuiteBShots.scn01Recent);
     });
 
-    // Skipped: spec divergence, see #495.
     testWidgets(
         'SCN-01 (status) a scanned contains-peanut product is Avoid on details '
         'and in recent scans',
-        skip: true, (tester) async {
+        (tester) async {
       expect(p.barcode, E2eBarcodes.known);
       final app = await E2eApp.launch(tester, persona: persona);
       final scan = ScanPage(app);

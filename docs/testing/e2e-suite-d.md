@@ -42,7 +42,7 @@ Personas come from the fixture manifest (`E2ePersona`).
 | FAV-01 | `peanutMilk` | Caution product → heart → `נוסף למועדפים`; listed on the Favorites tab with its brand; opens details still Caution and favorited, also after a relaunch (tracker §3 FavoritesScreen) | run |
 | FAV-02 | `peanutMilk` | Removing the last favorite shows the empty state (`לא שמרת מוצרים עדיין`) on the tab and on saved products; `סרוק מוצר` goes to the Scan tab | run |
 | HIS-01 | `peanutMilk` | Three barcode scans listed newest first, with relative times from the injected clock (`לפני 5 דקות`, `לפני שעתיים`, `אתמול`) (nav-drawer-user §3 row 2) | run |
-| HIS-01 (status) | `peanutMilk` | Each barcode-scanned history row keeps its Avoid / Caution / Safe status | skipped → #495 |
+| HIS-01 (status) | `peanutMilk` | Each barcode-scanned history row keeps its Avoid / Caution / Safe status | run |
 | HIS-01 (search) | `peanutMilkShowAll` | Products opened from search keep their order, time and status in the history | run |
 | HIS-02 | `peanutMilk` | History capped at `ScanHistoryService.maxEntries` (50); the two oldest entries are dropped, the newest scans are on top | run |
 | SAV-01 | `peanutMilk` | Saved products: empty state, then one favorite listed with its brand, which opens its details (nav-drawer-user §3 row 3) | run |
@@ -65,7 +65,7 @@ Personas come from the fixture manifest (`E2ePersona`).
 - **HIS-02 seeding.** The fixture catalog has 24 products and the history dedupes by product id, so real scans cannot reach the cap. HIS-02 first records 49 synthetic entries through the app's own `ScanHistoryService.record` (never raw SharedPreferences keys), then scans three fixtures.
 - **FDB-02 and the fakes.** The case table's "fake GitHub/Gemini recorded the expected call" is read as "a product report creates no AI session and no GitHub issue". A product report goes to `feedback_reports`; only the AI assistant (AIF-01) files a GitHub issue.
 - **FAV-01 status.** The Favorites tile has no status (tracker §3 list variant), so "listed with correct status" is asserted on the details screen the tile opens.
-- **FDB opens the Avoid fixture by barcode.** `peanutMilk`'s default filter hides Avoid products from lists. Product details show Safe for a scanned product until #495 is fixed; the FDB cases assert the report flow only.
+- **FDB opens the Avoid fixture by barcode.** `peanutMilk`'s default filter hides Avoid products from lists, so the FDB cases reach the product through the scan path; they assert the report flow only.
 - **Contact success state.** `contact-us.md` §5.5 (in-place success state) contradicts §7.3/§7.4 (toast, no success state). The tracker's Tier-2 "contact-us — success state" row (V-Spec ✓, #372) settles it for §5.5, which CNT-02 asserts.
 
 ## 4. Network audit
