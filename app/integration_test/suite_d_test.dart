@@ -541,9 +541,8 @@ void main() {
       expect(MainShellPage(tester).shell, findsOneWidget);
     });
 
-    // Skipped: spec divergence, see #510.
     _case('CNT-02 (copy) inline errors use the contact-us.md §5.3 copy',
-        skip: true, (tester) async {
+        (tester) async {
       await E2eApp.launch(tester, persona: E2ePersona.peanutMilk);
       final help = HelpCenterPage(tester);
       final contact = ContactPage(tester);
