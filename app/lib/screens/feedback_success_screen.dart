@@ -233,10 +233,8 @@ class FeedbackSuccessScreen extends StatelessWidget {
                   color: colorScheme.primary, size: 20),
               const SizedBox(width: AppSpacing.sm),
               Text(
-                // Spec §4.6: this footer line is 'בדיקת אלרגנים', not the
-                // canonical 'בטוח לאכול' brand. No §7.3 delta reconciles them
-                // — align code to spec.
-                'בדיקת אלרגנים',
+                // Spec §7.3 / DD-8: canonical brand "בטוח לאכול"; the art's "בדיקת אלרגנים" is a Stitch artifact (#479).
+                'בטוח לאכול',
                 style: AppTypography.h3.copyWith(color: colorScheme.primary),
               ),
             ],

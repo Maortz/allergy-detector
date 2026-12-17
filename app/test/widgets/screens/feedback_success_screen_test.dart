@@ -37,6 +37,28 @@ void main() {
       expect(find.text('קהילה בטוחה'), findsOneWidget);
     });
 
+    testWidgets(
+        'footer shows the canonical brand "בטוח לאכול", not the Stitch '
+        'artifact "בדיקת אלרגנים" (spec §7.3, DD-8, #479)', (tester) async {
+      await tester.pumpWidget(buildSubject());
+
+      expect(find.text('תודה על תרומתך לבטיחות המזון בישראל'), findsOneWidget);
+      expect(find.text('בטוח לאכול'), findsOneWidget);
+      expect(find.text('בדיקת אלרגנים'), findsNothing);
+      // Only the brand row is faded (#453): line 1 must stay at full opacity.
+      expect(
+        find.ancestor(
+            of: find.text('בטוח לאכול'), matching: find.byType(Opacity)),
+        findsOneWidget,
+      );
+      expect(
+        find.ancestor(
+            of: find.text('תודה על תרומתך לבטיחות המזון בישראל'),
+            matching: find.byType(Opacity)),
+        findsNothing,
+      );
+    });
+
     testWidgets('has app-bar title, filled home CTA, and bottom nav', (tester) async {
       await tester.pumpWidget(buildSubject());
 
