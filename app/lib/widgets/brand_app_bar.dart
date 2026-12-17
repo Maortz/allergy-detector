@@ -1,0 +1,93 @@
+import 'package:flutter/material.dart';
+
+import '../core/app_keys.dart';
+import '../models/user_profile.dart';
+import '../theme/app_spacing.dart';
+import '../theme/app_typography.dart';
+import 'e2e_target.dart';
+import 'profile_avatar.dart';
+
+/// Brand-bar variant of the shared app bar
+/// (`_components-glossary.md#app-bar`, DD-8).
+///
+/// RTL layout: the "בטוח לאכול" brand text sits on the leading (right) side;
+/// the `menu` button and then a 36 pt [ProfileAvatar] (outermost) sit on the
+/// trailing (left) side.
+///
+/// The menu opens the enclosing [Scaffold]'s `drawer` if it has one, otherwise
+/// its `endDrawer` (the admin shell). Because [AppBar.actions] is set, the
+/// [AppBar] does not auto-inject a second end-drawer button.
+///
+/// When [onProfilePressed] is null the avatar is decorative (not a button).
+class BrandAppBar extends StatelessWidget implements PreferredSizeWidget {
+  const BrandAppBar({super.key, this.profile, this.onProfilePressed});
+
+  static const String brandText = 'בטוח לאכול';
+  static const String menuTooltip = 'תפריט';
+  static const String profileTooltip = 'פרופיל';
+  static const double avatarSize = 36;
+
+  final UserProfile? profile;
+
+  /// Called when the avatar is tapped. Null makes the avatar decorative.
+  final VoidCallback? onProfilePressed;
+
+  @override
+  Size get preferredSize => const Size.fromHeight(kToolbarHeight);
+
+  void _openDrawer(BuildContext context) {
+    final scaffold = Scaffold.of(context);
+    if (scaffold.hasDrawer) {
+      scaffold.openDrawer();
+    } else {
+      scaffold.openEndDrawer();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final Widget avatar = ExcludeSemantics(
+      child: ProfileAvatar(
+        avatarData: profile?.avatarData,
+        initial: profile?.displayInitial,
+        size: avatarSize,
+      ),
+    );
+    final onProfilePressed = this.onProfilePressed;
+    return AppBar(
+      automaticallyImplyLeading: false,
+      centerTitle: false,
+      backgroundColor: colorScheme.surfaceContainer,
+      surfaceTintColor: Colors.transparent,
+      elevation: 0,
+      title: Text(
+        brandText,
+        style: AppTypography.labelMd.copyWith(color: colorScheme.primary),
+      ),
+      actions: [
+        E2ETarget(
+          id: AppKeys.navMenu,
+          child: IconButton(
+            icon: Icon(Icons.menu, color: colorScheme.onSurfaceVariant),
+            // Screen-reader label for this icon-only control (a11y, #80).
+            tooltip: menuTooltip,
+            onPressed: () => _openDrawer(context),
+          ),
+        ),
+        if (onProfilePressed != null)
+          IconButton(
+            tooltip: profileTooltip,
+            onPressed: onProfilePressed,
+            icon: avatar,
+          )
+        else
+          Padding(
+            padding: const EdgeInsets.all(AppSpacing.sm),
+            child: avatar,
+          ),
+        const SizedBox(width: AppSpacing.sm),
+      ],
+    );
+  }
+}
