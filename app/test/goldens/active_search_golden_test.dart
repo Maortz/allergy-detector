@@ -30,7 +30,6 @@ void main() {
       );
 
   goldenCases('active_search', <GoldenCase>[
-    // divergence: #471 title, FAB over last row, filter switch, no subtitle (AS1-AS5).
     GoldenCase(
       'populated',
       () => search(
@@ -42,6 +41,14 @@ void main() {
           ],
         ),
       ),
+      arrange: (t) async {
+        await t.enterText(
+          find.byKey(const ValueKey<String>(AppKeys.searchField)),
+          'חטיף',
+        );
+        FocusManager.instance.primaryFocus?.unfocus();
+        await settleGolden(t);
+      },
     ),
     GoldenCase(
       'loading',
