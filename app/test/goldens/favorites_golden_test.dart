@@ -14,7 +14,6 @@ void main() {
   setUp(goldenAppSetUp);
 
   goldenCases('favorites', <GoldenCase>[
-    // divergence: #469 shell app bar lacks brand text + avatar (DD-8).
     GoldenCase(
       'list',
       () => goldenMainContainer(GoldenFixtures.activeUser),

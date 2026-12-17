@@ -19,7 +19,6 @@ void main() {
   setUp(goldenAppSetUp);
 
   goldenCases('search_scan', <GoldenCase>[
-    // divergence: #469 shell app bar lacks brand text + avatar (DD-8).
     // divergence: #470 viewfinder placeholder unpainted; wide viewfinder overflows; SS3-SS7.
     GoldenCase(
       'populated',

@@ -16,7 +16,6 @@ void main() {
   setUp(goldenAppSetUp);
 
   goldenCases('drawer_user', <GoldenCase>[
-    // divergence: #469 shell app bar lacks brand text + avatar (DD-8).
     GoldenCase(
       'open',
       () => goldenMainContainer(GoldenFixtures.activeUser),
@@ -25,7 +24,6 @@ void main() {
   ]);
   goldenCases('drawer_admin', <GoldenCase>[
     // divergence: #480 admin drawer opens from the left edge under RTL.
-    // divergence: #469 shell app bar lacks brand text + avatar (DD-8).
     GoldenCase(
       'open',
       () => goldenMainContainer(GoldenFixtures.adminUser),
