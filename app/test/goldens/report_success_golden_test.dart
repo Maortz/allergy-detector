@@ -14,7 +14,6 @@ void main() {
 
   goldenCases('report_success', <GoldenCase>[
     // divergence: #477 centred title (DD-15).
-    // divergence: #479 footer brand "בדיקת אלרגנים" (DD-8).
     GoldenCase('default', () => FeedbackSuccessScreen(onHome: () {})),
   ]);
 }
