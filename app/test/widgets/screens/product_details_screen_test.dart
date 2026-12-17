@@ -67,6 +67,75 @@ void main() {
       expect(find.byIcon(Icons.image_not_supported), findsOneWidget);
     });
 
+    // #500: a long brand stays one ellipsized line (product-details-safe §2,
+    // as ProductCard does); the long product name still wraps (SRC-13).
+    group('long brand name (#500)', () {
+      // The E2E fixtures E2eBrands.longName and E2eProducts.longHebrewName.
+      const longBrand =
+          'החברה המאוחדת לייצור ושיווק מוצרי מזון טבעיים ואורגניים בע״מ';
+      const longName =
+          'חטיף דגנים מלאים בציפוי קקאו עם חתיכות פירות יער מיובשים וצימוקים '
+          'מתוקים במיוחד לארוחת עשר בבית הספר';
+      const longProduct = Product(
+        id: 'p-long',
+        nameHe: longName,
+        brandNameHe: longBrand,
+        // Verified badge shown: the tightest brand row.
+        brandTrustScore: 0.95,
+        isKosher: true,
+      );
+      const noAllergens = UserProfile(
+        selectedAllergenIds: {},
+        hasCompletedOnboarding: true,
+      );
+
+      Future<void> pumpAt(WidgetTester tester, double width) async {
+        tester.view.physicalSize = Size(width, 915);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.reset);
+        await tester.pumpWidget(
+          createWidgetUnderTest(product: longProduct, profile: noAllergens),
+        );
+      }
+
+      for (final width in const [412.0, 360.0, 320.0]) {
+        testWidgets(
+            'brand stays on one ellipsized line without overflow at '
+            '${width.toInt()} dp', (tester) async {
+          await pumpAt(tester, width);
+
+          expect(tester.takeException(), isNull);
+
+          final brand = find.text(longBrand);
+          final brandText = tester.widget<Text>(brand);
+          expect(brandText.maxLines, 1);
+          expect(brandText.overflow, TextOverflow.ellipsis);
+
+          final brandRect = tester.getRect(brand);
+          expect(brandRect.left, greaterThanOrEqualTo(0));
+          expect(brandRect.right, lessThanOrEqualTo(width));
+
+          final badgeRect = tester.getRect(find.byIcon(Icons.verified));
+          expect(badgeRect.left, greaterThanOrEqualTo(0));
+          expect(badgeRect.right, lessThanOrEqualTo(width));
+          // RTL: the badge sits on the brand's leading (left) side.
+          expect(badgeRect.right, lessThanOrEqualTo(brandRect.left));
+        });
+      }
+
+      testWidgets('the long product name wraps within the screen (SRC-13)',
+          (tester) async {
+        await pumpAt(tester, 412);
+
+        expect(tester.takeException(), isNull);
+        final name = find.text(longName);
+        final style = tester.widget<Text>(name).style!;
+        expect(tester.getSize(name).height, greaterThan(style.fontSize! * 2));
+        expect(tester.getRect(name).left, greaterThanOrEqualTo(0));
+        expect(tester.getRect(name).right, lessThanOrEqualTo(412));
+      });
+    });
+
     group('status indicator', () {
       testWidgets('avoid: full-width solid-red banner with white label + cancel icon',
           (tester) async {
