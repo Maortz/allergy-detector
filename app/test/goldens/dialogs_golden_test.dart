@@ -25,7 +25,7 @@ void main() {
   setUp(goldenAppSetUp);
 
   goldenCases('dialog_wizard_exit', <GoldenCase>[
-    // divergence: #483 inline dialog bypasses showWizardExitDialog (D-1 copy/styling).
+    // divergence: #482 title off AppTypography, grey background, left-aligned actions.
     GoldenCase(
       'open',
       () => AddProductWizard(
