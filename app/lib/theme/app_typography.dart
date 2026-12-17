@@ -15,6 +15,13 @@ class AppTypography {
   static TextStyle get h3 => _publicSans(
     fontSize: 20, fontWeight: FontWeight.w600, height: 28 / 20,
   );
+  // SemiBold 16 pt Public Sans — detail-bar / wizard app-bar title. This is the
+  // token the specs call `AppTypography.titleMedium` (_components-glossary
+  // #app-bar); named `titleSm` to sit below [titleMd] (18) and [titleLg] (22).
+  // Issue #479.
+  static TextStyle get titleSm => _publicSans(
+    fontSize: 16, fontWeight: FontWeight.w600, height: 24 / 16,
+  );
   static TextStyle get titleMd => _publicSans(
     fontSize: 18, fontWeight: FontWeight.w600, height: 28 / 18,
   );
@@ -79,6 +86,7 @@ class AppTypography {
     'h1': h1,
     'h2': h2,
     'h3': h3,
+    'titleSm': titleSm,
     'titleMd': titleMd,
     'titleStrong': titleStrong,
     'titleLg': titleLg,
