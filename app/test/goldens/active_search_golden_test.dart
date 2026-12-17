@@ -26,7 +26,6 @@ void main() {
         userProfile: GoldenFixtures.activeUser,
         allergens: GoldenFixtures.catalog,
         onProfileUpdated: (_) {},
-        onAddProductTap: () {},
         productService: service,
       );
 

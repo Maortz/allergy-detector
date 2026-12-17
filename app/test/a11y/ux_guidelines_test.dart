@@ -122,7 +122,6 @@ final List<UxScreen> _screens = <UxScreen>[
         userProfile: UxFixtures.profile,
         allergens: UxFixtures.allergens,
         onProfileUpdated: (_) {},
-        onAddProductTap: () {},
         productService: UxFakeProductService(),
       ),
     ),

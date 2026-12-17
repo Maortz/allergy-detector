@@ -18,17 +18,14 @@ import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_typography.dart';
 import '../utils/search_request_tracker.dart';
+import '../utils/search_results.dart';
+import '../widgets/scan_mode_badge.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 class SearchScreenContent extends StatefulWidget {
   final UserProfile userProfile;
   final List<Allergen> allergens;
   final ValueChanged<UserProfile> onProfileUpdated;
-
-  /// Invoked by the overlay "+" FAB to start the add-product flow. Supplied by
-  /// MainContainer (→ AddProductWizard). Optional so the screen degrades safely
-  /// (FAB hidden) when no host wires it.
-  final VoidCallback? onAddProductTap;
 
   /// Injected for tests; defaults to a Supabase-backed [ProductService].
   final ProductService? productService;
@@ -38,24 +35,8 @@ class SearchScreenContent extends StatefulWidget {
     required this.userProfile,
     required this.allergens,
     required this.onProfileUpdated,
-    this.onAddProductTap,
     this.productService,
   });
-
-  /// Resolves the filter level the result list is shown at.
-  ///
-  /// The "show only safe" toggle is the strictest filter level: it hides both
-  /// "avoid" and "caution" products. Folding it into the level keeps the toggle
-  /// and the profile's configured level on identical `statusFor` severity
-  /// semantics — a "may_contain" (caution) match is treated consistently rather
-  /// than always hidden. Static + public so tests can exercise the real toggle→
-  /// level mapping instead of re-implementing it.
-  static ProductFilterLevel effectiveFilterLevel({
-    required bool showOnlySafe,
-    required ProductFilterLevel configuredLevel,
-  }) {
-    return showOnlySafe ? ProductFilterLevel.safeOnly : configuredLevel;
-  }
 
   @override
   State<SearchScreenContent> createState() => _SearchScreenContentState();
@@ -72,7 +53,6 @@ class _SearchScreenContentState extends State<SearchScreenContent> {
   List<Product> _results = [];
   bool _isLoading = false;
   bool _isLoadingMore = false;
-  bool _filterByUserAllergens = false;
   String? _error;
   bool _isStaleData = false;
   int _currentPage = 0;
@@ -263,40 +243,26 @@ class _SearchScreenContentState extends State<SearchScreenContent> {
     return 'שגיאה לא צפויה. נסה שוב.';
   }
 
-  List<Product> get _filteredResults {
-    final level = SearchScreenContent.effectiveFilterLevel(
-      showOnlySafe: _filterByUserAllergens,
-      configuredLevel: widget.userProfile.productFilterLevel,
-    );
-    // Fast path: the loosest level admits everything, so skip the per-product
-    // status computation entirely.
-    if (level == ProductFilterLevel.showAll) {
-      return _results;
-    }
-    return _results
-        .where((product) => level.allows(widget.userProfile.statusFor(product)))
-        .toList();
-  }
+  List<Product> get _filteredResults =>
+      productsVisibleTo(widget.userProfile, _results);
+
+  /// The scan badge leaves the search overlay for the Scan viewfinder (§5.5).
+  /// The overlay is pushed over `SearchScanScreen`, so popping reveals it.
+  void _returnToScanner() => Navigator.maybePop(context);
 
   @override
   Widget build(BuildContext context) {
     // Compute the filtered list once per frame rather than once per read
     // (the empty-state branches, itemCount and itemBuilder all consume it).
     final filteredResults = _filteredResults;
+    final query = _searchController.text.trim();
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
         appBar: AppBar(
-          title: const Text('גלאי אלרגנים'),
+          title: const Text('חיפוש מוצרים'),
           backgroundColor: Theme.of(context).colorScheme.surface,
         ),
-        floatingActionButton: widget.onAddProductTap == null
-            ? null
-            : FloatingActionButton(
-                onPressed: widget.onAddProductTap,
-                tooltip: 'הוסף מוצר',
-                child: const Icon(Icons.add),
-              ),
         body: Padding(
           padding: const EdgeInsets.all(16.0),
           child: Column(
@@ -305,21 +271,17 @@ class _SearchScreenContentState extends State<SearchScreenContent> {
                 id: AppKeys.searchField,
                 child: TextField(
                   controller: _searchController,
-                  decoration: const InputDecoration(
+                  decoration: InputDecoration(
                     hintText: 'חפש מוצר',
-                    prefixIcon: Icon(Icons.search),
-                    border: OutlineInputBorder(),
+                    prefixIcon: const Icon(Icons.search),
+                    suffixIcon: ScanModeBadge(onPressed: _returnToScanner),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
                   ),
                 ),
               ),
-              const SizedBox(height: 8),
-              SwitchListTile(
-                title: const Text('הצג רק מוצרים בטוחים'),
-                value: _filterByUserAllergens,
-                onChanged: (val) {
-                  setState(() => _filterByUserAllergens = val);
-                },
-              ),
+              const SizedBox(height: AppSpacing.sm),
               // Only show the "showing cached results" banner when there are
               // actually cached rows to show; the stale-empty StateView below
               // covers the contradictory empty case on its own.
@@ -411,68 +373,99 @@ class _SearchScreenContentState extends State<SearchScreenContent> {
                 )
               else
                 Expanded(
-                  child: ListView.builder(
-                    controller: _scrollController,
-                    itemCount: filteredResults.length + (_isLoadingMore ? 1 : 0),
-                    itemBuilder: (context, index) {
-                      if (index >= filteredResults.length) {
-                        return const Center(
-                          child: Padding(
-                            padding: EdgeInsets.all(16),
-                            child: CircularProgressIndicator(),
-                          ),
-                        );
-                      }
-                      final product = filteredResults[index];
-                      return E2ETarget(
-                        id: AppKeys.searchResultRow(product.id),
-                        child: ProductCard(
-                          product: product,
-                          userProfile: widget.userProfile,
-                          onTap: () async {
-                            // Resolving a search result to its details is a
-                            // "scan" event for history purposes (#77).
-                            ScanHistoryService.record(
-                              product,
-                              widget.userProfile,
-                              now: _clock.now(),
-                            );
-                            final result = await Navigator.push<bool>(
-                              context,
-                              MaterialPageRoute(
-                                builder: (context) => ProductDetailsScreen(
-                                  product: product,
-                                  userProfile: widget.userProfile,
-                                  allergenCatalog: widget.allergens,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (query.isNotEmpty) _ResultsSubtitle(query: query),
+                      Expanded(
+                        child: ListView.builder(
+                          controller: _scrollController,
+                          itemCount: filteredResults.length + (_isLoadingMore ? 1 : 0),
+                          itemBuilder: (context, index) {
+                            if (index >= filteredResults.length) {
+                              return const Center(
+                                child: Padding(
+                                  padding: EdgeInsets.all(16),
+                                  child: CircularProgressIndicator(),
                                 ),
-                              ),
-                            );
-                            if (result == true && mounted) {
-                              _loadInitialProducts();
+                              );
                             }
-                          },
-                          onReport: () {
-                            Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (context) => FeedbackScreen(
-                                  productId: product.id,
-                                  productName: product.nameHe,
-                                  productBarcode: product.barcode,
-                                  productImageUrl: product.imageUrl,
-                                  onSubmit: (type, message, image) async {
-                                  },
-                                ),
+                            final product = filteredResults[index];
+                            return E2ETarget(
+                              id: AppKeys.searchResultRow(product.id),
+                              child: ProductCard(
+                                product: product,
+                                userProfile: widget.userProfile,
+                                onTap: () async {
+                                  // Resolving a search result to its details is a
+                                  // "scan" event for history purposes (#77).
+                                  ScanHistoryService.record(
+                                    product,
+                                    widget.userProfile,
+                                    now: _clock.now(),
+                                  );
+                                  final result = await Navigator.push<bool>(
+                                    context,
+                                    MaterialPageRoute(
+                                      builder: (context) => ProductDetailsScreen(
+                                        product: product,
+                                        userProfile: widget.userProfile,
+                                        allergenCatalog: widget.allergens,
+                                      ),
+                                    ),
+                                  );
+                                  if (result == true && mounted) {
+                                    _loadInitialProducts();
+                                  }
+                                },
+                                onReport: () {
+                                  Navigator.push(
+                                    context,
+                                    MaterialPageRoute(
+                                      builder: (context) => FeedbackScreen(
+                                        productId: product.id,
+                                        productName: product.nameHe,
+                                        productBarcode: product.barcode,
+                                        productImageUrl: product.imageUrl,
+                                        onSubmit: (type, message, image) async {
+                                        },
+                                      ),
+                                    ),
+                                  );
+                                },
                               ),
                             );
                           },
                         ),
-                      );
-                    },
+                      ),
+                    ],
                   ),
                 ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// "Showing results for …" line above the list for a typed query
+/// (`active-search-results.md` §2.3 / §4.2, AS5). Wraps instead of truncating
+/// so a long query stays readable at large text scales.
+class _ResultsSubtitle extends StatelessWidget {
+  const _ResultsSubtitle({required this.query});
+
+  final String query;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+      child: Text(
+        searchResultsSubtitle(query),
+        textAlign: TextAlign.right,
+        style: AppTypography.labelSmRegular.copyWith(
+          color: Theme.of(context).colorScheme.onSurfaceVariant,
         ),
       ),
     );
