@@ -4,7 +4,8 @@ name: E2E
 # one-command runner (scripts/e2e/run.sh, #431) on a throwaway runner. Every
 # job is continue-on-error and none is a required check; promoting them to
 # blocking is a separate maintainer decision after >= 2 weeks of green
-# nightlies. Docs: docs/testing/e2e-ci.md
+# nightlies. After a nightly run, report-nightly files or updates a
+# nightly-e2e-failure issue when a job failed (#529). Docs: docs/testing/e2e-ci.md
 
 on:
   workflow_dispatch:
@@ -246,3 +247,39 @@ jobs:
           path: build/e2e/
           if-no-files-found: warn
           retention-days: 14
+
+  # Nightly only (#529): `always()` so it runs when the jobs above fail. With
+  # job-level continue-on-error neither the run conclusion nor
+  # needs.<job>.result shows a failure, so the script reads each job's
+  # conclusion from the Jobs API. The only job allowed to write issues.
+  report-nightly:
+    name: Nightly E2E report
+    needs: [goldens, e2e-web, e2e-android]
+    if: always() && github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+      issues: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # summary.txt (FAIL lines) and goldens/results.json of this attempt.
+      - name: Download artifacts
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          pattern: '*-${{ github.run_id }}-${{ github.run_attempt }}'
+          path: nightly-artifacts
+
+      - name: File or update the nightly-failure issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          E2E_RUN_ID: ${{ github.run_id }}
+          E2E_HEAD_SHA: ${{ github.sha }}
+          E2E_SERVER_URL: ${{ github.server_url }}
+          E2E_ARTIFACTS_DIR: nightly-artifacts
+        run: scripts/e2e/nightly-report.sh

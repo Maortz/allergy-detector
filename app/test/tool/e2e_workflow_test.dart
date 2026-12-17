@@ -9,6 +9,9 @@ import 'package:yaml/yaml.dart';
 
 const List<String> e2eJobs = <String>['goldens', 'e2e-web', 'e2e-android'];
 
+/// The nightly-only job that files or updates the failure issue (#529).
+const String reportJob = 'report-nightly';
+
 const Map<String, int> timeouts = <String, int>{
   'goldens': 20,
   'e2e-web': 45,
@@ -76,8 +79,8 @@ void main() {
       expect(pr['types'], <String>['labeled', 'synchronize', 'reopened']);
     });
 
-    test('has exactly the goldens, e2e-web and e2e-android jobs', () {
-      expect((e2e['jobs'] as YamlMap).keys.toSet(), e2eJobs.toSet());
+    test('has exactly the goldens, e2e-web, e2e-android and report-nightly jobs', () {
+      expect((e2e['jobs'] as YamlMap).keys.toSet(), <String>{...e2eJobs, reportJob});
     });
 
     test('every job is non-blocking, time-boxed, on ubuntu-latest and gated on run-e2e', () {
@@ -220,6 +223,64 @@ void main() {
         expect(w['if-no-files-found'], 'warn', reason: id);
         expect(w['retention-days'], 14, reason: id);
       }
+    });
+  });
+
+  group('nightly report (#529)', () {
+    test('runs after every E2E job, only for the nightly schedule, also when they fail', () {
+      final j = job(e2e, reportJob);
+      expect(j['needs'], e2eJobs);
+      expect(normalise(j['if']), "always() && github.event_name == 'schedule'");
+    });
+
+    test('only this job may write issues; the workflow token stays read-only', () {
+      expect(job(e2e, reportJob)['permissions'],
+          <String, String>{'actions': 'read', 'contents': 'read', 'issues': 'write'});
+      expect(e2e['permissions'], <String, String>{'contents': 'read'});
+      for (final id in e2eJobs) {
+        expect(job(e2e, id).containsKey('permissions'), isFalse, reason: id);
+      }
+    });
+
+    test('is time-boxed, never continue-on-error, and named apart from the CI checks', () {
+      final j = job(e2e, reportJob);
+      // A broken reporter must turn the nightly red, not fail silently.
+      expect(j.containsKey('continue-on-error'), isFalse);
+      expect(j['timeout-minutes'], 10);
+      expect(j['runs-on'], 'ubuntu-latest');
+      expect(j['name'], 'Nightly E2E report');
+      final ciNames = (ci['jobs'] as YamlMap).values.map((x) => (x as YamlMap)['name']).toSet();
+      expect(ciNames, isNot(contains(j['name'])));
+    });
+
+    test("downloads this attempt's artifacts and tolerates none", () {
+      final download = uses(e2e, reportJob, 'actions/download-artifact').single;
+      expect(download['uses'], 'actions/download-artifact@v4');
+      expect(download['continue-on-error'], isTrue);
+      expect(withOf(download)['pattern'], r'*-${{ github.run_id }}-${{ github.run_attempt }}');
+      expect(withOf(download)['path'], 'nightly-artifacts');
+      expect(uses(e2e, reportJob, 'actions/checkout'), hasLength(1));
+    });
+
+    test('runs the reporter script last, with the run context', () {
+      final s = steps(e2e, reportJob).last;
+      expect(s['run'], 'scripts/e2e/nightly-report.sh');
+      expect(s['env'], <String, String>{
+        'GH_TOKEN': r'${{ github.token }}',
+        'GH_REPO': r'${{ github.repository }}',
+        'E2E_RUN_ID': r'${{ github.run_id }}',
+        'E2E_HEAD_SHA': r'${{ github.sha }}',
+        'E2E_SERVER_URL': r'${{ github.server_url }}',
+        'E2E_ARTIFACTS_DIR': 'nightly-artifacts',
+      });
+    });
+
+    test('the reporter watches exactly the E2E job names and never adds agent-ready', () {
+      final script = File('../scripts/e2e/nightly-report.sh').readAsStringSync();
+      final watched = RegExp(r'^watched=\((.*)\)$', multiLine: true).firstMatch(script)!.group(1)!;
+      expect(watched, e2eJobs.map((id) => '"${job(e2e, id)['name']}"').join(' '));
+      expect(script, contains('label="nightly-e2e-failure"'));
+      expect(script, isNot(contains('agent-ready')));
     });
   });
 }
