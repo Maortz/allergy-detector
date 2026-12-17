@@ -188,19 +188,26 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                       ),
                     ),
                     const SizedBox(height: AppSpacing.sm),
+                    // One secondary line (product-details-safe §2): a long
+                    // brand ellipsizes like ProductCard and keeps the
+                    // verified badge on-screen (#500).
                     if (product.brandNameHe != null)
                       Row(
                         textDirection: TextDirection.rtl,
                         children: [
-                          Text(
-                            product.brandNameHe!,
-                            style: AppTypography.bodyMd.copyWith(
-                              color: colorScheme.onSurfaceVariant,
+                          Flexible(
+                            child: Text(
+                              product.brandNameHe!,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppTypography.bodyMd.copyWith(
+                                color: colorScheme.onSurfaceVariant,
+                              ),
                             ),
                           ),
                           if (product.brandTrustScore != null &&
                               product.brandTrustScore! >= 0.7) ...[
-                            const SizedBox(width: 4),
+                            const SizedBox(width: AppSpacing.xs),
                             Icon(Icons.verified,
                                 size: 16, color: colorScheme.primary),
                           ],
