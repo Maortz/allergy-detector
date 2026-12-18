@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
-import '../core/app_keys.dart';
 import '../core/app_services_scope.dart';
 import '../models/allergen.dart';
 import '../models/recent_scan.dart';
@@ -27,7 +26,7 @@ import 'help_center_screen.dart';
 import 'about_screen.dart';
 import '../utils/app_dialogs.dart';
 import '../widgets/bottom_nav_bar.dart';
-import '../widgets/e2e_target.dart';
+import '../widgets/brand_app_bar.dart';
 import 'add_product_screen.dart';
 
 class MainContainer extends StatefulWidget {
@@ -269,6 +268,16 @@ class MainContainerState extends State<MainContainer> {
 
   void _onDrawerDestinationSelected(DrawerDestination destination) {
     Navigator.pop(context); // close drawer first
+    _pushUserDestination(destination);
+  }
+
+  /// Brand-bar avatar (home-dashboard §2): opens Settings & Profile, the same
+  /// screen as the drawer's פרופיל row (DD-11).
+  void _openProfile() => _pushUserDestination(DrawerDestination.profile);
+
+  /// Pushes a Tier-3 user [destination] and tracks it as the active drawer row
+  /// until it is popped. Shared by the user drawer rows and the app-bar avatar.
+  void _pushUserDestination(DrawerDestination destination) {
     // DU6 — record the pushed destination as active so reopening the drawer over
     // it highlights its row; reset to null once the route is popped.
     setState(() => _activeUserDestination = destination);
@@ -489,23 +498,9 @@ class MainContainerState extends State<MainContainer> {
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
-        appBar: AppBar(
-          leading: Builder(
-            builder: (context) => E2ETarget(
-              id: AppKeys.navMenu,
-              child: IconButton(
-                icon: const Icon(Icons.menu),
-                // Screen-reader label for this icon-only control (a11y, #80).
-                tooltip: 'תפריט',
-                onPressed: () => widget.userProfile.isAdmin
-                    ? Scaffold.of(context).openEndDrawer()
-                    : Scaffold.of(context).openDrawer(),
-              ),
-            ),
-          ),
-          backgroundColor: colorScheme.surfaceContainer,
-          surfaceTintColor: Colors.transparent,
-          elevation: 0,
+        appBar: BrandAppBar(
+          profile: widget.userProfile,
+          onProfilePressed: _openProfile,
         ),
         drawer: widget.userProfile.isAdmin
             ? null

@@ -32,9 +32,7 @@ void main() {
         (tester) async {
       await _pumpHost(tester, isAdmin: true);
 
-      // The Scaffold auto-injects an endDrawer hamburger in the actions slot
-      // for the admin case, so two Icons.menu exist; the AppBar's custom
-      // leading button (the one wired to the gating conditional) is first.
+      // BrandAppBar renders a single menu button (#469); .first is kept for robustness.
       await tester.tap(find.byIcon(Icons.menu).first);
       for (var i = 0; i < 20; i++) {
         await tester.pump(const Duration(milliseconds: 50));
@@ -51,9 +49,7 @@ void main() {
         (tester) async {
       await _pumpHost(tester, isAdmin: false);
 
-      // The Scaffold auto-injects an endDrawer hamburger in the actions slot
-      // for the admin case, so two Icons.menu exist; the AppBar's custom
-      // leading button (the one wired to the gating conditional) is first.
+      // BrandAppBar renders a single menu button (#469); .first is kept for robustness.
       await tester.tap(find.byIcon(Icons.menu).first);
       for (var i = 0; i < 20; i++) {
         await tester.pump(const Duration(milliseconds: 50));

@@ -93,6 +93,18 @@ class UserProfile {
   bool isAllergenSelected(String allergenId) =>
       selectedAllergenIds.contains(allergenId);
 
+  /// The first character of [displayName], shown in the profile avatar when
+  /// there is no photo (home-dashboard §7.6). Surrounding whitespace is
+  /// ignored. Returns `null` when the name is null, empty or blank.
+  ///
+  /// Uses runes rather than `name[0]` so that a non-BMP first character is
+  /// not split into half a surrogate pair.
+  String? get displayInitial {
+    final name = displayName?.trim() ?? '';
+    if (name.isEmpty) return null;
+    return String.fromCharCode(name.runes.first);
+  }
+
   UserProfile toggleAllergen(Allergen allergen) {
     final updated = Set<String>.from(selectedAllergenIds);
     if (updated.contains(allergen.id)) {

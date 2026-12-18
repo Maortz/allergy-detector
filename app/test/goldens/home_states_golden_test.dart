@@ -18,7 +18,6 @@ void main() {
   setUp(goldenAppSetUp);
 
   goldenCases('home', <GoldenCase>[
-    // divergence: #469 shell app bar lacks brand text + avatar (DD-8).
     // divergence: #472 greeting, hero card, quick-scan band (HD1-HD5).
     GoldenCase(
       'empty_feed',
