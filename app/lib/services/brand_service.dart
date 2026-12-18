@@ -3,13 +3,21 @@ import '../models/brand.dart';
 
 class BrandService {
   final SupabaseClient _client;
-  BrandService(this._client);
+
+  /// Clock for the `last_updated` stamp only; injectable for tests.
+  final DateTime Function() _now;
+
+  BrandService(SupabaseClient client, {DateTime Function()? now})
+      : _client = client,
+        _now = now ?? DateTime.now;
+
+  String get _stamp => _now().toUtc().toIso8601String();
 
   Future<List<Brand>> fetchBrands() async {
     final response = await _client
         .from('brands')
         .select()
-        .order('name', ascending: true);
+        .order('name_he', ascending: true);
     return (response as List)
         .map((e) => Brand.fromJson(e as Map<String, dynamic>))
         .toList();
@@ -17,7 +25,7 @@ class BrandService {
 
   Future<Brand> saveBrand(Brand brand) async {
     final data = brand.toJson();
-    data['last_updated'] = DateTime.now().toUtc().toIso8601String();
+    data['last_updated'] = _stamp;
     final response = await _client
         .from('brands')
         .upsert(data, onConflict: 'id')
@@ -29,7 +37,7 @@ class BrandService {
   Future<void> updateVerification(String brandId, bool isVerified) async {
     await _client.from('brands').update({
       'is_verified': isVerified,
-      'last_updated': DateTime.now().toUtc().toIso8601String(),
+      'last_updated': _stamp,
     }).eq('id', brandId);
   }
 

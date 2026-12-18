@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:app/models/brand.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// Column names of `create table <table> ( ... );` in [sql]: the first word
@@ -60,5 +61,13 @@ void main() {
       migrated.addAll(_addedColumns(sql, 'brands'));
     }
     expect(migrated, containsAll(schemaBrandColumns));
+  });
+
+  test('Brand.toJson writes only columns brands has', () {
+    const brand = Brand(
+        id: 'b1', name: 'n', logoUrl: 'u', isVerified: true, notes: 'x');
+    expect(brand.toJson().keys, everyElement(isIn(schemaBrandColumns)));
+    // BrandService stamps this one itself.
+    expect(schemaBrandColumns, contains('last_updated'));
   });
 }
