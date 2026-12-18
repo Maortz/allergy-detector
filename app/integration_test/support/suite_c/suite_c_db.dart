@@ -126,9 +126,9 @@ final class SuiteCDb {
 
   /// The brand's verified flag, or null when there is no such brand.
   ///
-  /// Reads `is_verified`, the column `admin-trusted-brands.md` §6.1 and
-  /// `BrandService` use; `brands` does not have it yet (#503). If #503 maps
-  /// the flag to another column, change it here.
+  /// Reads `is_verified`, the admin trust flag of `admin-trusted-brands.md`
+  /// §6.1 (added by migration `20261218000000_add_brands_admin_columns.sql`,
+  /// #503). It is separate from `trust_score`.
   Future<bool?> brandVerified(String nameHe) async {
     final row = await _c
         .from('brands')

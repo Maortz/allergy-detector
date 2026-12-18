@@ -1,3 +1,4 @@
+/// A `brands` row (admin-trusted-brands.md §6.1). [name] is the `name_he` column.
 class Brand {
   final String? id;
   final String name;
@@ -36,7 +37,7 @@ class Brand {
   factory Brand.fromJson(Map<String, dynamic> json) {
     return Brand(
       id: json['id'] as String?,
-      name: json['name'] as String,
+      name: json['name_he'] as String,
       logoUrl: json['logo_url'] as String?,
       isVerified: (json['is_verified'] as bool?) ?? false,
       lastUpdated: json['last_updated'] != null
@@ -48,7 +49,7 @@ class Brand {
 
   Map<String, dynamic> toJson() {
     final map = <String, dynamic>{
-      'name': name,
+      'name_he': name,
       'logo_url': logoUrl,
       'is_verified': isVerified,
       'notes': notes,
