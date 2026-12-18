@@ -35,13 +35,8 @@ class ProductService {
     final allergenByProduct = <String, List<ProductAllergen>>{};
     for (final pa in allergenResponse) {
       final productId = pa['product_id'] as String;
-      final allergenData = pa['allergens'] as Map<String, dynamic>?;
       allergenByProduct.putIfAbsent(productId, () => []);
-      allergenByProduct[productId]!.add(ProductAllergen(
-        allergenId: pa['allergen_id'] as String,
-        allergenNameHe: allergenData?['name_he'] as String? ?? 'לא ידוע',
-        severity: pa['severity'] as String,
-      ));
+      allergenByProduct[productId]!.add(ProductAllergen.fromJson(pa));
     }
 
     return productResponse
@@ -165,15 +160,13 @@ class ProductService {
         .select('product_id, allergen_id, severity, allergens(name_he, emoji)')
         .eq('product_id', response['id']);
     
-    final allergenIds = <String>[];
-    for (final pa in allergenResponse) {
-      allergenIds.add(pa['allergen_id'] as String);
-    }
-    
-    // Shared mapper: the barcode lookup used to drop is_kosher, the brand
-    // trust_score and is_archived (#520). Allergen handling is unchanged here:
-    // only the legacy allergenIds are filled (severities are tracked in #495).
-    return Product.fromJson(response, allergenIds: allergenIds);
+    final allergens = allergenResponse.map(ProductAllergen.fromJson).toList();
+
+    return Product.fromJson(
+      response,
+      allergens: allergens,
+      allergenIds: [for (final a in allergens) a.allergenId],
+    );
   }
 
   /// Fetches a single product by its id with its full allergen list, or `null`
@@ -194,14 +187,7 @@ class ProductService {
         .select('allergen_id, severity, allergens(name_he)')
         .eq('product_id', id);
 
-    final allergens = allergenResponse.map((pa) {
-      final allergenData = pa['allergens'] as Map<String, dynamic>?;
-      return ProductAllergen(
-        allergenId: pa['allergen_id'] as String,
-        allergenNameHe: allergenData?['name_he'] as String? ?? 'לא ידוע',
-        severity: pa['severity'] as String,
-      );
-    }).toList();
+    final allergens = allergenResponse.map(ProductAllergen.fromJson).toList();
 
     return Product.fromJson(response, allergens: allergens);
   }

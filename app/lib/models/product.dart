@@ -102,6 +102,25 @@ class ProductAllergen {
     required this.severity,
   });
 
+  /// Hebrew fallback name for a row whose `allergens` join is null (a deleted
+  /// catalog allergen, or one hidden by RLS). The allergen still counts.
+  static const String unknownNameHe = 'לא ידוע';
+
+  /// Maps one `product_allergens` row, as selected with
+  /// `allergen_id, severity, allergens(name_he …)`. Every `ProductService`
+  /// lookup uses this mapper, so the barcode path cannot drop severities
+  /// again (#495). The severity string is kept raw; [severityLevel] resolves
+  /// it fail-safe (#105). Other keys (`product_id`, `allergens.emoji`) are
+  /// ignored.
+  factory ProductAllergen.fromJson(Map<String, dynamic> row) {
+    final allergenData = row['allergens'] as Map<String, dynamic>?;
+    return ProductAllergen(
+      allergenId: row['allergen_id'] as String,
+      allergenNameHe: allergenData?['name_he'] as String? ?? unknownNameHe,
+      severity: row['severity'] as String,
+    );
+  }
+
   /// Lazily-parsed, cached severity. Computed once on first access to avoid
   /// re-running [AllergenSeverity.fromWire]'s linear enum scan on every call —
   /// [severityLevel] is read repeatedly per allergen per frame in hot paths

@@ -90,7 +90,7 @@ void main() {
     test('stored payload is valid JSON under the barcode key', () async {
       await SearchCache.saveBarcode('111', _product('111'));
       final prefs = await SharedPreferences.getInstance();
-      final raw = prefs.getString('search_cache_barcode_v2');
+      final raw = prefs.getString('search_cache_barcode_v3');
       expect(raw, isNotNull);
       expect(jsonDecode(raw!), isA<Map<String, dynamic>>());
     });

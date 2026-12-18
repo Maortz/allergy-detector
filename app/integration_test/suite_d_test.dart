@@ -226,9 +226,8 @@ void main() {
       await _shot(tester, SuiteDShots.his01History);
     });
 
-    // Skipped: spec divergence, see #495 (a scanned product is always Safe).
     _case('HIS-01 (status) each injected scan keeps its product status',
-        skip: true, (tester) async {
+        (tester) async {
       final app = await E2eApp.launch(tester, persona: E2ePersona.peanutMilk);
       final flow = ProductFlowPage(app);
       final history = ScanHistoryPage(tester);
@@ -333,8 +332,7 @@ void main() {
 
   group('Product report', () {
     // The Avoid fixture, opened through the scan path: peanutMilk's default
-    // filter hides Avoid from lists. Its details render Safe until #495; the
-    // FDB cases assert the report flow only.
+    // filter hides Avoid from lists. The FDB cases assert the report flow only.
     const product = E2eProducts.containsPeanut;
 
     _case('FDB-01 the report screen shows the product context card and '
@@ -541,9 +539,8 @@ void main() {
       expect(MainShellPage(tester).shell, findsOneWidget);
     });
 
-    // Skipped: spec divergence, see #510.
     _case('CNT-02 (copy) inline errors use the contact-us.md §5.3 copy',
-        skip: true, (tester) async {
+        (tester) async {
       await E2eApp.launch(tester, persona: E2ePersona.peanutMilk);
       final help = HelpCenterPage(tester);
       final contact = ContactPage(tester);

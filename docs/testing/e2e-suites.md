@@ -157,8 +157,8 @@ Personas are from the fixture manifest. Allergen names come from `E2eAllergens.*
 | ONB-05 | `fresh` | Continue disabled with 0 selected, no step 2, no message (§5.1) | run |
 | ONB-06 | `fresh` | ✕: no crash, still step 1, selection kept (§4.1 "TBD — likely no-op") | run |
 | ONB-07 | `fresh`, backend down | No onboarding, `נסה שוב` retry; after `comeBack` + retry the grid loads (behaviour only; no spec copy for this state) | run |
-| PRF-01 | `peanutMilk` | Sesame-only product Safe → add sesame (`אלרגנים פעילים: 3`) → Avoid (allergen-management, product-details-*) | skipped → #495 |
-| PRF-02 | `peanutMilk` | Peanut-only product Avoid → remove peanut (`אלרגנים פעילים: 1`) → Safe | skipped → #495 |
+| PRF-01 | `peanutMilk` | Sesame-only product Safe → add sesame (`אלרגנים פעילים: 3`) → Avoid (allergen-management, product-details-*) | run |
+| PRF-02 | `peanutMilk` | Peanut-only product Avoid → remove peanut (`אלרגנים פעילים: 1`) → Safe | run |
 | SET-01 | `peanutMilk` | `כהה` persists across a relaunch; Home, search, details, settings are dark (settings-profile) | run |
 | SET-02 | `peanutMilk` | `מערכת` follows platform brightness dark → light | run |
 | SET-03 | `peanutMilk` | Drawer greets `שלום, משתמש`; after editing the name it greets `שלום, <name>`, also after a relaunch (profile-edit, nav-drawer-user §4.1) | run |
@@ -196,7 +196,7 @@ Suite B (#433): search, scan and the allergen status computation. Every status a
 | SRC-14 | `peanutMilk`, backend down | A fresh cached query (`mayContainMilk`) still shows its row as Caution (label + colour, so a lost allergen link fails), the `מצב לא מקוון - מציג תוצאות שמורות` banner, no error state | run |
 | SRC-15 | `peanutMilk`, backend down, clock + 31 min | Stale cache (`mayContainMilk`): `שגיאה בטעינת תוצאות` + `נסה שוב`, no rows; after `comeBack` + retry the rows load | run |
 | SCN-01 | `peanutMilk` | Injected known barcode opens the product; it appears under `נסרק לאחרונה` (search-scan §7.4) | run |
-| SCN-01 (status) | `peanutMilk` | Scanned contains-peanut product is Avoid on details and in the recent-scan card | skipped → #495 |
+| SCN-01 (status) | `peanutMilk` | Scanned contains-peanut product is Avoid on details and in the recent-scan card | run |
 | SCN-02 | `peanutMilk` | Unknown barcode: SnackBar `מוצר לא נמצא במאגר` (not the lookup-error `שגיאה בחיפוש מוצר`), no details, still on the Scan tab, recent scans still empty | run |
 | SCN-03 | `peanutMilk` | Camera denied state | skipped (native dialog; see e2e-framework-decision.md) |
 | DET-01 (Android) | `peanutMilk` | Share sends one share_plus `share` request whose text holds the Hebrew name + barcode; no clipboard toast | run (Android only) |
