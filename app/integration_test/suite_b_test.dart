@@ -470,11 +470,10 @@ void main() {
       await takeShot(tester, SuiteBShots.scn01Recent);
     });
 
-    // Skipped: spec divergence, see #495.
     testWidgets(
         'SCN-01 (status) a scanned contains-peanut product is Avoid on details '
         'and in recent scans',
-        skip: true, (tester) async {
+        (tester) async {
       expect(p.barcode, E2eBarcodes.known);
       final app = await E2eApp.launch(tester, persona: persona);
       final scan = ScanPage(app);
@@ -559,12 +558,13 @@ void main() {
       await takeShot(tester, SuiteBShots.det01Native);
     });
 
-    // Skipped: spec divergence, see #501. Web only once un-skipped
-    // (skip: !kIsWeb).
+    // Web only (Android is DET-01 (Android)). Headless Chrome may deny the
+    // clipboard write, so either fallback toast passes; #501 was no toast and
+    // an uncaught PlatformException.
     testWidgets(
         'DET-01 (web) share without the Web Share API falls back to the '
-        'clipboard toast',
-        skip: true, (tester) async {
+        'clipboard and always shows a toast',
+        skip: !kIsWeb, (tester) async {
       const p = E2eProducts.noAllergens;
       await E2eApp.launch(tester, persona: persona);
       final search = SearchPage(tester);
@@ -575,7 +575,7 @@ void main() {
       await search.openRow(p);
       await d.tapShare();
       // The clipboard itself is not read (headless Chrome permission prompt).
-      await pumpUntilFound(tester, find.text(ProductDetailsPage.copiedToast));
+      await pumpUntilFound(tester, d.shareFallbackToast);
       expect(tester.takeException(), isNull);
       await takeShot(tester, SuiteBShots.det01Clipboard);
     });

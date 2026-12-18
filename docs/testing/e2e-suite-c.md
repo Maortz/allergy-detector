@@ -62,9 +62,9 @@ Reserved for Suite C: barcodes `29904287xxxxx` and brand names `E2E-C …`. `app
 | ADM-01 | Non-admin: user drawer only, no admin rows, no `נהל מותגים` in settings | runs |
 | ADM-01 (pushed screen) | The production admin brands screen shows the TB11 denied view to a non-admin | skipped → #504 |
 | ADM-02 | Promoted uid after relaunch: admin drawer, `שלום, מנהל`, both section labels, all six rows | runs |
-| ADM-03 | Admin brands: search filters, add brand, toggle verified on the added `E2E-C adm03` brand; the toggle is polled in `brands` (column per #503) | skipped → #503 |
+| ADM-03 | Admin brands: search filters, add brand, toggle verified on the added `E2E-C adm03` brand; the toggle is polled in `brands.is_verified` (#503) | runs |
 | ADM-04 | `brands` RLS through the app's session: insert denied (`42501`) as non-admin; insert + update allowed as admin; after a mid-session demotion the update affects no row and a new insert is denied | runs |
-| ADM-04 (UI) | A demoted admin editing a brand sees an error, never a false success | skipped → #503 |
+| ADM-04 (UI) | A demoted admin editing a brand sees an error, never a false success | runs |
 
 ADM-02 asserts **six** admin rows, as `nav-drawer-admin.md` lists them; the issue's "7 admin rows" is a miscount.
 

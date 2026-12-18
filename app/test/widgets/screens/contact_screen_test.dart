@@ -49,7 +49,8 @@ void main() {
       expect(find.byType(TextFormField), findsNothing);
     });
 
-    testWidgets('shows validation errors and stays on the form when empty',
+    testWidgets(
+        'shows the contact-us.md §5.3 errors and stays on the form when empty',
         (tester) async {
       await tester.pumpWidget(buildSubject());
 
@@ -57,7 +58,15 @@ void main() {
       await tester.tap(find.text('שלח הודעה'));
       await tester.pump();
 
-      expect(find.text('נא להזין שם'), findsOneWidget);
+      expect(find.text('נא למלא שם מלא'), findsOneWidget);
+      // §5.3: an empty address gets the same copy as a malformed one.
+      expect(find.text('נא להזין כתובת דוא"ל תקינה'), findsOneWidget);
+      expect(find.text('נא לבחור נושא'), findsOneWidget);
+      expect(find.text('נא לכתוב הודעה'), findsOneWidget);
+      // The pre-#510 copy is gone.
+      expect(find.text('נא להזין שם'), findsNothing);
+      expect(find.text('נא להזין דוא"ל'), findsNothing);
+      expect(find.text('נא להזין הודעה'), findsNothing);
       // Did NOT transition to the success view.
       expect(find.text('ההודעה נשלחה בהצלחה!'), findsNothing);
       expect(find.byType(TextFormField), findsNWidgets(3));

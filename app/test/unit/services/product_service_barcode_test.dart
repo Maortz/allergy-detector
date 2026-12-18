@@ -3,6 +3,9 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:app/models/allergen.dart';
+import 'package:app/models/product.dart';
+import 'package:app/models/user_profile.dart';
 import 'package:app/services/product_service.dart';
 
 /// Answers every PostgREST request with a canned JSON body chosen by table, so
@@ -69,6 +72,26 @@ const _peanutRow = {
   'allergens': {'name_he': 'בוטנים', 'emoji': '🥜'},
 };
 
+const _milkMayContainRow = {
+  'product_id': 'p-bamba',
+  'allergen_id': 'milk',
+  'severity': 'may_contain',
+  'allergens': {'name_he': 'חלב', 'emoji': '🥛'},
+};
+
+/// Scans the kosher/trusted fixture whose `product_allergens` rows are
+/// [allergenRows].
+Future<Product> _scan(List<Map<String, Object?>> allergenRows) async {
+  final product = await _serviceWith(_RecordingHttpClient(
+    productsBody: jsonEncode([_kosherTrustedRow()]),
+    productAllergensBody: jsonEncode(allergenRows),
+  )).searchProduct('7290000066318');
+  return product!;
+}
+
+AllergenStatus _statusFor(Set<String> selected, Product product) =>
+    UserProfile(selectedAllergenIds: selected).statusFor(product);
+
 void main() {
   group('ProductService.searchProduct (barcode lookup, #520)', () {
     test('maps is_kosher and the brand trust_score of a kosher, trusted product',
@@ -92,7 +115,7 @@ void main() {
       expect(product.brandNameHe, 'אסם');
       expect(product.imageUrl, 'https://example.test/bamba.png');
       expect(product.ingredients, 'בוטנים, תירס');
-      // Allergen handling is unchanged by #520 (severities are #495).
+      // The legacy id list is still filled alongside the severities (#495).
       expect(product.allergenIds, ['peanut']);
 
       final productsRequest = httpClient.requests.first;
@@ -148,6 +171,7 @@ void main() {
       expect(product.brandTrustScore, isNull);
       expect(product.brandNameHe, isNull);
       expect(product.allergenIds, isEmpty);
+      expect(product.allergens, isEmpty);
     });
 
     test('an unknown barcode returns null without querying allergens',
@@ -158,6 +182,62 @@ void main() {
 
       expect(product, isNull);
       expect(httpClient.requests, hasLength(1));
+    });
+  });
+
+  group('ProductService.searchProduct allergen severities (#495)', () {
+    test('fills allergens with each row severity', () async {
+      final product = await _scan([_peanutRow, _milkMayContainRow]);
+
+      expect(product.containsAllergens.map((a) => a.allergenId), ['peanut']);
+      expect(product.containsAllergens.single.allergenNameHe, 'בוטנים');
+      expect(product.mayContainAllergens.map((a) => a.allergenId), ['milk']);
+      expect(product.mayContainAllergens.single.allergenNameHe, 'חלב');
+      expect(product.allergenIds, ['peanut', 'milk']);
+    });
+
+    test('a scanned product is Avoid / Caution / Safe against the profile',
+        () async {
+      final product = await _scan([_peanutRow, _milkMayContainRow]);
+
+      expect(_statusFor({'peanut'}, product), AllergenStatus.avoid);
+      expect(_statusFor({'milk'}, product), AllergenStatus.caution);
+      expect(_statusFor({'peanut', 'milk'}, product), AllergenStatus.avoid);
+      expect(_statusFor({'sesame'}, product), AllergenStatus.safe);
+    });
+
+    test('an allergen listed as both contains and may_contain stays Avoid',
+        () async {
+      final product = await _scan([
+        _peanutRow,
+        {..._peanutRow, 'severity': 'may_contain'},
+      ]);
+
+      expect(_statusFor({'peanut'}, product), AllergenStatus.avoid);
+    });
+
+    test('a row without a joined allergen name still counts', () async {
+      final product = await _scan([
+        {
+          'product_id': 'p-bamba',
+          'allergen_id': 'sesame',
+          'severity': 'contains',
+          'allergens': null,
+        },
+      ]);
+
+      expect(product.containsAllergens.single.allergenNameHe, 'לא ידוע');
+      expect(_statusFor({'sesame'}, product), AllergenStatus.avoid);
+    });
+
+    test('an unknown severity is treated as contains (fail-safe, #105)',
+        () async {
+      final product = await _scan([
+        {..._peanutRow, 'severity': 'trace'},
+      ]);
+
+      expect(product.containsAllergens.single.severity, 'trace');
+      expect(_statusFor({'peanut'}, product), AllergenStatus.avoid);
     });
   });
 

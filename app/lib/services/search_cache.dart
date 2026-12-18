@@ -14,13 +14,18 @@ class SearchCache {
   // with a per-entry freshness timestamp (#515). Same SharedPreferences-backed,
   // TTL-bounded pattern as the text search above; reuses [_productToJson] /
   // [_productFromJson] for the payload shape.
-  static const _barcodeCacheKey = 'search_cache_barcode_v2';
+  //
+  // v3 (#495) drops v2 entries: the barcode lookup used to save products
+  // without allergen severities, which rendered as Safe until the entry
+  // expired. The text cache key is unchanged (search always saved severities).
+  static const _barcodeCacheKey = 'search_cache_barcode_v3';
 
   static const _legacyKeys = [
     'search_cache',
     'search_cache_timestamp',
     'search_cache_barcode',
     'search_cache_barcode_timestamp',
+    'search_cache_barcode_v2',
   ];
   static const _savedAtField = 'saved_at';
   static const _productsField = 'products';

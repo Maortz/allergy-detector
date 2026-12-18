@@ -65,6 +65,20 @@ void main() {
       final updated = profile.copyWith(hasCompletedOnboarding: true);
       expect(identical(profile, updated), false);
     });
+
+    group('displayInitial (home-dashboard §7.6)', () {
+      test('first letter of the display name', () {
+        expect(const UserProfile(displayName: 'דניאל').displayInitial, 'ד');
+      });
+      test('ignores surrounding whitespace', () {
+        expect(const UserProfile(displayName: '  דניאל ').displayInitial, 'ד');
+      });
+      test('null when the name is null, empty or blank', () {
+        expect(const UserProfile().displayInitial, isNull);
+        expect(const UserProfile(displayName: '').displayInitial, isNull);
+        expect(const UserProfile(displayName: '   ').displayInitial, isNull);
+      });
+    });
   });
 
   group('ProductFilterLevel.allows', () {

@@ -214,10 +214,9 @@ void main() {
   });
 
   group('Allergen profile', () {
-    // Skipped: spec divergence, see #495.
     testWidgets(
         'PRF-01 adding sesame turns the sesame-only fixture from Safe to Avoid',
-        skip: true, (tester) async {
+        (tester) async {
       final app = await E2eApp.launch(tester, persona: E2ePersona.peanutMilk);
       final flow = ProductFlowPage(app);
       final settings = SettingsPage(tester);
@@ -259,11 +258,10 @@ void main() {
       await takeShot(tester, SuiteAShots.prf01AfterAvoid);
     });
 
-    // Skipped: spec divergence, see #495.
     testWidgets(
         'PRF-02 removing peanut means the peanut-only fixture is no longer '
         'Avoid',
-        skip: true, (tester) async {
+        (tester) async {
       final app = await E2eApp.launch(tester, persona: E2ePersona.peanutMilk);
       final flow = ProductFlowPage(app);
       final settings = SettingsPage(tester);
@@ -479,10 +477,9 @@ void main() {
       await takeShot(tester, SuiteAShots.set05Onboarding);
     });
 
-    // Skipped: spec divergence, see #496.
     testWidgets(
         'SET-05 settings logout confirms, then returns to onboarding (D-2)',
-        skip: true, (tester) async {
+        (tester) async {
       await E2eApp.launch(tester, persona: E2ePersona.peanutMilk);
       final settings = SettingsPage(tester);
 
@@ -490,7 +487,9 @@ void main() {
       await settings.tapLogout();
       await tester.tap(find.widgetWithText(TextButton, LogoutDialog.confirm));
       await pumpUntilFound(tester, OnboardingPage(tester).title.hitTestable());
-      // D-2: confirm navigates to onboarding with pushAndRemoveUntil.
+      // D-2: no Settings route is left above onboarding (#496). Wait out the
+      // route's exit transition before asserting it is gone.
+      await pumpUntilGone(tester, find.byType(SettingsScreen));
       expect(find.byType(SettingsScreen), findsNothing);
       await takeShot(tester, SuiteAShots.set05SettingsOnboarding);
     });

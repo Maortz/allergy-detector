@@ -89,7 +89,7 @@ void main() {
 
     test('integer trust score loads as double', () async {
       SharedPreferences.setMockInitialValues({
-        'search_cache_barcode_v2': jsonEncode({
+        'search_cache_barcode_v3': jsonEncode({
           '111': {
             'saved_at': _t0.toIso8601String(),
             'product': {
@@ -202,14 +202,14 @@ void main() {
       expect(stored.keys, ['beta']);
     });
 
-    test('stores a per-entry saved_at under the v2 keys', () async {
+    test('stores a per-entry saved_at under the current keys', () async {
       await SearchCache.save('Alpha', [a], now: _t0);
       await SearchCache.saveBarcode('111', a, now: _t0);
 
       final prefs = await SharedPreferences.getInstance();
       final text =
           jsonDecode(prefs.getString('search_cache_v2')!) as Map<String, dynamic>;
-      final barcode = jsonDecode(prefs.getString('search_cache_barcode_v2')!)
+      final barcode = jsonDecode(prefs.getString('search_cache_barcode_v3')!)
           as Map<String, dynamic>;
       expect(text['alpha']['saved_at'], _t0.toIso8601String());
       expect(text['alpha']['products'], hasLength(1));
@@ -242,10 +242,36 @@ void main() {
       expect(prefs.getString('search_cache_barcode_timestamp'), isNull);
     });
 
+    test('a barcode entry cached before #495 (v2) is a miss and is dropped on '
+        'the next save', () async {
+      // Saved by the build whose barcode lookup dropped severities: fresh, but
+      // `allergens` is empty, so it would render a peanut product as Safe.
+      SharedPreferences.setMockInitialValues({
+        'search_cache_barcode_v2': jsonEncode({
+          '111': {
+            'saved_at': _t0.toIso8601String(),
+            'product': {
+              'id': 'p',
+              'name_he': 'במבה',
+              'allergen_ids': ['peanut'],
+              'allergens': [],
+            },
+          },
+        }),
+      });
+
+      expect(await SearchCache.loadBarcode('111', now: _t0), isNull);
+
+      await SearchCache.saveBarcode('222', b, now: _t0);
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString('search_cache_barcode_v2'), isNull);
+      expect((await SearchCache.loadBarcode('222', now: _t0))?.id, 'b');
+    });
+
     test('corrupt v2 payload reads as a miss', () async {
       SharedPreferences.setMockInitialValues({
         'search_cache_v2': 'not json',
-        'search_cache_barcode_v2': '[1, 2]',
+        'search_cache_barcode_v3': '[1, 2]',
       });
 
       expect(await SearchCache.load('alpha', now: _t0), isNull);
@@ -282,6 +308,7 @@ void main() {
         'search_cache_timestamp': _t0.toIso8601String(),
         'search_cache_barcode': '{}',
         'search_cache_barcode_timestamp': _t0.toIso8601String(),
+        'search_cache_barcode_v2': '{}',
       });
       await SearchCache.save('alpha', [a], now: _t0);
       await SearchCache.saveBarcode('111', a, now: _t0);

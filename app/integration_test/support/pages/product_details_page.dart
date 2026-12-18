@@ -40,7 +40,17 @@ final class ProductDetailsPage {
   /// The #391 web share fallback toast.
   static const copiedToast = 'הקישור הועתק ללוח';
 
+  /// The #501 toast when the clipboard fallback fails too (e.g. headless Chrome denies the write).
+  static const shareFailedToast = 'שגיאה לא צפויה. נסה שוב.';
+
   Finder get screen => find.byType(ProductDetailsScreen);
+
+  /// Either web share fallback toast: copied (#391) or clipboard failed (#501).
+  Finder get shareFallbackToast => find.byWidgetPredicate(
+        (w) =>
+            w is Text &&
+            (w.data == copiedToast || w.data == shareFailedToast),
+      );
 
   Finder status(AllergenStatus s) =>
       find.byKey(ValueKey<String>(AppKeys.productStatus(s.name)));
