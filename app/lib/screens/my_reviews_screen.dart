@@ -62,7 +62,13 @@ class _MyReviewsScreenState extends State<MyReviewsScreen> {
       child: Scaffold(
         backgroundColor: colorScheme.surface,
         appBar: AppBar(
-          title: const Text('ביקורות שלי'),
+          // Glossary detail bar (#484): `titleSm` (the spec's `titleMedium`)
+          // in onSurface, right-aligned per DD-15.
+          centerTitle: false,
+          title: Text(
+            'ביקורות שלי',
+            style: AppTypography.titleSm.copyWith(color: colorScheme.onSurface),
+          ),
           backgroundColor: colorScheme.surfaceContainer,
           surfaceTintColor: Colors.transparent,
           elevation: 0,
