@@ -67,7 +67,35 @@ void main() {
     const brand = Brand(
         id: 'b1', name: 'n', logoUrl: 'u', isVerified: true, notes: 'x');
     expect(brand.toJson().keys, everyElement(isIn(schemaBrandColumns)));
-    // BrandService stamps this one itself.
-    expect(schemaBrandColumns, contains('last_updated'));
+    // The DB stamps this one (default + brands_set_last_updated trigger).
+    expect(brand.toJson().keys, isNot(contains('last_updated')));
+  });
+
+  test('schema.sql and the #503 migration both let the DB own last_updated',
+      () {
+    final trigger = RegExp(
+      r'create trigger brands_set_last_updated\s+before update on brands\s+'
+      r'for each row execute function public\.set_brands_last_updated\(\)',
+    );
+    for (final path in [
+      '../supabase/schema.sql',
+      '../supabase/migrations/20261218000000_add_brands_admin_columns.sql',
+    ]) {
+      final sql = File(path).readAsStringSync();
+      expect(sql, contains(trigger), reason: path);
+      expect(sql, contains('new.last_updated = now();'), reason: path);
+    }
+  });
+
+  test('schema.sql and the #503 migration carry the same public-read note on '
+      'notes', () {
+    const note = '-- is_verified and notes are publicly readable (anon) via '
+        'brands_public_read; do not store private data in notes.';
+    expect(File('../supabase/schema.sql').readAsStringSync(), contains(note));
+    expect(
+      File('../supabase/migrations/20261218000000_add_brands_admin_columns.sql')
+          .readAsStringSync(),
+      contains(note),
+    );
   });
 }

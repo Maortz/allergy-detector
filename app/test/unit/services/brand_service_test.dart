@@ -47,7 +47,6 @@ BrandService _serviceWith(_RecordingHttpClient httpClient) => BrandService(
         httpClient: httpClient,
         authOptions: const AuthClientOptions(autoRefreshToken: false),
       ),
-      now: () => DateTime.utc(2026, 12, 18, 10),
     );
 
 Map<String, dynamic> _body(http.Request request) =>
@@ -101,8 +100,8 @@ void main() {
       );
     });
 
-    test('saveBrand inserts a new brand with name_he and a UTC last_updated, '
-        'no id', () async {
+    test('saveBrand inserts a new brand with name_he, no id and no '
+        'last_updated (the DB stamps it)', () async {
       final httpClient = _RecordingHttpClient(postBody: {
         'id': 'new',
         'name_he': 'מותג חדש',
@@ -119,11 +118,13 @@ void main() {
       final body = _body(request);
       expect(body['name_he'], 'מותג חדש');
       expect(body['is_verified'], isFalse);
-      expect(body['last_updated'], '2026-12-18T10:00:00.000Z');
+      expect(body.containsKey('last_updated'), isFalse);
       expect(body.containsKey('id'), isFalse);
       expect(body.containsKey('name'), isFalse);
       expect(saved.id, 'new');
       expect(saved.name, 'מותג חדש');
+      // The returned row carries the DB's stamp.
+      expect(saved.lastUpdated, DateTime.utc(2026, 12, 18, 10));
     });
 
     test('saveBrand on an existing brand upserts on id with exactly the form '
@@ -146,13 +147,12 @@ void main() {
         'logo_url',
         'is_verified',
         'notes',
-        'last_updated',
       });
       expect(body['id'], 'b1');
     });
 
-    test('updateVerification patches is_verified and last_updated of one brand',
-        () async {
+    test('updateVerification patches only is_verified of one brand (the DB '
+        'stamps last_updated)', () async {
       final httpClient = _RecordingHttpClient();
 
       await _serviceWith(httpClient).updateVerification('b1', true);
@@ -160,10 +160,7 @@ void main() {
       final request = httpClient.requests.single;
       expect(request.method, 'PATCH');
       expect(request.url.queryParameters['id'], 'eq.b1');
-      expect(_body(request), {
-        'is_verified': true,
-        'last_updated': '2026-12-18T10:00:00.000Z',
-      });
+      expect(_body(request), {'is_verified': true});
     });
 
     test('deleteBrand deletes by id', () async {

@@ -13,6 +13,7 @@ create table brands (
   -- Admin-trusted-brands columns (admin-trusted-brands.md §6.1). is_verified is
   -- the admin trust flag, separate from trust_score (product verified badge).
   -- Migration: supabase/migrations/20261218000000_add_brands_admin_columns.sql (issue #503).
+  -- is_verified and notes are publicly readable (anon) via brands_public_read; do not store private data in notes.
   is_verified boolean not null default false,
   last_updated timestamptz not null default now(),
   notes text
@@ -355,6 +356,24 @@ $$;
 create trigger profiles_set_updated_at
   before update on profiles
   for each row execute function public.set_updated_at();
+
+-- The DB owns brands.last_updated: inserts take the column default and every
+-- update (admin screen, imports, SQL Editor) is stamped with the DB clock, not
+-- the writing device's clock (issue #503).
+create or replace function public.set_brands_last_updated()
+returns trigger
+language plpgsql
+security definer set search_path = ''
+as $$
+begin
+  new.last_updated = now();
+  return new;
+end;
+$$;
+
+create trigger brands_set_last_updated
+  before update on brands
+  for each row execute function public.set_brands_last_updated();
 
 -- Prevent privilege escalation: the owner-only RLS policies let a user write any
 -- column on their own row, which would otherwise include self-granting
