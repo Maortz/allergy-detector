@@ -60,7 +60,7 @@ Reserved for Suite C: barcodes `29904287xxxxx` and brand names `E2E-C …`. `app
 | CMR-06 | Hub and review: one column at 390 px (the review's product name sits above the approve button in the same column), two columns at 1024 px with the RTL order (#392 / #410); the restored surface width equals the device's | runs |
 | MYR-01 | My Reviews lists the submitted product as pending | skipped → #506 |
 | ADM-01 | Non-admin: user drawer only, no admin rows, no `נהל מותגים` in settings | runs |
-| ADM-01 (pushed screen) | The production admin brands screen shows the TB11 denied view to a non-admin | skipped → #504 |
+| ADM-01 (pushed screen) | The production admin brands screen shows the TB11 denied view to a non-admin | runs |
 | ADM-02 | Promoted uid after relaunch: admin drawer, `שלום, מנהל`, both section labels, all six rows | runs |
 | ADM-03 | Admin brands: search filters, add brand, toggle verified on the added `E2E-C adm03` brand; the toggle is polled in `brands` (column per #503) | skipped → #503 |
 | ADM-04 | `brands` RLS through the app's session: insert denied (`42501`) as non-admin; insert + update allowed as admin; after a mid-session demotion the update affects no row and a new insert is denied | runs |
