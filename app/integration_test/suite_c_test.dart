@@ -434,12 +434,13 @@ void main() {
       await takeShot(tester, SuiteCShots.adm01Settings);
     });
 
-    // Skipped: spec divergence, see #504.
-    testWidgets('ADM-01 (pushed screen) the admin brands screen shows the TB11 denied view to a non-admin', skip: true, (tester) async {
+    testWidgets('ADM-01 (pushed screen) the admin brands screen shows the TB11 denied view to a non-admin', (tester) async {
       await E2eApp.launch(tester, persona: E2ePersona.peanutMilk);
       final a = AdminPage(tester);
       await a.pushProductionBrandsScreen();
+      await pumpUntilFound(tester, find.text(AdminPage.deniedTitle));
       expect(find.text(AdminPage.deniedTitle), findsOneWidget);
+      expect(find.text('ניהול מותגים מאושרים'), findsNothing);
       await takeShot(tester, SuiteCShots.adm01Denied);
     });
 

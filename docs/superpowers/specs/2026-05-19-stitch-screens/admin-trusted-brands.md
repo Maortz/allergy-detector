@@ -247,14 +247,14 @@ Following project conventions (see CLAUDE.md §Architecture), the screen uses `S
 - `List<Brand> _brands` — full fetched list.
 - `String _searchQuery` — current filter string.
 - `bool _isLoading` — controls loading indicator.
-- Profile/admin-gate check is passed down from `AppShell` via a `bool isAdmin` prop or read from `SharedPreferences` (key `is_admin`).
+- `bool? _isAdmin` — the admin gate: `null` while the server check runs, then `true` / `false` (§6.4).
 
 ### 6.4 Admin-only gating
 
-The MVP has no auth layer. Admin gating is currently a **design intent only**. Interim implementation options:
-- Hard-code a flag in SharedPreferences (`is_admin = true/false`) set via a hidden gesture or a separate dev/debug toggle.
-- Gate the drawer entry "ניהול מותגים" visibility on the same flag — admin-only users see the entry; others do not.
-- The screen itself should also enforce the gate (§5.9) in case of direct navigation.
+The gate is the server-trusted `profiles.is_admin` flag (#47), read by `ProfileService.fetchIsAdmin`. The client-mutable SharedPreferences `is_admin` flag is no longer an authority. The gate is enforced in three places:
+- `AppShell` reads it on session load into `UserProfile.isAdmin`, which selects the admin drawer and shows the settings "נהל מותגים" row to admins only.
+- The screen itself enforces the gate (§5.9) on every open, including direct navigation (#504). The production constructor runs `fetchIsAdmin` and shows a centred `CircularProgressIndicator` while it runs. It fails closed: a non-admin, no session or a failed read shows the §5.9 denied view, and brands are never fetched. The admin chrome is gated too: the `AdminNavigationDrawer` end drawer and the menu button that opens it are built only once the gate resolved `true`, never while it is pending or after it denied.
+- Writes are enforced server-side by the `brands_admin_*` RLS policies (`is_admin()`), whatever the UI shows.
 
 ---
 
