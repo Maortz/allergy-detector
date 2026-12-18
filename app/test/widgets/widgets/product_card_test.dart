@@ -38,6 +38,15 @@ void main() {
       ],
     );
 
+    Widget card(Product p, Set<String> ids) => MaterialApp(
+          home: Scaffold(
+            body: ProductCard(
+              product: p,
+              userProfile: UserProfile(selectedAllergenIds: ids),
+            ),
+          ),
+        );
+
     testWidgets('displays Hebrew product name', (tester) async {
       await tester.pumpWidget(
         MaterialApp(
@@ -83,7 +92,7 @@ void main() {
       expect(find.text('כשר'), findsOneWidget);
     });
 
-    testWidgets('shows "הימנע" status when product contains user allergen', (tester) async {
+    testWidgets('shows DD-3 "להימנע" status when product contains user allergen', (tester) async {
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
@@ -95,7 +104,8 @@ void main() {
         ),
       );
 
-      expect(find.text('הימנע'), findsOneWidget);
+      expect(find.text('להימנע'), findsOneWidget);
+      expect(find.text('הימנע'), findsNothing);
       expect(find.byIcon(Icons.dangerous), findsOneWidget);
     });
 
@@ -204,6 +214,51 @@ void main() {
       expect(find.text('עשוי להכיל:'), findsOneWidget);
       expect(find.text('גלוטן'), findsOneWidget);
     });
+
+    testWidgets('avoid row shows the contextual text below the pill',
+        (tester) async {
+      await tester.pumpWidget(card(avoidProduct, {'1'}));
+      final text = find.text('מכיל גלוטן');
+      expect(text, findsOneWidget);
+      expect(tester.widget<Text>(text).style!.color,
+          AppColorsExt.light().avoidText);
+      expect(tester.getTopLeft(text).dy,
+          greaterThan(tester.getBottomLeft(find.text('להימנע')).dy));
+    });
+
+    testWidgets('caution row shows the contextual text', (tester) async {
+      await tester.pumpWidget(card(cautionProduct, {'1'}));
+      final text = find.text('חשש לגלוטן');
+      expect(text, findsOneWidget);
+      expect(tester.widget<Text>(text).style!.color,
+          AppColorsExt.light().cautionText);
+    });
+
+    testWidgets('safe row shows the contextual text', (tester) async {
+      await tester.pumpWidget(card(safeProduct, {'1'}));
+      final text = find.text('בטוח לצריכה');
+      expect(text, findsOneWidget);
+      expect(tester.widget<Text>(text).style!.color,
+          AppColorsExt.light().safeText);
+      expect(find.text('בטוח'), findsOneWidget); // pill unchanged (DD-3)
+    });
+
+    testWidgets('image-less row shows the fastfood placeholder',
+        (tester) async {
+      await tester.pumpWidget(card(avoidProduct, {}));
+      expect(find.byIcon(Icons.fastfood), findsOneWidget);
+      expect(find.byIcon(Icons.shopping_basket), findsNothing);
+      final icon = tester.widget<Icon>(find.byIcon(Icons.fastfood));
+      expect(icon.size, 24);
+      expect(icon.color, AppColorsExt.light().iconMuted);
+      final fill = tester.widget<ColoredBox>(find
+          .ancestor(
+              of: find.byIcon(Icons.fastfood),
+              matching: find.byType(ColoredBox))
+          .first);
+      final ctx = tester.element(find.byType(ProductCard));
+      expect(fill.color, Theme.of(ctx).colorScheme.surfaceContainerHigh);
+    });
   });
 
   group('ProductCard dark mode', () {
@@ -261,7 +316,7 @@ void main() {
       ));
 
       // Status label renders.
-      expect(find.text('הימנע'), findsOneWidget);
+      expect(find.text('להימנע'), findsOneWidget);
 
       // The dark AppColorsExt extension must be registered — verify the avoid
       // color token resolves to the dark palette value, not the light fallback.
@@ -300,6 +355,15 @@ void main() {
       final AppColorsExt ext = Theme.of(ctx).extension<AppColorsExt>()!;
       expect(ext.safeText, equals(AppColorsExt.dark().safeText));
       expect(ext.safeText, isNotNull);
+    });
+
+    testWidgets('contextual text uses the dark caution token', (tester) async {
+      await tester.pumpWidget(buildDark(
+        cautionProduct,
+        const UserProfile(selectedAllergenIds: {'1'}),
+      ));
+      expect(tester.widget<Text>(find.text('חשש לגלוטן')).style!.color,
+          AppColorsExt.dark().cautionText);
     });
   });
 }

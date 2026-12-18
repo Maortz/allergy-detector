@@ -36,7 +36,7 @@ void main() {
       ),
     ));
 
-    expect(find.text('הימנע'), findsOneWidget);
+    expect(find.text('להימנע'), findsOneWidget);
     expect(find.text('בוטנים'), findsOneWidget);
     expect(find.text('אגוזים'), findsOneWidget);
   });
