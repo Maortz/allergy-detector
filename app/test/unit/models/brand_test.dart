@@ -5,7 +5,7 @@ void main() {
   group('Brand', () {
     const fullJson = {
       'id': 'b1',
-      'name': 'TestBrand',
+      'name_he': 'TestBrand',
       'logo_url': 'https://example.com/logo.png',
       'is_verified': true,
       'last_updated': '2026-01-01T00:00:00.000Z',
@@ -23,7 +23,7 @@ void main() {
     });
 
     test('fromJson handles missing optional fields', () {
-      final brand = Brand.fromJson({'name': 'Minimal'});
+      final brand = Brand.fromJson({'name_he': 'Minimal'});
       expect(brand.id, isNull);
       expect(brand.logoUrl, isNull);
       expect(brand.isVerified, false);
@@ -35,7 +35,22 @@ void main() {
       const brand = Brand(name: 'NewBrand', isVerified: false);
       final json = brand.toJson();
       expect(json.containsKey('id'), false);
-      expect(json['name'], 'NewBrand');
+      expect(json['name_he'], 'NewBrand');
+      expect(json.containsKey('name'), isFalse);
+    });
+
+    test('fromJson parses a PostgREST timestamptz with microseconds and offset',
+        () {
+      final brand = Brand.fromJson(
+          {'name_he': 'תנובה', 'last_updated': '2026-12-18T09:30:00.123456+00:00'});
+      expect(brand.lastUpdated, DateTime.utc(2026, 12, 18, 9, 30, 0, 123, 456));
+    });
+
+    test('toJson emits exactly the brands columns the form owns', () {
+      const brand = Brand(
+          id: 'b1', name: 'תנובה', logoUrl: 'u', isVerified: true, notes: 'n');
+      expect(brand.toJson().keys.toSet(),
+          {'id', 'name_he', 'logo_url', 'is_verified', 'notes'});
     });
 
     test('toJson includes id when set', () {

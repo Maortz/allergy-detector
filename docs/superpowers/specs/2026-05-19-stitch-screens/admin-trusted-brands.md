@@ -213,11 +213,22 @@ The screen reads from and writes to the `brands` table (see `supabase/schema.sql
 | Column | Type | Description |
 |---|---|---|
 | `id` | `uuid` | Primary key |
-| `name` | `text` | Brand name (Hebrew/English) |
+| `name_he` | `text` | Brand name (Hebrew; `Brand.name` in the app) |
 | `logo_url` | `text?` | URL to brand logo asset |
 | `is_verified` | `boolean` | Admin-verified trust flag (maps to toggle) |
 | `last_updated` | `timestamptz` | Used to display relative "עדכון אחרון" text |
 | `notes` | `text?` | Admin notes (edit form only) |
+
+`is_verified`, `last_updated` and `notes` were added by migration
+`supabase/migrations/20261218000000_add_brands_admin_columns.sql` (#503).
+`is_verified` is the admin trust flag. It is independent of `trust_score`,
+the 0–1 score behind the product-details verified badge (`BrandCard`, ≥ 0.7),
+and the two are not synced. Other `brands` columns (`name_en`, `trust_score`,
+`external_source_id`, `created_at`) are not read or written by this screen.
+The DB owns `last_updated`: the column default stamps inserts and the
+`brands_set_last_updated` before-update trigger stamps every update, so the
+app never sends it. `is_verified` and `notes` are readable by anon clients
+through `brands_public_read`, so `notes` must not hold private data.
 
 The stats card "מותגים רשומים" count = `SELECT COUNT(*) FROM brands`. The progress bar fill = `(COUNT(*) WHERE is_verified = true) / COUNT(*) * 100`.
 
@@ -226,7 +237,7 @@ The stats card "מותגים רשומים" count = `SELECT COUNT(*) FROM brands`
 - `BrandService` (new, analogous to `ProductService` in `app/lib/services/`) receives a `SupabaseClient` in its constructor.
 - Key methods:
   - `fetchBrands({String? nameFilter})` → `List<Brand>` — fetches all brands, optionally filtered by name (ILIKE).
-  - `updateVerification(String brandId, bool isVerified)` → `void` — patches `is_verified` and `last_updated`.
+  - `updateVerification(String brandId, bool isVerified)` → `void` — patches `is_verified`; the DB stamps `last_updated` (`brands_set_last_updated` before-update trigger).
   - `saveBrand(Brand brand)` → `Brand` — upsert (insert if `id` is null, update otherwise).
   - `deleteBrand(String brandId)` → `void` — deletes the brand record.
 

@@ -165,7 +165,7 @@ Personas are from the fixture manifest. Allergen names come from `E2eAllergens.*
 | SET-04 | `peanutMilk` | Every drawer row (§3 copy) opens its destination; back returns to the shell | run |
 | SET-04 (highlight) | `peanutMilk` | Reopened drawer highlights the visited row | skipped → #494 |
 | SET-05 (drawer) | `peanutMilk` | D-2 dialog copy; cancel keeps the session; confirm → fresh onboarding, profile cleared (_dialogs D-2) | run |
-| SET-05 (settings) | `peanutMilk` | Confirm from Settings lands on onboarding with no Settings route left (D-2 `pushAndRemoveUntil`) | skipped → #496 |
+| SET-05 (settings) | `peanutMilk` | Confirm from Settings lands on onboarding with no Settings route left (D-2) | run |
 | NAV-01 | `peanutMilk` | Tabs `בית`, `סריקה`, `קהילה`, `מועדפים` right → left; each renders; each tab's State is kept (IndexedStack) | run |
 | NAV-02 | `peanutMilk` | Back closes the drawer, pops a two-level route, and at the root hands exit to the platform while the app stays mounted | run |
 
@@ -200,7 +200,7 @@ Suite B (#433): search, scan and the allergen status computation. Every status a
 | SCN-02 | `peanutMilk` | Unknown barcode: SnackBar `מוצר לא נמצא במאגר` (not the lookup-error `שגיאה בחיפוש מוצר`), no details, still on the Scan tab, recent scans still empty | run |
 | SCN-03 | `peanutMilk` | Camera denied state | skipped (native dialog; see e2e-framework-decision.md) |
 | DET-01 (Android) | `peanutMilk` | Share sends one share_plus `share` request whose text holds the Hebrew name + barcode; no clipboard toast | run (Android only) |
-| DET-01 (web) | `peanutMilk` | Share falls back to the clipboard toast `הקישור הועתק ללוח` (#391) | skipped → #501 |
+| DET-01 (web) | `peanutMilk` | Share falls back to the clipboard: toast `הקישור הועתק ללוח` (#391), or `שגיאה לא צפויה. נסה שוב.` when the browser denies the clipboard write (#501); no uncaught exception | run (web only) |
 | DET-02 | `peanutMilk` | Back from details keeps the query and the scroll offset (±1 px); the row is still hit-testable | run |
 
 SCN-02: `search-scan.md` defines no not-found state, so the case asserts behaviour, plus the app's not-found SnackBar copy: it is not a spec string, but it is the only thing that tells "not found" from a failed lookup.
