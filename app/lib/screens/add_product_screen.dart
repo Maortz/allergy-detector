@@ -48,7 +48,7 @@ class AddProductWizard extends StatefulWidget {
   /// Wired by the host to navigate to the Community tab (spec §1 — index 2
   /// of the main `IndexedStack`). If null, falls back to a single
   /// `Navigator.maybePop()` which lands the user wherever the wizard was
-  /// pushed from — fine for the current `SearchScreenContent` FAB caller,
+  /// pushed from — fine for a screen that pushed the wizard directly,
   /// but spec-incorrect for any deep-link/external entry.
   final VoidCallback? onReturnToCommunity;
 

@@ -12,10 +12,10 @@ import 'package:app/e2e/e2e_app_services.dart';
 import 'package:app/e2e/manual_clock.dart';
 import 'package:app/models/product.dart';
 import 'package:app/models/user_profile.dart';
-import 'package:app/screens/community_screen.dart';
 import 'package:app/screens/search_screen.dart';
 import 'package:app/services/product_service.dart';
 import 'package:app/services/search_cache.dart';
+import 'package:app/widgets/scan_mode_badge.dart';
 import 'package:app/widgets/skeleton_box.dart';
 
 void main() {
@@ -54,48 +54,207 @@ void main() {
     expect(find.byType(SearchLoadingSkeletonRow), findsNWidgets(4));
   });
 
-  // #262 — the active-search overlay "+" FAB used to push a bare CommunityScreen
-  // (broken/dark duplicate of the Community tab). It must instead invoke the
-  // host-supplied onAddProductTap callback (→ AddProductWizard) and never push
-  // CommunityScreen.
-  group('overlay "+" FAB (#262)', () {
-    setUpAll(() async {
-      // SearchScreenContent builds ProductService(Supabase.instance.client) in a
-      // field initializer, so the client must exist before the widget is built.
-      // Supabase.initialize does not hit the network; a fake URL/key is fine,
-      // but its gotrue local storage reads SharedPreferences — mock it.
-      SharedPreferences.setMockInitialValues({});
-      await Supabase.initialize(
-        url: 'http://localhost:54321',
-        publishableKey: 'test-anon-key',
-      );
-    });
+  // #471 — active-search chrome (AS1–AS5): the app-bar title, a scan badge in
+  // the field that returns to the scanner, a subtitle for a typed query, and
+  // no "+" FAB or "show only safe" switch.
+  group('active-search chrome (#471)', () {
+    setUp(() => SharedPreferences.setMockInitialValues({}));
 
-    testWidgets('"+" calls onAddProductTap and does not push CommunityScreen',
-        (tester) async {
-      var addTaps = 0;
-      await tester.pumpWidget(
+    const subtitlePrefix = 'מציג תוצאות עבור';
+    final field = find.byKey(const ValueKey<String>(AppKeys.searchField));
+
+    Widget host(
+      ProductService service, {
+      TransitionBuilder? builder,
+    }) =>
         MaterialApp(
+          locale: const Locale('he'),
+          supportedLocales: const [Locale('he')],
+          localizationsDelegates: const [
+            GlobalMaterialLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+          ],
+          builder: builder,
           home: SearchScreenContent(
             userProfile: const UserProfile(),
             allergens: const [],
             onProfileUpdated: (_) {},
-            onAddProductTap: () => addTaps++,
+            productService: service,
+          ),
+        );
+
+    /// Lets responses, the SharedPreferences-backed SearchCache and the
+    /// resulting setState run. No pumpAndSettle: the focused field's cursor
+    /// blinks and the loading skeleton shimmers.
+    Future<void> flush(WidgetTester tester) async {
+      for (var i = 0; i < 5; i++) {
+        await tester.pump();
+      }
+    }
+
+    /// Pumps [host] and answers the initial unfiltered load.
+    Future<void> showInitialList(
+      WidgetTester tester,
+      _ControlledProductService service, {
+      TransitionBuilder? builder,
+    }) async {
+      await tester.pumpWidget(host(service, builder: builder));
+      await tester.pump();
+      service.answer('', [_product('כל המוצרים')]);
+      await flush(tester);
+    }
+
+    testWidgets('title is חיפוש מוצרים, no FAB, no safe-only switch',
+        (tester) async {
+      final service = _ControlledProductService();
+      await showInitialList(tester, service);
+      expect(find.text('חיפוש מוצרים'), findsOneWidget);
+      expect(find.text('גלאי אלרגנים'), findsNothing);
+      expect(find.byType(FloatingActionButton), findsNothing);
+      expect(find.byType(SwitchListTile), findsNothing);
+      expect(find.text('הצג רק מוצרים בטוחים'), findsNothing);
+    });
+
+    testWidgets('scan badge sits inside the search field', (tester) async {
+      final service = _ControlledProductService();
+      await showInitialList(tester, service);
+      expect(
+        find.descendant(of: field, matching: find.byType(ScanModeBadge)),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('scan badge pops back to the screen that pushed search',
+        (tester) async {
+      final service = _ControlledProductService();
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('he'),
+          supportedLocales: const [Locale('he')],
+          localizationsDelegates: const [
+            GlobalMaterialLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+          ],
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: Column(
+                children: [
+                  const Text('סורק'),
+                  TextButton(
+                    onPressed: () => Navigator.push(
+                      context,
+                      MaterialPageRoute<void>(
+                        builder: (_) => SearchScreenContent(
+                          userProfile: const UserProfile(),
+                          allergens: const [],
+                          onProfileUpdated: (_) {},
+                          productService: service,
+                        ),
+                      ),
+                    ),
+                    child: const Text('פתח חיפוש'),
+                  ),
+                ],
+              ),
+            ),
           ),
         ),
       );
-      // Let the post-frame product load fire (and fail against the fake URL)
-      // without pumpAndSettle, which would hang on the load retry/timers.
+      await tester.tap(find.text('פתח חיפוש'));
       await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      service.answer('', [_product('כל המוצרים')]);
+      await flush(tester);
+      expect(find.byType(SearchScreenContent), findsOneWidget);
 
-      final fab = find.byIcon(Icons.add);
-      expect(fab, findsOneWidget);
-
-      await tester.tap(fab);
+      await tester.tap(find.byType(ScanModeBadge));
       await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
 
-      expect(addTaps, 1);
-      expect(find.byType(CommunityScreen), findsNothing);
+      expect(find.byType(SearchScreenContent), findsNothing);
+      expect(find.text('סורק'), findsOneWidget);
+    });
+
+    testWidgets('scan badge on a root route does nothing', (tester) async {
+      final service = _ControlledProductService();
+      await showInitialList(tester, service);
+      await tester.tap(find.byType(ScanModeBadge));
+      await tester.pump();
+      expect(find.byType(SearchScreenContent), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('subtitle quotes the trimmed query', (tester) async {
+      final service = _ControlledProductService();
+      await showInitialList(tester, service);
+      await tester.enterText(field, '  במבה ');
+      await tester.pump();
+      service.answer('במבה', [_product('במבה קלאסית')]);
+      await flush(tester);
+      expect(
+        find.text('מציג תוצאות עבור "במבה" בהתאם לפרופיל האלרגיות שלך'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('no subtitle for the unfiltered initial list', (tester) async {
+      final service = _ControlledProductService();
+      await showInitialList(tester, service);
+      expect(find.text('כל המוצרים'), findsOneWidget);
+      expect(find.textContaining(subtitlePrefix), findsNothing);
+    });
+
+    testWidgets('clearing the query hides the subtitle', (tester) async {
+      final service = _ControlledProductService();
+      await showInitialList(tester, service);
+      await tester.enterText(field, 'abc');
+      await tester.pump();
+      service.answer('abc', [_product('התאמה')]);
+      await flush(tester);
+      expect(find.textContaining(subtitlePrefix), findsOneWidget);
+
+      await tester.enterText(field, '');
+      await tester.pump();
+      service.answer('', [_product('כל המוצרים')]);
+      await flush(tester);
+      expect(find.textContaining(subtitlePrefix), findsNothing);
+    });
+
+    testWidgets('no subtitle in the no-results state', (tester) async {
+      final service = _ControlledProductService();
+      await showInitialList(tester, service);
+      await tester.enterText(field, 'xyz');
+      await tester.pump();
+      service.answer('xyz', const []);
+      await flush(tester);
+      expect(find.text('לא נמצאו תוצאות'), findsOneWidget);
+      expect(find.textContaining(subtitlePrefix), findsNothing);
+    });
+
+    testWidgets('long subtitle wraps without overflow at 2x text',
+        (tester) async {
+      tester.view.physicalSize = const Size(320, 640);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      const query = 'קרקר כוסמין מלא אורגני ללא תוספת סוכר';
+      final service = _ControlledProductService();
+      await showInitialList(
+        tester,
+        service,
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context)
+              .copyWith(textScaler: const TextScaler.linear(2)),
+          child: child!,
+        ),
+      );
+      await tester.enterText(field, query);
+      await tester.pump();
+      service.answer(query, [_product('קרקר')]);
+      await flush(tester);
+      expect(find.textContaining(subtitlePrefix), findsOneWidget);
+      expect(tester.takeException(), isNull);
     });
   });
 
