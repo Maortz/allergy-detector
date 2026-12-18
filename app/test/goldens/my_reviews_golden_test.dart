@@ -18,7 +18,6 @@ void main() {
   setUp(goldenAppSetUp);
 
   goldenCases('my_reviews', <GoldenCase>[
-    // divergence: #484 app-bar title not AppTypography.titleMedium.
     GoldenCase(
       'populated',
       () => MyReviewsScreen(loadReviews: () async => GoldenFixtures.myReviews),
