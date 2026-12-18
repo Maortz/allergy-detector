@@ -46,4 +46,30 @@ void main() {
       expect(ProfileService.parseIsAdmin({'is_admin': 'true'}), isFalse);
     });
   });
+
+  group('ProfileService.resolveAdminGate (#504)', () {
+    test('returns true when the check resolves true', () async {
+      expect(await ProfileService.resolveAdminGate(() async => true), isTrue);
+    });
+
+    test('returns false when the check resolves false', () async {
+      expect(await ProfileService.resolveAdminGate(() async => false), isFalse);
+    });
+
+    test('fails closed when the check throws synchronously', () async {
+      expect(
+        await ProfileService.resolveAdminGate(() => throw StateError('boom')),
+        isFalse,
+      );
+    });
+
+    test('fails closed when the check future completes with an error', () async {
+      expect(
+        await ProfileService.resolveAdminGate(
+          () => Future<bool>.error(Exception('network')),
+        ),
+        isFalse,
+      );
+    });
+  });
 }
