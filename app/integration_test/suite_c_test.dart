@@ -460,8 +460,7 @@ void main() {
       await takeShot(tester, SuiteCShots.adm02AdminDrawer);
     });
 
-    // Skipped: spec divergence, see #503.
-    testWidgets('ADM-03 admin brands: search filters, add brand, toggle verified', skip: true, (tester) async {
+    testWidgets('ADM-03 admin brands: search filters, add brand, toggle verified', (tester) async {
       final app = await E2eApp.launch(tester, persona: E2ePersona.peanutMilk);
       await db.setAdmin(await E2eDb.appUid(), isAdmin: true);
       await app.relaunch();
@@ -523,8 +522,7 @@ void main() {
           app.from('brands').insert({'name_he': SuiteCData.brandName('rls-2'), 'trust_score': 0.5}), rls());
     });
 
-    // Skipped: spec divergence, see #503.
-    testWidgets('ADM-04 (UI) a demoted admin editing a brand sees an error, never false success', skip: true, (tester) async {
+    testWidgets('ADM-04 (UI) a demoted admin editing a brand sees an error, never false success', (tester) async {
       final app = await E2eApp.launch(tester, persona: E2ePersona.peanutMilk);
       final uid = await E2eDb.appUid();
       await db.setAdmin(uid, isAdmin: true);
