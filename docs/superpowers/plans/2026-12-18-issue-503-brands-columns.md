@@ -4,7 +4,9 @@
 
 **Goal:** Make the admin brands screen load and write again. Add the `admin-trusted-brands.md` §6.1 columns (`is_verified`, `last_updated`, `notes`) to `brands`, map `Brand.name` to the real `name_he` column, and un-skip E2E cases ADM-03 and ADM-04 (UI).
 
-**Architecture:** This is a data-layer fix only. No widget changes. (1) A new idempotent migration adds three columns to `brands`, and `supabase/schema.sql` declares the same columns. This follows the `cd31536` / #350 precedent: an `add column if not exists` migration plus a `Migration:` comment in `schema.sql`. (2) `Brand.fromJson` / `toJson` use the `name_he` key. The Dart field stays `name`, so the screen, the form sheet and the test fakes do not change. (3) `BrandService` orders by `name_he` and takes an injectable clock for its `last_updated` stamp. (4) A static test parses `schema.sql` and `migrations/` so that a `Brand` key with no column fails `flutter test` and never reaches PostgREST at runtime.
+**Architecture:** This is a data-layer fix only. No widget changes. (1) A new idempotent migration adds three columns to `brands` plus a `brands_set_last_updated` before-update trigger, and `supabase/schema.sql` declares the same columns and trigger. This follows the `cd31536` / #350 precedent: an `add column if not exists` migration plus a `Migration:` comment in `schema.sql`. (2) `Brand.fromJson` / `toJson` use the `name_he` key. The Dart field stays `name`, so the screen, the form sheet and the test fakes do not change. (3) `BrandService` orders by `name_he` and never sends `last_updated`: the DB owns it (column default on insert, `brands_set_last_updated` trigger on update), so every writer is stamped with the DB clock, not the device clock. The `BrandService` constructor does not change. (4) A static test parses `schema.sql` and `migrations/` so that a `Brand` key with no column fails `flutter test` and never reaches PostgREST at runtime.
+
+**Revision note:** the first pushed version stamped `last_updated` from the device through an injectable `now` clock on `BrandService`. Review of #543 moved that to the DB trigger (commit `fe37ea7`). This plan describes the shipped, DB-owned design.
 
 **Decision (option (a) from the issue):** keep `is_verified` as its own column, as spec §6.1 prescribes. Do NOT map it onto `trust_score`. `trust_score` already means something else and users see it: it is the 0–1 score behind the product-details verified badge (`BrandCard`, threshold `>= 0.7`), it is set by `import-openfoodfacts.dart` and `ProductService.addProduct`, and ADM-04 RLS asserts on it. `SuiteCDb.brandVerified` (PR #508) already reads `is_verified`. The two flags are not synced. Existing brands start as `is_verified = false` ("ממתין לבדיקת רכיבים") and are not backfilled.
 
@@ -19,8 +21,9 @@
 - New columns, exact DDL: `is_verified boolean not null default false`, `last_updated timestamptz not null default now()`, `notes text`. Additive only: no column is dropped or renamed, and `name_he`, `name_en`, `trust_score` stay untouched.
 - Migration file name: `supabase/migrations/20261218000000_add_brands_admin_columns.sql` (later than the newest, `20261208000000_…`). Every statement must be idempotent (`add column if not exists`).
 - `Brand.name` (Dart) ⇄ `brands.name_he` (DB). `toJson` must not emit `name`, `trust_score` or `name_en`. Upserting an existing brand must not clobber `trust_score` / `name_en`.
-- `last_updated` is written as `DateTime.toUtc().toIso8601String()` (e.g. `2026-12-18T10:00:00.000Z`).
-- Public `BrandService` API stays the same: `fetchBrands()`, `saveBrand(Brand)`, `updateVerification(String, bool)`, `deleteBrand(String)`. Three test fakes subclass it (`_FakeBrandService`, `UxFakeBrandService`, `GoldenBrandService`) through `super(client)`, so the constructor may only gain an **optional named** parameter.
+- The app never writes `last_updated`. The DB stamps it: the column default `now()` on insert, and the `brands_set_last_updated` before-update trigger (`public.set_brands_last_updated()`, `new.last_updated = now()`) on every update.
+- `is_verified` and `notes` are readable by anon clients through `brands_public_read`. The migration and `schema.sql` carry the identical comment line `-- is_verified and notes are publicly readable (anon) via brands_public_read; do not store private data in notes.`
+- Public `BrandService` API stays the same: `BrandService(SupabaseClient)`, `fetchBrands()`, `saveBrand(Brand)`, `updateVerification(String, bool)`, `deleteBrand(String)`. Three test fakes subclass it (`_FakeBrandService`, `UxFakeBrandService`, `GoldenBrandService`) through `super(client)`, so the constructor does not change.
 - No UI change, so no golden is regenerated. Hebrew/RTL-only app: never add LTR test variants.
 - Shell rule: ONE command per Bash call. No `&&`, `;` or `|`. Use `git -C <repo>` and `env -C <repo>/app …` instead of `cd`.
 - Flutter binary: `$HOME/development/flutter/bin/flutter`. Run every `flutter` command as `env -C <repo>/app $HOME/development/flutter/bin/flutter …`.
@@ -32,7 +35,7 @@
 ## Review Focus
 
 1. **PostgREST timestamp format.** `timestamptz` arrives as `2026-12-18T09:30:00.123456+00:00` (microseconds plus offset), not as the `…Z` the old test used. `Brand.fromJson` must parse it to the same UTC instant. Pinned by `fromJson parses a PostgREST timestamptz with microseconds and offset` (Task 2).
-2. **Editing an existing brand clobbers columns the form does not own.** The upsert body must be exactly `{id, name_he, logo_url, is_verified, notes, last_updated}`. A stray `trust_score` or `name_en` would overwrite the product-badge score. Pinned by `saveBrand on an existing brand upserts on id with exactly the form columns` (Task 2).
+2. **Editing an existing brand clobbers columns the form does not own.** The upsert body must be exactly `{id, name_he, logo_url, is_verified, notes}` (no `last_updated`: the DB stamps it). A stray `trust_score` or `name_en` would overwrite the product-badge score. Pinned by `saveBrand on an existing brand upserts on id with exactly the form columns` (Task 2).
 3. **A `Brand` key with no column.** This is the bug class of #503: `notes` would have failed with PGRST204 even after adding `is_verified`. Pinned by `Brand.toJson writes only columns brands has` (Task 2) against the parsed `schema.sql`.
 4. **A DB built from `migrations/` alone lacks a column that `schema.sql` has.** This happened before (#350, #421, #449). Pinned by `migrations/ add every brands column schema.sql declares` (Task 1). That test also requires `if not exists`, so re-applying the migration on a DB built from `schema.sql` is a no-op.
 5. **Load failure must still surface.** The screen shows `שגיאה בטעינת המותגים` only when `fetchBrands` throws. A PostgREST error (e.g. `42703`) must propagate as `PostgrestException` and must not be swallowed into an empty list. Pinned by `fetchBrands surfaces a PostgREST error` (Task 2).
@@ -43,12 +46,12 @@
 
 | File | Change | Responsibility |
 |---|---|---|
-| `supabase/migrations/20261218000000_add_brands_admin_columns.sql` | Create | Idempotent `add column if not exists` × 3 |
-| `supabase/schema.sql` | Modify (brands table, lines 5-13) | Declare the 3 columns + `Migration:` comment |
-| `app/test/tool/brands_schema_columns_test.dart` | Create | Static guard: schema ⊇ §6.1 columns, migrations ⊇ schema, `Brand.toJson` ⊆ schema |
+| `supabase/migrations/20261218000000_add_brands_admin_columns.sql` | Create | Idempotent `add column if not exists` × 3 + `brands_set_last_updated` trigger |
+| `supabase/schema.sql` | Modify (brands table, lines 5-13; triggers section) | Declare the 3 columns + `Migration:` comment + public-read note; declare the trigger |
+| `app/test/tool/brands_schema_columns_test.dart` | Create | Static guard: schema ⊇ §6.1 columns, migrations ⊇ schema, `Brand.toJson` ⊆ schema and never `last_updated`, both SQL files declare the trigger and the note |
 | `app/lib/models/brand.dart` | Modify (`fromJson`/`toJson`, + class doc) | `name` ⇄ `name_he` |
 | `app/test/unit/models/brand_test.dart` | Modify | `name_he` key; timestamptz parse |
-| `app/lib/services/brand_service.dart` | Modify | order by `name_he`; injectable clock |
+| `app/lib/services/brand_service.dart` | Modify | order by `name_he`; never send `last_updated` |
 | `app/test/unit/services/brand_service_test.dart` | Create | HTTP-level tests of the real PostgREST chain |
 | `app/integration_test/suite_c_test.dart` | Modify (lines 463-464, 526-527) | Un-skip ADM-03, ADM-04 (UI) |
 | `app/integration_test/support/suite_c/suite_c_db.dart` | Modify (doc comment, lines 127-131) | Drop the "does not have it yet" note |
@@ -141,10 +144,38 @@ void main() {
     }
     expect(migrated, containsAll(schemaBrandColumns));
   });
+
+  test('schema.sql and the #503 migration both let the DB own last_updated',
+      () {
+    final trigger = RegExp(
+      r'create trigger brands_set_last_updated\s+before update on brands\s+'
+      r'for each row execute function public\.set_brands_last_updated\(\)',
+    );
+    for (final path in [
+      '../supabase/schema.sql',
+      '../supabase/migrations/20261218000000_add_brands_admin_columns.sql',
+    ]) {
+      final sql = File(path).readAsStringSync();
+      expect(sql, contains(trigger), reason: path);
+      expect(sql, contains('new.last_updated = now();'), reason: path);
+    }
+  });
+
+  test('schema.sql and the #503 migration carry the same public-read note on '
+      'notes', () {
+    const note = '-- is_verified and notes are publicly readable (anon) via '
+        'brands_public_read; do not store private data in notes.';
+    expect(File('../supabase/schema.sql').readAsStringSync(), contains(note));
+    expect(
+      File('../supabase/migrations/20261218000000_add_brands_admin_columns.sql')
+          .readAsStringSync(),
+      contains(note),
+    );
+  });
 }
 ```
 
-- [ ] **Step 2: Run it and confirm it fails.** Run `env -C <repo>/app $HOME/development/flutter/bin/flutter test test/tool/brands_schema_columns_test.dart`. Expected: the first test FAILS (`is_verified`, `last_updated` and `notes` are missing). The second test passes for now.
+- [ ] **Step 2: Run it and confirm it fails.** Run `env -C <repo>/app $HOME/development/flutter/bin/flutter test test/tool/brands_schema_columns_test.dart`. Expected: the first test FAILS (`is_verified`, `last_updated` and `notes` are missing), and so do the trigger and note tests (the migration file does not exist yet). The second test passes for now.
 
 - [ ] **Step 3: Create the migration.** Here is the exact file content:
 
@@ -161,9 +192,29 @@ void main() {
 -- Additive and idempotent (`add column if not exists`): existing rows get
 -- is_verified = false and last_updated = the time this migration runs.
 -- Re-applying it, or applying it on a DB built from schema.sql, is a no-op.
+-- is_verified and notes are publicly readable (anon) via brands_public_read; do not store private data in notes.
 alter table brands add column if not exists is_verified boolean not null default false;
 alter table brands add column if not exists last_updated timestamptz not null default now();
 alter table brands add column if not exists notes text;
+
+-- The DB owns last_updated: inserts take the column default and every update
+-- (admin screen, imports, SQL Editor) is stamped with the DB clock, not the
+-- writing device's clock.
+create or replace function public.set_brands_last_updated()
+returns trigger
+language plpgsql
+security definer set search_path = ''
+as $$
+begin
+  new.last_updated = now();
+  return new;
+end;
+$$;
+
+drop trigger if exists brands_set_last_updated on brands;
+create trigger brands_set_last_updated
+  before update on brands
+  for each row execute function public.set_brands_last_updated();
 ```
 
 - [ ] **Step 4: Update `supabase/schema.sql`.** In `create table brands`, replace `  created_at timestamptz not null default now()` (line 12, the last column) with:
@@ -173,12 +224,15 @@ alter table brands add column if not exists notes text;
   -- Admin-trusted-brands columns (admin-trusted-brands.md §6.1). is_verified is
   -- the admin trust flag, separate from trust_score (product verified badge).
   -- Migration: supabase/migrations/20261218000000_add_brands_admin_columns.sql (issue #503).
+  -- is_verified and notes are publicly readable (anon) via brands_public_read; do not store private data in notes.
   is_verified boolean not null default false,
   last_updated timestamptz not null default now(),
   notes text
 ```
 
 Edit only the `brands` block. `allergens` and the following tables also contain `created_at timestamptz not null default now()`, so anchor the Edit on the whole brands block.
+
+Then, in the triggers section right after `create trigger profiles_set_updated_at … execute function public.set_updated_at();`, declare the same `set_brands_last_updated()` function and `brands_set_last_updated` trigger as the migration (without the `drop trigger if exists`, since `schema.sql` builds a fresh DB), under the comment `-- The DB owns brands.last_updated: … (issue #503).`
 
 - [ ] **Step 5: Run the test again.** Same command as Step 2. Expected: both tests PASS.
 
@@ -195,7 +249,7 @@ git -C <repo> commit -m "fix(db): add is_verified, last_updated, notes to brands
 
 ---
 
-### Task 2: `Brand` maps `name_he`; `BrandService` orders by `name_he` with an injectable clock
+### Task 2: `Brand` maps `name_he`; `BrandService` orders by `name_he` and never sends `last_updated`
 
 **Files:**
 - Modify: `app/lib/models/brand.dart`
@@ -206,7 +260,7 @@ git -C <repo> commit -m "fix(db): add is_verified, last_updated, notes to brands
 
 **Interfaces:**
 - Consumes: `schemaBrandColumns` (Task 1, same test file).
-- Produces: `BrandService(SupabaseClient client, {DateTime Function()? now})`, where `now` defaults to `DateTime.now`. All other signatures do not change. `Brand.fromJson` reads `name_he`; `Brand.toJson()` returns exactly the keys `name_he`, `logo_url`, `is_verified`, `notes`, plus `id` when it is non-null.
+- Produces: no signature changes; `BrandService(SupabaseClient client)` stays as it is. `Brand.fromJson` reads `name_he`; `Brand.toJson()` returns exactly the keys `name_he`, `logo_url`, `is_verified`, `notes`, plus `id` when it is non-null (never `last_updated`).
 
 - [ ] **Step 1: Write the failing tests.**
 
@@ -242,33 +296,33 @@ Add:
     const brand = Brand(
         id: 'b1', name: 'n', logoUrl: 'u', isVerified: true, notes: 'x');
     expect(brand.toJson().keys, everyElement(isIn(schemaBrandColumns)));
-    // BrandService stamps this one itself.
-    expect(schemaBrandColumns, contains('last_updated'));
+    // The DB stamps this one (default + brands_set_last_updated trigger).
+    expect(brand.toJson().keys, isNot(contains('last_updated')));
   });
 ```
 
-(c) Create `app/test/unit/services/brand_service_test.dart`. Use the HTTP-level pattern of `app/test/unit/services/product_service_barcode_test.dart`: a file-private `_RecordingHttpClient extends http.BaseClient` that records every `http.Request` and answers by method. `GET` returns `getStatus` (default 200) with `getBody` (default `'[]'`). `POST` returns 201 with `postBody` (a JSON **object**: `.single()` asks for `application/vnd.pgrst.object+json`). `PATCH` and `DELETE` return 204 with an empty body (postgrest maps an empty body to `null`). Every response has `content-type: application/json`. Build the service with `BrandService(SupabaseClient('http://localhost', 'anon-key', httpClient: fake, authOptions: const AuthClientOptions(autoRefreshToken: false)), now: () => DateTime.utc(2026, 12, 18, 10))`. Decode the request body with `jsonDecode(request.body) as Map<String, dynamic>`. The tests, in `group('BrandService (#503)')`:
+(c) Create `app/test/unit/services/brand_service_test.dart`. Use the HTTP-level pattern of `app/test/unit/services/product_service_barcode_test.dart`: a file-private `_RecordingHttpClient extends http.BaseClient` that records every `http.Request` and answers by method. `GET` returns `getStatus` (default 200) with `getBody` (default `'[]'`). `POST` returns 201 with `postBody` (a JSON **object**: `.single()` asks for `application/vnd.pgrst.object+json`). `PATCH` and `DELETE` return 204 with an empty body (postgrest maps an empty body to `null`). Every response has `content-type: application/json`. Build the service with `BrandService(SupabaseClient('http://localhost', 'anon-key', httpClient: fake, authOptions: const AuthClientOptions(autoRefreshToken: false)))`. Decode the request body with `jsonDecode(request.body) as Map<String, dynamic>`. The tests, in `group('BrandService (#503)')`:
 
 | Test name | Arrange | Assertions |
 |---|---|---|
 | `fetchBrands orders by name_he and maps name_he, is_verified, last_updated` | `getBody` = one row `{'id':'b1','name_he':'תנובה','name_en':'Tnuva','trust_score':0.9,'logo_url':null,'external_source_id':null,'created_at':'2026-01-01T00:00:00+00:00','is_verified':true,'last_updated':'2026-12-16T08:00:00+00:00','notes':null}` | request path ends with `/rest/v1/brands`; `queryParameters['order']` `startsWith('name_he.asc')`; result single: `id` `'b1'`, `name` `'תנובה'`, `isVerified` true, `lastUpdated` `DateTime.utc(2026, 12, 16, 8)`, `notes` null |
 | `fetchBrands surfaces a PostgREST error` | `getStatus` 400, `getBody` `{"code":"42703","message":"column brands.name does not exist","details":null,"hint":null}` | `expect(service.fetchBrands(), throwsA(isA<PostgrestException>().having((e) => e.code, 'code', '42703')))` |
-| `saveBrand inserts a new brand with name_he and a UTC last_updated, no id` | `postBody` = `{'id':'new','name_he':'מותג חדש','is_verified':false,'last_updated':'2026-12-18T10:00:00+00:00'}`; call `saveBrand(const Brand(name: 'מותג חדש'))` | method `POST`; `queryParameters['on_conflict']` `'id'`; body `name_he` `'מותג חדש'`, `is_verified` false, `last_updated` `'2026-12-18T10:00:00.000Z'`, no `id` key, no `name` key; returned `Brand.id` `'new'`, `name` `'מותג חדש'` |
-| `saveBrand on an existing brand upserts on id with exactly the form columns` | `postBody` with `id` `'b1'`; call `saveBrand(const Brand(id: 'b1', name: 'תנובה', isVerified: true, notes: 'n'))` | body keys `== {'id','name_he','logo_url','is_verified','notes','last_updated'}`; body `id` `'b1'` |
-| `updateVerification patches is_verified and last_updated of one brand` | call `updateVerification('b1', true)` | method `PATCH`; `queryParameters['id']` `'eq.b1'`; body `== {'is_verified': true, 'last_updated': '2026-12-18T10:00:00.000Z'}` |
+| `saveBrand inserts a new brand with name_he, no id and no last_updated (the DB stamps it)` | `postBody` = `{'id':'new','name_he':'מותג חדש','is_verified':false,'last_updated':'2026-12-18T10:00:00+00:00'}`; call `saveBrand(const Brand(name: 'מותג חדש'))` | method `POST`; `queryParameters['on_conflict']` `'id'`; body `name_he` `'מותג חדש'`, `is_verified` false, no `last_updated` key, no `id` key, no `name` key; returned `Brand.id` `'new'`, `name` `'מותג חדש'`, `lastUpdated` `DateTime.utc(2026, 12, 18, 10)` (the DB's stamp from the returned row) |
+| `saveBrand on an existing brand upserts on id with exactly the form columns` | `postBody` with `id` `'b1'`; call `saveBrand(const Brand(id: 'b1', name: 'תנובה', isVerified: true, notes: 'n'))` | body keys `== {'id','name_he','logo_url','is_verified','notes'}`; body `id` `'b1'` |
+| `updateVerification patches only is_verified of one brand (the DB stamps last_updated)` | call `updateVerification('b1', true)` | method `PATCH`; `queryParameters['id']` `'eq.b1'`; body `== {'is_verified': true}` |
 | `deleteBrand deletes by id` | call `deleteBrand('b1')` | method `DELETE`; `queryParameters['id']` `'eq.b1'` |
 
 - [ ] **Step 2: Run the tests and confirm they fail.** Run each command separately:
   - `env -C <repo>/app $HOME/development/flutter/bin/flutter test test/unit/models/brand_test.dart`. Expected: FAIL (`fromJson` casts the missing `name` → `type 'Null' is not a subtype of type 'String'`).
-  - `env -C <repo>/app $HOME/development/flutter/bin/flutter test test/unit/services/brand_service_test.dart`. Expected: compile error (`No named parameter with the name 'now'`).
+  - `env -C <repo>/app $HOME/development/flutter/bin/flutter test test/unit/services/brand_service_test.dart`. Expected: FAIL (the old service orders by `name` and sends `last_updated`).
   - `env -C <repo>/app $HOME/development/flutter/bin/flutter test test/tool/brands_schema_columns_test.dart`. Expected: `Brand.toJson writes only columns brands has` FAILS on `name`.
 
 - [ ] **Step 3: Implement `Brand`.** In `app/lib/models/brand.dart`, `fromJson` reads `json['name_he'] as String` and `toJson` writes `'name_he': name`. No other key changes. Add a class doc comment: `/// A `brands` row (admin-trusted-brands.md §6.1). [name] is the `name_he` column.`
 
 - [ ] **Step 4: Implement `BrandService`.** In `app/lib/services/brand_service.dart`:
-  - Constructor: `BrandService(SupabaseClient client, {DateTime Function()? now}) : _client = client, _now = now ?? DateTime.now;` with `final DateTime Function() _now;`. Doc: the clock is only for the `last_updated` stamp and is injectable for tests.
+  - Constructor: unchanged, `BrandService(this._client)`. Class doc: `last_updated` is never sent; the DB owns it (column default on insert, `brands_set_last_updated` trigger on update).
   - `fetchBrands`: `.order('name_he', ascending: true)`.
-  - `saveBrand` and `updateVerification`: stamp `last_updated` with `_now().toUtc().toIso8601String()`. Extract a private getter `String get _stamp` so the expression appears once.
+  - `saveBrand`: upsert `brand.toJson()` as is (no `last_updated` key). `updateVerification`: `.update({'is_verified': isVerified})` only.
   - The three `extends BrandService` fakes call `super(<client>)` positionally and need no change.
 
 - [ ] **Step 5: Run the tests again.** Run the three commands from Step 2, each on its own. Expected: `All tests passed!` for each.
@@ -379,7 +433,8 @@ Closes #503
 ## Summary
 The admin brands screen never loaded (`שגיאה בטעינת המותגים`) because `BrandService` / `Brand` used columns `brands` does not have (`name`, `is_verified`, `last_updated`, `notes`). Following `admin-trusted-brands.md` §6.1 (option (a) in the issue):
 - New migration `supabase/migrations/20261218000000_add_brands_admin_columns.sql` adds `is_verified boolean not null default false`, `last_updated timestamptz not null default now()`, `notes text`. It is additive and idempotent (`add column if not exists`). `supabase/schema.sql` declares the same columns.
-- `Brand` maps its `name` field to `name_he` (the Dart API is unchanged, so no UI change); `BrandService` orders by `name_he` and gets an injectable clock for the `last_updated` stamp.
+- The DB owns `last_updated`: the column default stamps inserts and a `brands_set_last_updated` before-update trigger (in the migration and `schema.sql`) stamps every update with the DB clock.
+- `Brand` maps its `name` field to `name_he` (the Dart API is unchanged, so no UI change); `BrandService` orders by `name_he` and never sends `last_updated`.
 - `is_verified` is deliberately **not** mapped onto `trust_score`: that score drives the product-details verified badge (`BrandCard`, ≥ 0.7) and is set by imports. The two flags are independent. Existing brands start unverified (no backfill).
 - New static guard `app/test/tool/brands_schema_columns_test.dart`: `schema.sql` has the §6.1 columns, `migrations/` adds every `brands` column `schema.sql` declares, and `Brand.toJson` writes only real columns.
 - E2E Suite C: ADM-03 and ADM-04 (UI) un-skipped; `docs/testing/e2e-suite-c.md`, spec §6.1 and tracker row 22 updated.
