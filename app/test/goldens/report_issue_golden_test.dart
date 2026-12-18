@@ -28,7 +28,6 @@ void main() {
       );
 
   goldenCases('report_issue', <GoldenCase>[
-    // divergence: #479 title not AppTypography.titleMedium.
     GoldenCase('default', () => report((_, _, _) async {})),
     GoldenCase(
       'submit_error',

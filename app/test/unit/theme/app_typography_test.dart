@@ -110,6 +110,16 @@ void main() {
       expect(widget.titleLgHeight, 30 / 22);
     });
 
+    testWidgets('titleSm is Public Sans SemiBold 16pt with 24/16 line-height '
+        '(detail-bar title, specs\' AppTypography.titleMedium, #479)',
+        (tester) async {
+      final style = AppTypography.titleSm;
+      expect(style.fontSize, 16);
+      expect(style.fontWeight, FontWeight.w600);
+      expect(style.height, 24 / 16);
+      expect(style.fontFamily, startsWith('PublicSans'));
+    });
+
     testWidgets('All styles return TextStyle', (tester) async {
       await tester.pumpWidget(
         const MaterialApp(

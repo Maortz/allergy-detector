@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:app/screens/feedback_screen.dart';
 import 'package:app/theme/app_theme.dart';
+import 'package:app/theme/app_typography.dart';
 
 /// Minimal app wrapper — supplies MaterialApp + RTL locale.
 Widget _wrap(Widget child, {ThemeData? theme}) => MaterialApp(
@@ -39,6 +40,32 @@ void main() {
     expect(find.text('דיווח על שגיאה'), findsOneWidget);
     // Old title must be gone
     expect(find.text('דווח בעיה'), findsNothing);
+  });
+
+  testWidgets(
+      'AppBar title uses AppTypography.titleSm in onSurface (spec §4.1, #479)',
+      (tester) async {
+    await tester.pumpWidget(_wrap(_defaultScreen(), theme: buildAppTheme()));
+    final title = tester.widget<Text>(find.text('דיווח על שגיאה'));
+    final onSurface = Theme.of(tester.element(find.byType(FeedbackScreen)))
+        .colorScheme
+        .onSurface;
+    expect(title.style?.fontSize, 16);
+    expect(title.style?.fontWeight, FontWeight.w600);
+    expect(title.style?.height, 24 / 16);
+    expect(title.style?.fontFamily, AppTypography.titleSm.fontFamily);
+    expect(title.style?.color, onSurface);
+  });
+
+  testWidgets('AppBar title follows the dark-theme onSurface (#479)',
+      (tester) async {
+    await tester.pumpWidget(
+        _wrap(_defaultScreen(), theme: buildDarkAppTheme()));
+    final title = tester.widget<Text>(find.text('דיווח על שגיאה'));
+    final scheme = Theme.of(tester.element(find.byType(FeedbackScreen)))
+        .colorScheme;
+    expect(title.style?.color, scheme.onSurface);
+    expect(title.style?.color, isNot(scheme.primary));
   });
 
   testWidgets('renders product context card with name and barcode',

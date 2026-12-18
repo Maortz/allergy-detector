@@ -10,9 +10,9 @@ void main() {
   group('Hebrew fallback (issue #429)', () {
     testWidgets('AppTypography.all lists every token', (tester) async {
       expect(AppTypography.all.keys, <String>[
-        'h1', 'h2', 'h3', 'titleMd', 'titleStrong', 'titleLg', 'bodyLg',
-        'bodyMd', 'labelMd', 'bodySm', 'labelBold', 'bodyMdBold', 'bodyXs',
-        'labelSm', 'labelSmBold', 'labelSmRegular', 'brandInitial',
+        'h1', 'h2', 'h3', 'titleSm', 'titleMd', 'titleStrong', 'titleLg',
+        'bodyLg', 'bodyMd', 'labelMd', 'bodySm', 'labelBold', 'bodyMdBold',
+        'bodyXs', 'labelSm', 'labelSmBold', 'labelSmRegular', 'brandInitial',
       ]);
     });
 

@@ -70,7 +70,7 @@ Overall Stitch canvas: 2448 x 780 px. Content is scrollable when the soft keyboa
 
 See `_components-glossary.md#app-bar` — **detail bar variant**.
 
-- Title: "דיווח על שגיאה" — AppTypography.titleMedium (Public Sans SemiBold 16 pt, `#1F2937`).
+- Title: "דיווח על שגיאה" — AppTypography.titleMedium (Public Sans SemiBold 16 pt, `#1F2937`). Implemented as `AppTypography.titleSm` in `colorScheme.onSurface` (#479).
 - RTL-leading (right side): `arrow_back_ios` icon, AppColors.onSurfaceVariant `#374151`, 24 pt.
 - RTL-trailing (left side): none.
 - Background `#FFFFFF`, elevation 0.
