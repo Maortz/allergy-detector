@@ -11,6 +11,7 @@ Widget host({
   UserProfile? profile,
   VoidCallback? onProfilePressed,
   bool endDrawerOnly = false,
+  bool noDrawer = false,
 }) =>
     MaterialApp(
       theme: buildAppTheme(),
@@ -19,9 +20,10 @@ Widget host({
         child: Scaffold(
           appBar:
               BrandAppBar(profile: profile, onProfilePressed: onProfilePressed),
-          drawer:
-              endDrawerOnly ? null : const Drawer(child: Text('user drawer')),
-          endDrawer: endDrawerOnly
+          drawer: endDrawerOnly || noDrawer
+              ? null
+              : const Drawer(child: Text('user drawer')),
+          endDrawer: endDrawerOnly && !noDrawer
               ? const Drawer(child: Text('admin drawer'))
               : null,
           body: const SizedBox.expand(),
@@ -84,6 +86,19 @@ void main() {
     await tester.tap(find.byTooltip('תפריט'));
     await tester.pumpAndSettle();
     expect(find.text('admin drawer'), findsOneWidget);
+  });
+
+  testWidgets(
+      'hides the menu on a Scaffold with no drawer (pushed route, #474)',
+      (tester) async {
+    await tester.pumpWidget(host(
+        noDrawer: true, profile: const UserProfile(displayName: 'דניאל')));
+    expect(find.byIcon(Icons.menu), findsNothing);
+    expect(find.byTooltip('תפריט'), findsNothing);
+    expect(find.byKey(const ValueKey<String>(AppKeys.navMenu)), findsNothing);
+    expect(find.text('בטוח לאכול'), findsOneWidget);
+    expect(find.byType(ProfileAvatar), findsOneWidget);
+    expect(find.text('ד'), findsOneWidget);
   });
 
   testWidgets('avatar is a labelled button that fires onProfilePressed',

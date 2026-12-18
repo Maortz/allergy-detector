@@ -15,8 +15,10 @@ import 'profile_avatar.dart';
 /// trailing (left) side.
 ///
 /// The menu opens the enclosing [Scaffold]'s `drawer` if it has one, otherwise
-/// its `endDrawer` (the admin shell). Because [AppBar.actions] is set, the
-/// [AppBar] does not auto-inject a second end-drawer button.
+/// its `endDrawer` (the admin shell). It is shown only when the [Scaffold] has
+/// one of the two, so a pushed route with no drawer (e.g. Add Product Success,
+/// #474) shows brand + avatar without a dead button. Because [AppBar.actions]
+/// is set, the [AppBar] does not auto-inject a second end-drawer button.
 ///
 /// When [onProfilePressed] is null the avatar is decorative (not a button).
 class BrandAppBar extends StatelessWidget implements PreferredSizeWidget {
@@ -55,6 +57,9 @@ class BrandAppBar extends StatelessWidget implements PreferredSizeWidget {
       ),
     );
     final onProfilePressed = this.onProfilePressed;
+    final scaffold = Scaffold.maybeOf(context);
+    final hasMenu =
+        scaffold != null && (scaffold.hasDrawer || scaffold.hasEndDrawer);
     return AppBar(
       automaticallyImplyLeading: false,
       centerTitle: false,
@@ -66,15 +71,16 @@ class BrandAppBar extends StatelessWidget implements PreferredSizeWidget {
         style: AppTypography.labelMd.copyWith(color: colorScheme.primary),
       ),
       actions: [
-        E2ETarget(
-          id: AppKeys.navMenu,
-          child: IconButton(
-            icon: Icon(Icons.menu, color: colorScheme.onSurfaceVariant),
-            // Screen-reader label for this icon-only control (a11y, #80).
-            tooltip: menuTooltip,
-            onPressed: () => _openDrawer(context),
+        if (hasMenu)
+          E2ETarget(
+            id: AppKeys.navMenu,
+            child: IconButton(
+              icon: Icon(Icons.menu, color: colorScheme.onSurfaceVariant),
+              // Screen-reader label for this icon-only control (a11y, #80).
+              tooltip: menuTooltip,
+              onPressed: () => _openDrawer(context),
+            ),
           ),
-        ),
         if (onProfilePressed != null)
           IconButton(
             tooltip: profileTooltip,
