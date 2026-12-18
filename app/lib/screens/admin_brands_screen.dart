@@ -169,25 +169,33 @@ class _AdminBrandsScreenState extends State<AdminBrandsScreen> {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
+    // The admin chrome (drawer + the menu button that opens it) is part of the
+    // gated layout: built only once the gate resolved `true`, never while the
+    // check is pending or after it denied (#504).
+    final isAdmin = _isAdmin == true;
     return Scaffold(
       backgroundColor: cs.surface,
       appBar: AppBar(
-        leading: Builder(
-          builder: (ctx) => IconButton(
-            tooltip: 'תפריט',
-            icon: const Icon(Icons.menu),
-            onPressed: () => Scaffold.of(ctx).openEndDrawer(),
-          ),
-        ),
+        leading: isAdmin
+            ? Builder(
+                builder: (ctx) => IconButton(
+                  tooltip: 'תפריט',
+                  icon: const Icon(Icons.menu),
+                  onPressed: () => Scaffold.of(ctx).openEndDrawer(),
+                ),
+              )
+            : null,
         // AppBar has no page title per spec; the H1 lives in the body header.
         backgroundColor: cs.surfaceContainer,
         elevation: 0,
       ),
-      endDrawer: AdminNavigationDrawer(
-        onDestinationSelected: _onAdminDrawerDestinationSelected,
-        onLogout: _onAdminDrawerLogout,
-        activeDestination: AdminDrawerDestination.brandManagement,
-      ),
+      endDrawer: isAdmin
+          ? AdminNavigationDrawer(
+              onDestinationSelected: _onAdminDrawerDestinationSelected,
+              onLogout: _onAdminDrawerLogout,
+              activeDestination: AdminDrawerDestination.brandManagement,
+            )
+          : null,
       body: switch (_isAdmin) {
         null => Center(child: CircularProgressIndicator(color: cs.primary)),
         true => _buildAuthorisedBody(),

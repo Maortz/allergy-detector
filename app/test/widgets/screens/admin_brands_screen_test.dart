@@ -4,6 +4,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:app/screens/admin_brands_screen.dart';
+import 'package:app/screens/admin_navigation_drawer.dart';
 import 'package:app/models/brand.dart';
 import 'package:app/services/brand_service.dart';
 import 'package:app/theme/app_theme.dart';
@@ -311,6 +312,76 @@ void main() {
       check.complete(true);
       await tester.pump();
       expect(tester.takeException(), isNull);
+    });
+
+    // The admin chrome is part of the gated layout: no end drawer, no menu
+    // button that opens it, and no edge swipe into it, unless the gate is true.
+    Scaffold scaffoldOf(WidgetTester tester) =>
+        tester.widget<Scaffold>(find.byType(Scaffold).first);
+
+    void expectNoAdminChrome(WidgetTester tester) {
+      expect(scaffoldOf(tester).endDrawer, isNull);
+      expect(find.byIcon(Icons.menu), findsNothing);
+      expect(find.byType(EndDrawerButton), findsNothing);
+      expect(find.byType(AdminNavigationDrawer), findsNothing);
+    }
+
+    testWidgets('builds no admin drawer or menu button while pending',
+        (tester) async {
+      final check = Completer<bool>();
+      await tester.pumpWidget(_wrap(AdminBrandsScreen.testable(
+        brandService: _FakeBrandService(brands: [brand]),
+        adminCheck: () => check.future,
+      )));
+      await tester.pump();
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      expectNoAdminChrome(tester);
+    });
+
+    testWidgets('builds no admin drawer or menu button when denied',
+        (tester) async {
+      await tester.pumpWidget(_wrap(AdminBrandsScreen.testable(
+        brandService: _FakeBrandService(brands: [brand]),
+        adminCheck: () async => false,
+      )));
+      await tester.pump();
+      expect(find.text(deniedText), findsOneWidget);
+      expectNoAdminChrome(tester);
+
+      // An edge swipe from the end side opens nothing either.
+      await tester.dragFrom(
+        tester.getTopLeft(find.byType(Scaffold).first) + const Offset(5, 300),
+        const Offset(300, 0),
+      );
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.byType(AdminNavigationDrawer), findsNothing);
+    });
+
+    testWidgets('builds no admin drawer or menu button when isAdmin=false',
+        (tester) async {
+      await tester.pumpWidget(_wrap(AdminBrandsScreen.testable(
+        brandService: _FakeBrandService(),
+        isAdmin: false,
+      )));
+      await tester.pump();
+      expectNoAdminChrome(tester);
+    });
+
+    testWidgets('an admin gets the drawer, opened from the menu button',
+        (tester) async {
+      final check = Completer<bool>();
+      await tester.pumpWidget(_wrap(AdminBrandsScreen.testable(
+        brandService: _FakeBrandService(brands: [brand]),
+        adminCheck: () => check.future,
+      )));
+      check.complete(true);
+      await tester.pump();
+      await tester.pump();
+      expect(scaffoldOf(tester).endDrawer, isA<AdminNavigationDrawer>());
+
+      await tester.tap(find.byIcon(Icons.menu).first);
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.byType(AdminNavigationDrawer), findsOneWidget);
     });
 
     testWidgets(

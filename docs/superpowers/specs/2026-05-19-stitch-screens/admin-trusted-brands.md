@@ -242,7 +242,7 @@ Following project conventions (see CLAUDE.md §Architecture), the screen uses `S
 
 The gate is the server-trusted `profiles.is_admin` flag (#47), read by `ProfileService.fetchIsAdmin`. The client-mutable SharedPreferences `is_admin` flag is no longer an authority. The gate is enforced in three places:
 - `AppShell` reads it on session load into `UserProfile.isAdmin`, which selects the admin drawer and shows the settings "נהל מותגים" row to admins only.
-- The screen itself enforces the gate (§5.9) on every open, including direct navigation (#504). The production constructor runs `fetchIsAdmin` and shows a centred `CircularProgressIndicator` while it runs. It fails closed: a non-admin, no session or a failed read shows the §5.9 denied view, and brands are never fetched.
+- The screen itself enforces the gate (§5.9) on every open, including direct navigation (#504). The production constructor runs `fetchIsAdmin` and shows a centred `CircularProgressIndicator` while it runs. It fails closed: a non-admin, no session or a failed read shows the §5.9 denied view, and brands are never fetched. The admin chrome is gated too: the `AdminNavigationDrawer` end drawer and the menu button that opens it are built only once the gate resolved `true`, never while it is pending or after it denied.
 - Writes are enforced server-side by the `brands_admin_*` RLS policies (`is_admin()`), whatever the UI shows.
 
 ---
