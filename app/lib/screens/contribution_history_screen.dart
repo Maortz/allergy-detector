@@ -63,7 +63,13 @@ class _ContributionHistoryScreenState extends State<ContributionHistoryScreen> {
       child: Scaffold(
         backgroundColor: colorScheme.surface,
         appBar: AppBar(
-          title: const Text('היסטוריית תרומות'),
+          // Glossary detail bar (#484): `titleSm` (the spec's `titleMedium`)
+          // in onSurface, right-aligned per DD-15.
+          centerTitle: false,
+          title: Text(
+            'היסטוריית תרומות',
+            style: AppTypography.titleSm.copyWith(color: colorScheme.onSurface),
+          ),
           backgroundColor: colorScheme.surfaceContainer,
           surfaceTintColor: Colors.transparent,
           elevation: 0,
