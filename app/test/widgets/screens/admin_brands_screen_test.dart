@@ -1,4 +1,6 @@
 // test/widgets/screens/admin_brands_screen_test.dart
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:app/screens/admin_brands_screen.dart';
@@ -13,11 +15,13 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 class _FakeBrandService extends BrandService {
   List<Brand> brands;
   bool throwOnFetch;
+  int fetchCount = 0;
   _FakeBrandService({this.brands = const [], this.throwOnFetch = false})
       : super(_FakeSupabaseClient());
 
   @override
   Future<List<Brand>> fetchBrands() async {
+    fetchCount++;
     if (throwOnFetch) throw Exception('network error');
     return brands;
   }
@@ -52,6 +56,19 @@ AdminBrandsScreen _screen({
 // Tests
 // ---------------------------------------------------------------------------
 void main() {
+  // A real client with no session: fetchIsAdmin short-circuits to false with
+  // no network. Created in setUpAll, outside the widget tester's fake-async
+  // zone, so its internals leave no pending timers in the tests.
+  late SupabaseClient noSessionClient;
+  setUpAll(() {
+    noSessionClient = SupabaseClient(
+      'http://localhost',
+      'anon-key',
+      authOptions: const AuthClientOptions(autoRefreshToken: false),
+    );
+  });
+  tearDownAll(() => noSessionClient.dispose());
+
   group('AdminBrandsScreen — page header', () {
     testWidgets('renders H1 title "ניהול מותגים מאושרים"', (tester) async {
       await tester.pumpWidget(_wrap(_screen()));
@@ -200,9 +217,10 @@ void main() {
 
   group('AdminBrandsScreen — admin gate', () {
     testWidgets('shows denied view when isAdmin=false', (tester) async {
+      final service = _FakeBrandService();
       await tester.pumpWidget(_wrap(
         AdminBrandsScreen.testable(
-          brandService: _FakeBrandService(),
+          brandService: service,
           isAdmin: false,
         ),
       ));
@@ -211,6 +229,97 @@ void main() {
       expect(find.text('הגישה מוגבלת למנהלים בלבד'), findsOneWidget);
       // Brand list must NOT be shown when denied
       expect(find.byType(ListView), findsNothing);
+      expect(service.fetchCount, 0,
+          reason: 'a denied screen never fetches brands');
+    });
+  });
+
+  group('AdminBrandsScreen — server admin gate (#504)', () {
+    const deniedText = 'הגישה מוגבלת למנהלים בלבד';
+    const adminHeader = 'ניהול מותגים מאושרים';
+    const brand = Brand(id: '1', name: 'תנובה', isVerified: true);
+
+    testWidgets('shows a spinner and fetches nothing while the check is pending',
+        (tester) async {
+      final service = _FakeBrandService(brands: [brand]);
+      final check = Completer<bool>();
+      await tester.pumpWidget(_wrap(AdminBrandsScreen.testable(
+        brandService: service,
+        adminCheck: () => check.future,
+      )));
+      await tester.pump();
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      expect(find.text(adminHeader), findsNothing);
+      expect(find.text(deniedText), findsNothing);
+      expect(service.fetchCount, 0);
+    });
+
+    testWidgets(
+        'a check resolving true shows the admin body and fetches brands once',
+        (tester) async {
+      final service = _FakeBrandService(brands: [brand]);
+      final check = Completer<bool>();
+      await tester.pumpWidget(_wrap(AdminBrandsScreen.testable(
+        brandService: service,
+        adminCheck: () => check.future,
+      )));
+      check.complete(true);
+      await tester.pump();
+      await tester.pump();
+      expect(find.text(adminHeader), findsOneWidget);
+      expect(find.text('תנובה'), findsOneWidget);
+      expect(find.text(deniedText), findsNothing);
+      expect(service.fetchCount, 1);
+    });
+
+    testWidgets(
+        'a check resolving false shows the denied view and fetches nothing',
+        (tester) async {
+      final service = _FakeBrandService(brands: [brand]);
+      await tester.pumpWidget(_wrap(AdminBrandsScreen.testable(
+        brandService: service,
+        adminCheck: () async => false,
+      )));
+      await tester.pump();
+      expect(find.byIcon(Icons.lock), findsOneWidget);
+      expect(find.text(deniedText), findsOneWidget);
+      expect(find.text(adminHeader), findsNothing);
+      expect(service.fetchCount, 0);
+    });
+
+    testWidgets('a throwing check fails closed to the denied view',
+        (tester) async {
+      final service = _FakeBrandService(brands: [brand]);
+      await tester.pumpWidget(_wrap(AdminBrandsScreen.testable(
+        brandService: service,
+        adminCheck: () async => throw Exception('profiles read failed'),
+      )));
+      await tester.pump();
+      expect(find.text(deniedText), findsOneWidget);
+      expect(find.text(adminHeader), findsNothing);
+      expect(service.fetchCount, 0);
+    });
+
+    testWidgets('disposing before the check resolves throws nothing',
+        (tester) async {
+      final check = Completer<bool>();
+      await tester.pumpWidget(_wrap(AdminBrandsScreen.testable(
+        brandService: _FakeBrandService(brands: [brand]),
+        adminCheck: () => check.future,
+      )));
+      await tester.pumpWidget(const SizedBox());
+      check.complete(true);
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets(
+        'production constructor without a session shows the denied view (ADM-01, #504)',
+        (tester) async {
+      await tester.pumpWidget(_wrap(AdminBrandsScreen(client: noSessionClient)));
+      await tester.pump();
+      expect(find.text(deniedText), findsOneWidget);
+      expect(find.text(adminHeader), findsNothing);
     });
   });
 
