@@ -93,7 +93,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
+  /// D-2 confirm (settings-profile §5.6). Settings is a route pushed above the
+  /// root route, whose `AppShell` home swaps to `OnboardingScreen` once the
+  /// cleared profile lands. Pop back to that root first so onboarding is the
+  /// only screen left (#496). Pushing a new onboarding with
+  /// `pushAndRemoveUntil` would also remove `AppShell` and orphan its profile
+  /// callback. A no-op when Settings is itself the root route.
   void _logout() {
+    Navigator.of(context).popUntil((route) => route.isFirst);
     widget.onProfileUpdated(const UserProfile());
   }
 
