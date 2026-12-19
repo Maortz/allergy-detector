@@ -16,7 +16,6 @@ void main() {
 
   goldenCases('scan_history', <GoldenCase>[
     // divergence: #378 richer art chrome (V-Art ⚠ in tracker).
-    // divergence: #484 app-bar title not AppTypography.titleMedium.
     GoldenCase(
       'populated',
       () => const ScanHistoryScreen(),

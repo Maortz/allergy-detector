@@ -18,7 +18,6 @@ void main() {
   setUp(goldenAppSetUp);
 
   goldenCases('contribution_history', <GoldenCase>[
-    // divergence: #484 app-bar title not AppTypography.titleMedium.
     GoldenCase(
       'populated',
       () => ContributionHistoryScreen(
