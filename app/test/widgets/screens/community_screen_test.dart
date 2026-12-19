@@ -9,6 +9,7 @@ import 'package:app/models/user_profile.dart';
 import 'package:app/screens/community_review_screen.dart';
 import 'package:app/screens/community_screen.dart';
 import 'package:app/screens/review_all_clear_screen.dart';
+import 'package:app/screens/review_next_screen.dart';
 import 'package:app/services/community_review_controller.dart';
 import 'package:app/theme/app_colors.dart';
 import 'package:app/theme/app_theme.dart';
@@ -44,6 +45,30 @@ class _ManualController extends CommunityReviewController {
       if (!completer.isCompleted) completer.complete(items);
     }
   }
+}
+
+/// A [CommunityReviewController] backed by a fixed queue: [fetchPending]
+/// returns [items] and approve / reject succeed without a network call. Drives
+/// the [ReviewQueueService] routing to review-next / all-clear (#476).
+class _StaticController extends CommunityReviewController {
+  _StaticController(this.items)
+      : super(SupabaseClient(
+          'http://localhost',
+          'anon-key',
+          authOptions: const AuthClientOptions(autoRefreshToken: false),
+        ));
+
+  final List<PendingReview> items;
+
+  @override
+  Future<List<PendingReview>> fetchPending(List<Allergen> allergens) async =>
+      items;
+
+  @override
+  Future<void> approve(String reviewId, String productId) async {}
+
+  @override
+  Future<void> reject(String reviewId, String reason) async {}
 }
 
 /// A [CommunityReviewController] whose queue fetch always throws, simulating a
@@ -528,6 +553,58 @@ void main() {
         );
       },
     );
+
+    for (final (name, count, screen) in [
+      ('review-next', 2, ReviewNextScreen),
+      ('queue all-clear', 1, ReviewAllClearScreen),
+    ]) {
+      testWidgets(
+        'queue path: $name brand-bar avatar shows the user profile (#476)',
+        (tester) async {
+          await tester.pumpWidget(
+            createWidgetUnderTest(
+              userProfile: const UserProfile(displayName: 'דניאל'),
+              reviewController: _StaticController([
+                for (var i = 1; i <= count; i++)
+                  PendingReview(
+                    id: 'r$i',
+                    productId: 'p$i',
+                    productName: 'מוצר $i',
+                    brandName: 'מותג',
+                    categoryLabel: 'חטיפים',
+                  ),
+              ]),
+            ),
+          );
+          await tester.pump();
+
+          await tester.ensureVisible(
+              find.widgetWithText(FilledButton, 'התחל בבדיקה'));
+          await tester.tap(find.widgetWithText(FilledButton, 'התחל בבדיקה'));
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 350));
+          expect(find.byType(CommunityReviewScreen), findsOneWidget);
+
+          await tester.ensureVisible(
+              find.widgetWithText(FilledButton, 'אישור מוצר'));
+          await tester.tap(find.widgetWithText(FilledButton, 'אישור מוצר'));
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 350));
+
+          // findsWidgets: the queue all-clear path currently pushes the
+          // screen twice (#558); that is not what this test pins.
+          expect(find.byType(screen), findsWidgets);
+          expect(
+            find.descendant(
+              of: find.byType(screen).last,
+              matching: find.descendant(
+                  of: find.byType(ProfileAvatar), matching: find.text('ד')),
+            ),
+            findsOneWidget,
+          );
+        },
+      );
+    }
 
     testWidgets(
       '"חזרה לבית" on the all-clear screen returns to the Home tab (#326)',
