@@ -1,5 +1,6 @@
 import 'package:app/screens/contribution_history_screen.dart';
 import 'package:app/screens/my_reviews_screen.dart';
+import 'package:app/screens/saved_products_screen.dart';
 import 'package:app/screens/scan_history_screen.dart';
 import 'package:app/theme/app_theme.dart';
 import 'package:app/theme/app_typography.dart';
@@ -7,9 +8,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// Issue #484: the Tier-3 history screens use the glossary detail-bar title —
-/// `AppTypography.titleSm` (the specs' `titleMedium`) in `onSurface`,
-/// right-aligned (DD-15).
+/// Issues #484 and #549: the Tier-3 history and list screens use the glossary
+/// detail-bar title — `AppTypography.titleSm` (the specs' `titleMedium`) in
+/// `onSurface`, right-aligned (DD-15).
 typedef _Case = ({String title, Widget Function() screen});
 
 final List<_Case> _cases = <_Case>[
@@ -23,6 +24,7 @@ final List<_Case> _cases = <_Case>[
     screen: () =>
         ContributionHistoryScreen(loadContributions: () async => const []),
   ),
+  (title: 'מוצרים שמורים', screen: () => const SavedProductsScreen()),
 ];
 
 Future<void> _pumpDirect(
