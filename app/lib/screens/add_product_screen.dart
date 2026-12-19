@@ -18,6 +18,7 @@ import '../widgets/photo_upload_card.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_typography.dart';
+import '../utils/app_dialogs.dart';
 import '../utils/grid_layout.dart';
 import '../utils/text_scale.dart';
 import 'add_product_success_screen.dart';
@@ -361,32 +362,11 @@ class AddProductWizardState extends State<AddProductWizard> {
     await _maybeExitWizard();
   }
 
-  /// Exits the wizard from step 1. If the form is dirty, confirms first so an
+  /// Exits the wizard from step 1. If the form is dirty, confirms first with
+  /// the shared D-1 dialog (`showWizardExitDialog`, `_dialogs.md` D-1) so an
   /// accidental back tap doesn't silently discard the user's input (AC#3).
   Future<void> _maybeExitWizard() async {
-    if (_hasUnsavedData) {
-      final shouldExit = await showDialog<bool>(
-        context: context,
-        builder: (ctx) => Directionality(
-          textDirection: TextDirection.rtl,
-          child: AlertDialog(
-            title: const Text('לצאת מהוספת המוצר?'),
-            content: const Text('הפרטים שהזנת לא יישמרו.'),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.of(ctx).pop(false),
-                child: const Text('המשך עריכה'),
-              ),
-              TextButton(
-                onPressed: () => Navigator.of(ctx).pop(true),
-                child: const Text('צא ללא שמירה'),
-              ),
-            ],
-          ),
-        ),
-      );
-      if (shouldExit != true) return;
-    }
+    if (_hasUnsavedData && !await showWizardExitDialog(context)) return;
     if (!mounted) return;
     // Direct pop bypasses the PopScope guard (it only gates system/AppBar
     // maybePop), so there's no re-prompt loop.

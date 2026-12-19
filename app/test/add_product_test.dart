@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:app/models/allergen.dart';
 import 'package:app/services/scanner_service.dart';
+import 'package:app/theme/app_colors.dart';
 import 'package:app/theme/app_theme.dart';
 import 'package:app/widgets/photo_upload_card.dart';
 import 'package:app/screens/add_product_screen.dart';
@@ -276,7 +277,7 @@ void main() {
     await tester.pumpAndSettle();
 
     // Confirmation appears; "continue editing" keeps the wizard.
-    expect(find.text('לצאת מהוספת המוצר?'), findsOneWidget);
+    expect(find.text('לצאת מהוספת מוצר?'), findsOneWidget);
     await tester.tap(find.text('המשך עריכה'));
     await tester.pumpAndSettle();
     expect(find.text('הוספת מוצר חדש'), findsOneWidget);
@@ -284,7 +285,7 @@ void main() {
     // Back again and confirm → the wizard is popped.
     await tester.tap(find.byType(BackButton));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('צא ללא שמירה'));
+    await tester.tap(find.text('צא'));
     await tester.pumpAndSettle();
     expect(find.text('הוספת מוצר חדש'), findsNothing);
     expect(find.text('open'), findsOneWidget);
@@ -303,8 +304,56 @@ void main() {
     await tester.pumpAndSettle();
 
     // The wizard stays put and the confirm dialog is shown.
-    expect(find.text('לצאת מהוספת המוצר?'), findsOneWidget);
+    expect(find.text('לצאת מהוספת מוצר?'), findsOneWidget);
     expect(find.text('הוספת מוצר חדש'), findsOneWidget);
+  });
+
+  // Issue #483: the wizard uses the shared D-1 dialog (_dialogs.md), not an
+  // inline AlertDialog with its own copy and primary-blue actions.
+  testWidgets('dirty-exit confirmation is the shared D-1 dialog (#483)',
+      (tester) async {
+    await _pushWizard(tester, brands: _brands);
+    await tester.enterText(find.byType(TextFormField).last, 'מוצר');
+    await tester.pump();
+
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+
+    expect(find.text('לצאת מהוספת מוצר?'), findsOneWidget);
+    expect(find.text('הנתונים שהזנת לא יישמרו.'), findsOneWidget);
+    expect(find.widgetWithText(TextButton, 'המשך עריכה'), findsOneWidget);
+    expect(find.widgetWithText(TextButton, 'צא'), findsOneWidget);
+    // The old inline copy is gone.
+    expect(find.text('לצאת מהוספת המוצר?'), findsNothing);
+    expect(find.text('צא ללא שמירה'), findsNothing);
+
+    // The confirm action is destructive (avoidText), not primary blue.
+    final exit = tester.widget<TextButton>(
+      find.widgetWithText(TextButton, 'צא'),
+    );
+    expect(
+      exit.style?.foregroundColor?.resolve(<WidgetState>{}),
+      AppColorsExt.light().avoidText,
+    );
+  });
+
+  testWidgets('tapping the scrim keeps the wizard open (#483)',
+      (tester) async {
+    await _pushWizard(tester, brands: _brands);
+    await tester.enterText(find.byType(TextFormField).last, 'מוצר');
+    await tester.pump();
+
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    expect(find.text('לצאת מהוספת מוצר?'), findsOneWidget);
+
+    // Top-left corner is barrier, outside the centred dialog.
+    await tester.tapAt(const Offset(5, 5));
+    await tester.pumpAndSettle();
+
+    expect(find.text('לצאת מהוספת מוצר?'), findsNothing);
+    expect(find.text('הוספת מוצר חדש'), findsOneWidget);
+    expect(find.text('מוצר'), findsOneWidget);
   });
 
   // Issue #265: scanning a barcode pre-fills the manual barcode field.
