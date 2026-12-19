@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
+import '../models/user_profile.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_typography.dart';
 import '../widgets/bottom_nav_bar.dart';
+import '../widgets/brand_app_bar.dart';
 
 class AddProductSuccessScreen extends StatelessWidget {
   final VoidCallback onReturnToCommunity;
@@ -11,10 +13,15 @@ class AddProductSuccessScreen extends StatelessWidget {
   /// If null, all nav taps fall back to [onReturnToCommunity].
   final ValueChanged<int>? onNavTap;
 
+  /// Profile shown in the DD-8 brand-bar avatar. Null renders the
+  /// person-icon fallback. The avatar is decorative (not a button).
+  final UserProfile? profile;
+
   const AddProductSuccessScreen({
     super.key,
     required this.onReturnToCommunity,
     this.onNavTap,
+    this.profile,
   });
 
   void _returnToCommunity() => onReturnToCommunity();
@@ -26,18 +33,10 @@ class AddProductSuccessScreen extends StatelessWidget {
       textDirection: TextDirection.rtl,
       child: Scaffold(
         backgroundColor: colorScheme.surfaceContainerLow,
-        appBar: AppBar(
-          automaticallyImplyLeading: false,
-          backgroundColor: colorScheme.surfaceContainer,
-          elevation: 0,
-          centerTitle: true,
-          title: Text(
-            // Spec §3 row 1 / §7.2 resolves the divergence: this screen's
-            // brand-bar is 'בטיחות מזון', not the canonical 'בטוח לאכול'.
-            'בטיחות מזון',
-            style: AppTypography.h3.copyWith(color: colorScheme.onSurface),
-          ),
-        ),
+        // SU-9 / §7.1 / DD-8: the canonical brand bar ("בטוח לאכול" + avatar),
+        // not the stale Stitch brand title (spec §7.2). No drawer on this
+        // pushed route, so BrandAppBar omits its menu button.
+        appBar: BrandAppBar(profile: profile),
         body: SafeArea(
           child: SingleChildScrollView(
             padding: const EdgeInsets.all(AppSpacing.md),

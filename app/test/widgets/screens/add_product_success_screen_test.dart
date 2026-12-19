@@ -1,18 +1,24 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:app/core/app_keys.dart';
+import 'package:app/models/user_profile.dart';
 import 'package:app/screens/add_product_success_screen.dart';
 import 'package:app/widgets/bottom_nav_bar.dart';
+import 'package:app/widgets/brand_app_bar.dart';
+import 'package:app/widgets/profile_avatar.dart';
 
 void main() {
   group('AddProductSuccessScreen Widget Tests', () {
     Widget buildSubject({
       VoidCallback? onReturnToCommunity,
       ValueChanged<int>? onNavTap,
+      UserProfile? profile,
     }) =>
         MaterialApp(
           home: AddProductSuccessScreen(
             onReturnToCommunity: onReturnToCommunity ?? () {},
             onNavTap: onNavTap,
+            profile: profile,
           ),
         );
 
@@ -34,12 +40,45 @@ void main() {
       expect(find.text('סטטוס בדיקה'), findsOneWidget);
     });
 
-    testWidgets('renders brand app-bar and community bottom nav', (tester) async {
+    testWidgets('renders the DD-8 brand app-bar and community bottom nav',
+        (tester) async {
       await tester.pumpWidget(buildSubject());
 
-      expect(find.text('בטיחות מזון'), findsOneWidget);
+      expect(find.byType(BrandAppBar), findsOneWidget);
+      expect(find.text('בטוח לאכול'), findsOneWidget);
+      expect(find.text('בטיחות מזון'), findsNothing);
       expect(find.byType(BottomNavBar), findsOneWidget);
       expect(find.widgetWithText(FilledButton, 'חזרה לקהילה'), findsOneWidget);
+    });
+
+    testWidgets('app bar: decorative avatar, no dead menu button',
+        (tester) async {
+      await tester.pumpWidget(buildSubject());
+
+      expect(find.byType(ProfileAvatar), findsOneWidget);
+      expect(find.byIcon(Icons.person), findsOneWidget);
+      expect(find.byTooltip('פרופיל'), findsNothing);
+      expect(find.byIcon(Icons.menu), findsNothing);
+      expect(find.byKey(const ValueKey<String>(AppKeys.navMenu)), findsNothing);
+    });
+
+    testWidgets('avatar shows the profile initial when a profile is passed',
+        (tester) async {
+      await tester.pumpWidget(
+          buildSubject(profile: const UserProfile(displayName: 'דניאל')));
+
+      expect(find.text('ד'), findsOneWidget);
+    });
+
+    testWidgets('RTL: brand on the leading (right) side, avatar left, not centred',
+        (tester) async {
+      await tester.pumpWidget(buildSubject());
+
+      final halfWidth = tester.getSize(find.byType(Scaffold)).width / 2;
+      expect(tester.getCenter(find.text('בטוח לאכול')).dx,
+          greaterThan(halfWidth));
+      expect(tester.getCenter(find.byType(ProfileAvatar)).dx,
+          lessThan(halfWidth));
     });
 
     testWidgets('community CTA invokes onReturnToCommunity', (tester) async {
