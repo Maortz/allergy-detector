@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../core/app_services_scope.dart';
 import '../models/brand.dart';
+import '../models/user_profile.dart';
 import '../models/user_contribution.dart' show relativeTimeHe;
 import '../services/brand_service.dart';
 import '../services/profile_service.dart';
@@ -12,6 +13,7 @@ import '../theme/app_typography.dart';
 import '../utils/app_toast.dart';
 import '../utils/text_scale.dart';
 import '../widgets/admin_brand_form_sheet.dart';
+import '../widgets/brand_app_bar.dart';
 import 'admin_navigation_drawer.dart';
 
 /// Text-scale-adjusted width (`maxWidth / textScaleOf`) below which the
@@ -37,11 +39,16 @@ class AdminBrandsScreen extends StatefulWidget {
   /// Called when another admin-drawer row is tapped while this screen is open.
   final ValueChanged<AdminDrawerDestination>? onDestinationSelected;
 
+  /// The admin's profile, shown in the DD-8 brand-bar avatar (#481). Null
+  /// renders the person-icon fallback. The avatar is decorative.
+  final UserProfile? profile;
+
   const AdminBrandsScreen({
     super.key,
     required this.client,
     this.onLogout,
     this.onDestinationSelected,
+    this.profile,
   })  : _brandServiceOverride = null,
         _isAdminOverride = null,
         _adminCheckOverride = null;
@@ -59,6 +66,7 @@ class AdminBrandsScreen extends StatefulWidget {
     AdminCheck? adminCheck,
     this.onLogout,
     this.onDestinationSelected,
+    this.profile,
   })  : client = null,
         _brandServiceOverride = brandService,
         _isAdminOverride = isAdmin,
@@ -175,20 +183,12 @@ class _AdminBrandsScreenState extends State<AdminBrandsScreen> {
     final isAdmin = _isAdmin == true;
     return Scaffold(
       backgroundColor: cs.surface,
-      appBar: AppBar(
-        leading: isAdmin
-            ? Builder(
-                builder: (ctx) => IconButton(
-                  tooltip: 'תפריט',
-                  icon: const Icon(Icons.menu),
-                  onPressed: () => Scaffold.of(ctx).openEndDrawer(),
-                ),
-              )
-            : null,
-        // AppBar has no page title per spec; the H1 lives in the body header.
-        backgroundColor: cs.surfaceContainer,
-        elevation: 0,
-      ),
+      // TB2 / DD-8 (#481): the shared brand bar — "בטוח לאכול", one menu
+      // button and the avatar. BrandAppBar shows the menu only when the
+      // Scaffold has a drawer, so it stays gated with the endDrawer below
+      // (#504), and it suppresses the AppBar's own end-drawer button, which
+      // used to sit beside a second, leading hamburger.
+      appBar: BrandAppBar(profile: widget.profile),
       endDrawer: isAdmin
           ? AdminNavigationDrawer(
               onDestinationSelected: _onAdminDrawerDestinationSelected,
@@ -468,8 +468,9 @@ class _AdminBrandsScreenState extends State<AdminBrandsScreen> {
 
   Widget _buildAddBrandButton() {
     final cs = Theme.of(context).colorScheme;
+    // TB10 / §4.6: right-aligned, i.e. the RTL start (#481).
     return Align(
-      alignment: AlignmentDirectional.centerEnd,
+      alignment: AlignmentDirectional.centerStart,
       child: FilledButton.icon(
         onPressed: () {
           showBrandFormSheet(context, brandService: _brandService)
