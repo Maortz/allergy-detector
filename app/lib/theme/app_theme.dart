@@ -56,7 +56,9 @@ ThemeData buildAppTheme() {
       backgroundColor: AppColors.surfaceContainerLowest,
       foregroundColor: AppColors.primary,
       elevation: 0,
-      centerTitle: true,
+      // DD-15 (#477): titles sit on the RTL-leading (right) side, never
+      // centred, for every app bar that doesn't set its own alignment.
+      centerTitle: false,
     ),
     elevatedButtonTheme: ElevatedButtonThemeData(
       style: ElevatedButton.styleFrom(
@@ -188,7 +190,9 @@ ThemeData buildDarkAppTheme() {
       backgroundColor: AppDarkColors.surfaceContainerLow,
       foregroundColor: AppDarkColors.primary,
       elevation: 0,
-      centerTitle: true,
+      // DD-15 (#477): titles sit on the RTL-leading (right) side, never
+      // centred, for every app bar that doesn't set its own alignment.
+      centerTitle: false,
     ),
     elevatedButtonTheme: ElevatedButtonThemeData(
       style: ElevatedButton.styleFrom(

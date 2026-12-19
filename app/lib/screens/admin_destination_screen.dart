@@ -89,7 +89,7 @@ class _AdminDestinationScaffoldState extends State<AdminDestinationScaffold> {
           backgroundColor: colorScheme.surfaceContainer,
           surfaceTintColor: Colors.transparent,
           elevation: 0,
-          centerTitle: true,
+          centerTitle: false, // DD-15 right-aligned title (#477)
         ),
         endDrawer: AdminNavigationDrawer(
           adminName: widget.adminName,

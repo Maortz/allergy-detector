@@ -33,7 +33,7 @@ class TopAppBar extends StatelessWidget {
               style: AppTypography.h3.copyWith(color: colorScheme.onSurface),
             )
           : null,
-      centerTitle: true,
+      centerTitle: false, // DD-15 right-aligned title (#477)
       actions: [
         if (onProfilePressed != null)
           // Announce the icon-only avatar as a labelled button — a bare
