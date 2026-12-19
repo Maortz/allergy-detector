@@ -40,7 +40,7 @@ void main() {
         );
         FocusManager.instance.primaryFocus?.unfocus();
         await settleGolden(t);
-        await t.tap(find.byType(BackButton));
+        await t.tap(find.byIcon(Icons.close));
         await settleGolden(t);
       },
     ),
