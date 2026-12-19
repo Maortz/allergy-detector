@@ -79,11 +79,10 @@ void main() {
     });
 
     // active-search-results §4.4/§6.4, glossary #product-row Variant B, DD-3.
-    // Skipped: spec divergence, see #499.
     testWidgets(
         'SRC-01 (row copy) result rows carry the contextual status text and '
         'the DD-3 labels',
-        skip: true, (tester) async {
+        (tester) async {
       await E2eApp.launch(tester, persona: E2ePersona.peanutMilkShowAll);
       final search = SearchPage(tester);
 
@@ -373,11 +372,10 @@ void main() {
     });
 
     // Glossary #product-row: the no-image thumbnail is Icons.fastfood.
-    // Skipped: spec divergence, see #499.
     testWidgets(
         'SRC-13 (row placeholder) an image-less row shows the glossary '
         'placeholder',
-        skip: true, (tester) async {
+        (tester) async {
       await E2eApp.launch(tester, persona: persona);
       final search = SearchPage(tester);
       const p = E2eProducts.noImage;

@@ -43,9 +43,8 @@ final class SearchPage {
   /// The banner shown above results served from `SearchCache` (app copy).
   static const offlineBanner = 'מצב לא מקוון - מציג תוצאות שמורות';
 
-  /// DD-3's labels plus the app's current Avoid label, so a row's badge text
-  /// is found whichever label it shows.
-  static const _anyPillLabel = {'בטוח', 'זהירות', 'להימנע', 'הימנע'};
+  /// DD-3's fixed labels, so a row's badge text is found whichever status it shows.
+  static const _anyPillLabel = {'בטוח', 'זהירות', 'להימנע'};
 
   Finder get screen => find.byType(SearchScreenContent);
 
@@ -191,16 +190,11 @@ final class SearchPage {
     };
   }
 
-  /// [p]'s row shows status [s]: the badge colour is [s]'s token, and for
-  /// safe/caution the label is DD-3's. Avoid's label copy is asserted only by
-  /// SRC-01 (row copy), so a known label divergence cannot hide a wrong
-  /// status.
+  /// [p]'s row shows status [s]: the badge colour is [s]'s token and the label is DD-3's.
   void expectRowStatus(FixtureProduct p, AllergenStatus s) {
     final label = rowStatusLabel(p);
     expect(label.style?.color, statusToken(s), reason: '${p.key}: $s colour');
-    if (s != AllergenStatus.avoid) {
-      expect(label.data, pillLabels[s], reason: '${p.key}: $s label');
-    }
+    expect(label.data, pillLabels[s], reason: '${p.key}: $s label');
   }
 
   void expectRowText(FixtureProduct p, String s) => expect(

@@ -391,7 +391,7 @@ void main() {
         ),
       );
 
-      expect(find.text('הימנע'), findsOneWidget);
+      expect(find.text('להימנע'), findsOneWidget);
     });
   });
 }

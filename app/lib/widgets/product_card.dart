@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 import '../models/allergen.dart';
 import '../models/product.dart';
+import '../models/product_verdict.dart';
 import '../models/user_profile.dart';
 import '../theme/app_colors.dart';
+import '../theme/app_spacing.dart';
+import '../theme/app_typography.dart';
 
 class ProductCard extends StatelessWidget {
   final Product product;
@@ -18,7 +21,10 @@ class ProductCard extends StatelessWidget {
     this.onReport,
   });
 
-  AllergenStatus get status => userProfile.statusFor(product);
+  /// The status plus the allergen that decided it (active-search-results §6.4).
+  ProductVerdict get verdict => userProfile.verdictFor(product);
+
+  AllergenStatus get status => verdict.status;
 
   Color statusColor(BuildContext context) {
     switch (status) {
@@ -34,7 +40,7 @@ class ProductCard extends StatelessWidget {
   String get statusLabel {
     switch (status) {
       case AllergenStatus.avoid:
-        return 'הימנע';
+        return 'להימנע';
       case AllergenStatus.caution:
         return 'זהירות';
       case AllergenStatus.safe:
@@ -126,6 +132,8 @@ class ProductCard extends StatelessWidget {
                         ),
                         const SizedBox(height: 4),
                         _buildBrandRow(context),
+                        const SizedBox(height: AppSpacing.xs),
+                        _buildContextualText(context),
                       ],
                     ),
                   ),
@@ -177,13 +185,33 @@ class ProductCard extends StatelessWidget {
           ? Image.network(
               product.imageUrl!,
               fit: BoxFit.cover,
-              errorBuilder: (context, error, stackTrace) => Icon(
-                Icons.shopping_basket,
-                color: context.colors.iconMuted,
-              ),
+              errorBuilder: (_, _, _) => const _ThumbnailPlaceholder(),
             )
-          : Icon(Icons.shopping_basket, color: context.colors.iconMuted, size: 28),
+          : const _ThumbnailPlaceholder(),
     );
+  }
+
+  /// The §6.4 contextual verdict line, a separate element below the status
+  /// pill (glossary #product-row Variant B, DD-3). It wraps, so long allergen
+  /// names are never cut.
+  Widget _buildContextualText(BuildContext context) {
+    return Text(
+      verdict.contextualText,
+      style: AppTypography.labelSm.copyWith(
+        color: _contextualTextColor(context),
+      ),
+    );
+  }
+
+  Color _contextualTextColor(BuildContext context) {
+    switch (status) {
+      case AllergenStatus.safe:
+        return context.colors.safeText;
+      case AllergenStatus.caution:
+        return context.colors.cautionText;
+      case AllergenStatus.avoid:
+        return context.colors.avoidText;
+    }
   }
 
   Widget _buildBrandRow(BuildContext context) {
@@ -318,4 +346,18 @@ class ProductCard extends StatelessWidget {
       ),
     );
   }
+}
+
+/// No-image thumbnail (active-search-results §7.5, glossary #product-row):
+/// fastfood on the closest M3 surface role to the spec's #E5E7EB.
+class _ThumbnailPlaceholder extends StatelessWidget {
+  const _ThumbnailPlaceholder();
+
+  @override
+  Widget build(BuildContext context) => ColoredBox(
+        color: Theme.of(context).colorScheme.surfaceContainerHigh,
+        child: Center(
+          child: Icon(Icons.fastfood, size: 24, color: context.colors.iconMuted),
+        ),
+      );
 }
