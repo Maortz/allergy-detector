@@ -1,5 +1,8 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+/// Resolves the server-trusted admin flag, e.g. [ProfileService.fetchIsAdmin].
+typedef AdminCheck = Future<bool> Function();
+
 /// Reads the server-trusted user profile claims that the client must not be
 /// allowed to forge — currently just `is_admin` (issue #47).
 ///
@@ -41,5 +44,16 @@ class ProfileService {
   /// non-bool value — resolves to `false`.
   static bool parseIsAdmin(Map<String, dynamic>? row) {
     return row?['is_admin'] == true;
+  }
+
+  /// Runs the admin [check] and fails closed, the same contract as
+  /// [fetchIsAdmin]: any synchronous throw or failed future resolves to
+  /// `false`, never to admin (issue #504).
+  static Future<bool> resolveAdminGate(AdminCheck check) async {
+    try {
+      return await check();
+    } catch (_) {
+      return false;
+    }
   }
 }

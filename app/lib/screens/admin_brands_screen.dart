@@ -5,6 +5,7 @@ import '../core/app_services_scope.dart';
 import '../models/brand.dart';
 import '../models/user_contribution.dart' show relativeTimeHe;
 import '../services/brand_service.dart';
+import '../services/profile_service.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_typography.dart';
@@ -26,7 +27,8 @@ const double _kBrandRowInlineMinWidth = 260;
 class AdminBrandsScreen extends StatefulWidget {
   final SupabaseClient? client;
   final BrandService? _brandServiceOverride;
-  final bool _isAdminOverride;
+  final bool? _isAdminOverride;
+  final AdminCheck? _adminCheckOverride;
 
   /// Called from the admin drawer's logout button after this screen closes
   /// its own drawer.
@@ -41,20 +43,26 @@ class AdminBrandsScreen extends StatefulWidget {
     this.onLogout,
     this.onDestinationSelected,
   })  : _brandServiceOverride = null,
-        _isAdminOverride = true;
+        _isAdminOverride = null,
+        _adminCheckOverride = null;
 
-  /// Test-only constructor: injects a pre-built [BrandService] and optional
-  /// [isAdmin] override so unit/widget tests never touch Supabase.
+  /// Test-only constructor: injects a pre-built [BrandService] so
+  /// unit/widget tests never touch Supabase. Without [adminCheck] the gate is
+  /// [isAdmin], applied synchronously on the first frame. With [adminCheck]
+  /// the async server-gate path runs (spinner, then admin or denied view) and
+  /// [isAdmin] is ignored.
   @visibleForTesting
   const AdminBrandsScreen.testable({
     super.key,
     required BrandService brandService,
     bool isAdmin = true,
+    AdminCheck? adminCheck,
     this.onLogout,
     this.onDestinationSelected,
   })  : client = null,
         _brandServiceOverride = brandService,
-        _isAdminOverride = isAdmin;
+        _isAdminOverride = isAdmin,
+        _adminCheckOverride = adminCheck;
 
   @override
   State<AdminBrandsScreen> createState() => _AdminBrandsScreenState();
@@ -67,6 +75,10 @@ class _AdminBrandsScreenState extends State<AdminBrandsScreen> {
   late BrandService _brandService;
   bool _isLoading = false;
   String _searchQuery = '';
+
+  /// The admin gate (TB11 / §5.9): `null` while the server check runs, then
+  /// `true` (admin body) or `false` (denied view).
+  bool? _isAdmin;
 
   List<Brand> get _filteredBrands {
     if (_searchQuery.isEmpty) return _brands;
@@ -87,7 +99,24 @@ class _AdminBrandsScreenState extends State<AdminBrandsScreen> {
     _searchController.addListener(() {
       setState(() => _searchQuery = _searchController.text);
     });
-    _loadBrands();
+    final isAdminOverride = widget._isAdminOverride;
+    if (widget._adminCheckOverride == null && isAdminOverride != null) {
+      _isAdmin = isAdminOverride;
+      if (isAdminOverride) _loadBrands();
+    } else {
+      _checkAdmin(
+        widget._adminCheckOverride ?? ProfileService(widget.client!).fetchIsAdmin,
+      );
+    }
+  }
+
+  /// Runs the server admin check on every open (#504) and fails closed. Brands
+  /// are fetched only once the gate resolved `true`.
+  Future<void> _checkAdmin(AdminCheck check) async {
+    final result = await ProfileService.resolveAdminGate(check);
+    if (!mounted) return;
+    setState(() => _isAdmin = result);
+    if (result) _loadBrands();
   }
 
   @override
@@ -100,13 +129,15 @@ class _AdminBrandsScreenState extends State<AdminBrandsScreen> {
     setState(() => _isLoading = true);
     try {
       final brands = await _brandService.fetchBrands();
+      if (!mounted) return;
       setState(() {
         _brands = brands;
         _isLoading = false;
       });
     } catch (_) {
+      if (!mounted) return;
       setState(() => _isLoading = false);
-      if (mounted) AppToast.error(context, 'שגיאה בטעינת המותגים');
+      AppToast.error(context, 'שגיאה בטעינת המותגים');
     }
   }
 
@@ -138,28 +169,38 @@ class _AdminBrandsScreenState extends State<AdminBrandsScreen> {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
+    // The admin chrome (drawer + the menu button that opens it) is part of the
+    // gated layout: built only once the gate resolved `true`, never while the
+    // check is pending or after it denied (#504).
+    final isAdmin = _isAdmin == true;
     return Scaffold(
       backgroundColor: cs.surface,
       appBar: AppBar(
-        leading: Builder(
-          builder: (ctx) => IconButton(
-            tooltip: 'תפריט',
-            icon: const Icon(Icons.menu),
-            onPressed: () => Scaffold.of(ctx).openEndDrawer(),
-          ),
-        ),
+        leading: isAdmin
+            ? Builder(
+                builder: (ctx) => IconButton(
+                  tooltip: 'תפריט',
+                  icon: const Icon(Icons.menu),
+                  onPressed: () => Scaffold.of(ctx).openEndDrawer(),
+                ),
+              )
+            : null,
         // AppBar has no page title per spec; the H1 lives in the body header.
         backgroundColor: cs.surfaceContainer,
         elevation: 0,
       ),
-      endDrawer: AdminNavigationDrawer(
-        onDestinationSelected: _onAdminDrawerDestinationSelected,
-        onLogout: _onAdminDrawerLogout,
-        activeDestination: AdminDrawerDestination.brandManagement,
-      ),
-      body: widget._isAdminOverride
-          ? _buildAuthorisedBody()
-          : _buildDeniedBody(),
+      endDrawer: isAdmin
+          ? AdminNavigationDrawer(
+              onDestinationSelected: _onAdminDrawerDestinationSelected,
+              onLogout: _onAdminDrawerLogout,
+              activeDestination: AdminDrawerDestination.brandManagement,
+            )
+          : null,
+      body: switch (_isAdmin) {
+        null => Center(child: CircularProgressIndicator(color: cs.primary)),
+        true => _buildAuthorisedBody(),
+        false => _buildDeniedBody(),
+      },
     );
   }
 
