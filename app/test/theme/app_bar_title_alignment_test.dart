@@ -1,4 +1,6 @@
+import 'package:app/screens/admin_destination_screen.dart';
 import 'package:app/screens/contact_screen.dart';
+import 'package:app/screens/admin_navigation_drawer.dart';
 import 'package:app/theme/app_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -39,6 +41,28 @@ void main() {
     await tester.pump();
 
     expect(tester.widget<AppBar>(find.byType(AppBar)).centerTitle, isFalse);
+  });
+
+  testWidgets('admin destination title is right-aligned, not centred',
+      (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      theme: buildAppTheme(),
+      home: AdminDestinationScaffold(
+        title: 'סטטיסטיקות',
+        icon: Icons.bar_chart,
+        description: 'בקרוב',
+        destination: AdminDrawerDestination.values.first,
+        onDestinationSelected: (_) {},
+        onLogout: () {},
+      ),
+    ));
+    await tester.pump();
+
+    expect(tester.widget<AppBar>(find.byType(AppBar)).centerTitle, isFalse);
+    final bar = tester.getRect(find.byType(AppBar));
+    final title = tester.getRect(find.descendant(
+        of: find.byType(AppBar), matching: find.text('סטטיסטיקות')));
+    expect(title.center.dx, greaterThan(bar.center.dx));
   });
 }
 
