@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:app/models/brand.dart';
 import 'package:app/models/user_profile.dart';
 import 'package:app/screens/admin_brands_screen.dart';
@@ -76,6 +78,46 @@ void main() {
 
     expect(find.byType(BrandAppBar), findsOneWidget);
     expect(find.byIcon(Icons.menu), findsNothing);
+  });
+
+  for (final (state, adminCheck) in <(String, Future<bool> Function())>[
+    ('denied', () async => false),
+    ('pending', () => Completer<bool>().future),
+  ]) {
+    testWidgets('pushed, $state gate: a back button leads out', (tester) async {
+      await tester.pumpWidget(MaterialApp(
+        theme: buildAppTheme(),
+        home: Builder(
+          builder: (context) => TextButton(
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => AdminBrandsScreen.testable(
+                  brandService: _FakeBrandService(const []),
+                  adminCheck: adminCheck,
+                ),
+              ),
+            ),
+            child: const Text('open'),
+          ),
+        ),
+      ));
+      await tester.tap(find.text('open'));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+
+      expect(find.byType(BackButton), findsOneWidget);
+      expect(find.byIcon(Icons.menu), findsNothing);
+      await tester.tap(find.byType(BackButton));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text('open'), findsOneWidget);
+      expect(find.byType(AdminBrandsScreen), findsNothing);
+    });
+  }
+
+  testWidgets('admin: no back button beside the menu', (tester) async {
+    await _pump(tester);
+    expect(find.byType(BackButton), findsNothing);
   });
 
   testWidgets('"הוספת מותג חדש" is right-aligned (TB10)', (tester) async {

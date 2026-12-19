@@ -188,7 +188,14 @@ class _AdminBrandsScreenState extends State<AdminBrandsScreen> {
       // Scaffold has a drawer, so it stays gated with the endDrawer below
       // (#504), and it suppresses the AppBar's own end-drawer button, which
       // used to sit beside a second, leading hamburger.
-      appBar: BrandAppBar(profile: widget.profile),
+      // While the gate is pending or denied there is no drawer to leave by,
+      // so a pushed route keeps its back button (review on #561).
+      appBar: BrandAppBar(
+        profile: widget.profile,
+        leading: !isAdmin && Navigator.of(context).canPop()
+            ? const BackButton()
+            : null,
+      ),
       endDrawer: isAdmin
           ? AdminNavigationDrawer(
               onDestinationSelected: _onAdminDrawerDestinationSelected,
