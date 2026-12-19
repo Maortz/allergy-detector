@@ -556,6 +556,7 @@ class MainContainerState extends State<MainContainer> {
               onNavIndexChanged: _onNavIndexChanged,
               allergens: widget.allergens,
               onAddProductTap: _navigateToAddProduct,
+              userProfile: widget.userProfile,
               reviewController: _reviewController,
               verifiedCount: _verifiedCount,
               addedCount: _addedCount,

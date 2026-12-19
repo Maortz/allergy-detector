@@ -23,10 +23,10 @@ void main() {
         onCheckNow: () {},
         onSkip: () {},
         onGoHome: () {},
+        profile: GoldenFixtures.activeUser,
       );
 
   goldenCases('review_next', <GoldenCase>[
-    // divergence: #476 brand bar centred, no menu or avatar.
     GoldenCase('populated', next),
     GoldenCase(
       'loading',

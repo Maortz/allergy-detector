@@ -5,12 +5,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:app/models/allergen.dart';
 import 'package:app/models/pending_review.dart';
+import 'package:app/models/user_profile.dart';
 import 'package:app/screens/community_review_screen.dart';
 import 'package:app/screens/community_screen.dart';
 import 'package:app/screens/review_all_clear_screen.dart';
 import 'package:app/services/community_review_controller.dart';
 import 'package:app/theme/app_colors.dart';
 import 'package:app/theme/app_theme.dart';
+import 'package:app/widgets/profile_avatar.dart';
 import 'package:app/widgets/skeleton_box.dart';
 import 'package:app/widgets/stat_card.dart';
 
@@ -80,6 +82,7 @@ void main() {
       VoidCallback? onReviewCompleted,
       CommunityReviewController? reviewController,
       ThemeData? theme,
+      UserProfile? userProfile,
     }) {
       return MaterialApp(
         // The stat-card accents now resolve from the theme (context.colors /
@@ -98,6 +101,7 @@ void main() {
             addedCount: addedCount,
             onReviewCompleted: onReviewCompleted,
             reviewController: reviewController,
+            userProfile: userProfile,
           ),
         ),
       );
@@ -481,6 +485,47 @@ void main() {
         await tester.pump();
 
         expect(completed, 1);
+      },
+    );
+
+    testWidgets(
+      'all-clear screen brand-bar avatar shows the user profile (#476)',
+      (tester) async {
+        await tester.pumpWidget(
+          createWidgetUnderTest(
+            userProfile: const UserProfile(displayName: 'דניאל'),
+            pendingReviews: const [
+              PendingReview(
+                id: 'r1',
+                productId: 'p1',
+                productName: 'מוצר א',
+                brandName: 'מותג א',
+                categoryLabel: 'חטיפים',
+              ),
+            ],
+          ),
+        );
+
+        await tester.ensureVisible(
+            find.widgetWithText(FilledButton, 'התחל בבדיקה'));
+        await tester.tap(find.widgetWithText(FilledButton, 'התחל בבדיקה'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 350));
+        await tester.ensureVisible(
+            find.widgetWithText(FilledButton, 'אישור מוצר'));
+        await tester.tap(find.widgetWithText(FilledButton, 'אישור מוצר'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 350));
+
+        expect(find.byType(ReviewAllClearScreen), findsOneWidget);
+        expect(
+          find.descendant(
+            of: find.byType(ReviewAllClearScreen),
+            matching: find.descendant(
+                of: find.byType(ProfileAvatar), matching: find.text('ד')),
+          ),
+          findsOneWidget,
+        );
       },
     );
 
