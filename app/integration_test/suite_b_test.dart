@@ -294,11 +294,10 @@ void main() {
       await takeShot(tester, SuiteBShots.src12Row);
     });
 
-    // Skipped: spec divergence, see #500.
     testWidgets(
         'SRC-12 with no allergens selected even the every-allergen product is '
         'Safe',
-        skip: true, (tester) async {
+        (tester) async {
       const p = E2eProducts.everyAllergen;
       expect(E2ePersona.noAllergens.expectedStatus(p), FixtureStatus.safe);
       final d = await _openDetails(tester, E2ePersona.noAllergens, p);
@@ -357,11 +356,10 @@ void main() {
       await takeShot(tester, SuiteBShots.src13NoImage);
     });
 
-    // Skipped: spec divergence, see #500.
     testWidgets(
         'SRC-13 (long name details) the long name wraps on details without '
         'overflow',
-        skip: true, (tester) async {
+        (tester) async {
       const long = E2eProducts.longHebrewName;
       final d = await _openDetails(tester, persona, long);
 

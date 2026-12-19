@@ -189,9 +189,9 @@ Suite B (#433): search, scan and the allergen status computation. Every status a
 | SRC-10 | `peanutMilkShowAll` | Contains peanut + may-contain milk is Avoid (contains wins) | run |
 | SRC-11 | `peanutMilkShowAll` | Sesame-only product is Safe | run |
 | SRC-12 (row) | `noAllergens` | The every-allergen row is Safe (label + colour) | run |
-| SRC-12 | `noAllergens` | Every-allergen details: Safe pill, eight blue chips | skipped → #500 |
+| SRC-12 | `noAllergens` | Every-allergen details: Safe pill, eight blue chips | run |
 | SRC-13 | `peanutMilkShowAll` | Long name stays inside its row; no brand line in row or details; image placeholder on details; no overflow | run |
-| SRC-13 (long name details) | `peanutMilkShowAll` | Long name wraps on details without overflow | skipped → #500 |
+| SRC-13 (long name details) | `peanutMilkShowAll` | Long name wraps on details without overflow | run |
 | SRC-13 (row placeholder) | `peanutMilkShowAll` | Image-less row thumbnail is `Icons.fastfood` (glossary `#product-row`) | skipped → #499 |
 | SRC-14 | `peanutMilk`, backend down | A fresh cached query (`mayContainMilk`) still shows its row as Caution (label + colour, so a lost allergen link fails), the `מצב לא מקוון - מציג תוצאות שמורות` banner, no error state | run |
 | SRC-15 | `peanutMilk`, backend down, clock + 31 min | Stale cache (`mayContainMilk`): `שגיאה בטעינת תוצאות` + `נסה שוב`, no rows; after `comeBack` + retry the rows load | run |
