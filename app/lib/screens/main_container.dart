@@ -452,6 +452,7 @@ class MainContainerState extends State<MainContainer> {
       MaterialPageRoute(
         builder: (_) => AddProductWizard(
           allergens: widget.allergens,
+          profile: widget.userProfile,
           onReturnToCommunity: () {
             Navigator.pop(context);
             _onNavIndexChanged(2);
