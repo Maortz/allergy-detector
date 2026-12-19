@@ -63,6 +63,9 @@ void main() {
     expect(tester.getRect(subtitle).top,
         greaterThanOrEqualTo(tester.getRect(find.text('הוספת מוצר חדש')).bottom));
     expect(tester.widget<Text>(subtitle).style?.fontSize, 12);
+    final scheme =
+        Theme.of(tester.element(find.byType(Scaffold))).colorScheme;
+    expect(tester.widget<Text>(subtitle).style?.color, scheme.outline);
 
     _state(tester).goToStepForTest(3);
     await tester.pump();
@@ -121,12 +124,15 @@ void main() {
     final label = find.text('סיום ושליחה');
     await tester.ensureVisible(label);
     final paragraph = tester.renderObject<RenderParagraph>(label);
-    expect(paragraph.maxLines, 1);
     final style = paragraph.text.style!;
     expect(style.fontSize, 14);
     expect(style.fontWeight, FontWeight.w600);
     expect(style.fontFamily, AppTypography.labelBold.fontFamily);
-    expect(paragraph.didExceedMaxLines, isFalse);
+    // One line at 1.0x: the paragraph is a single 20 pt line, not two.
+    expect(paragraph.size.height, lessThan(2 * 20));
+    // Not scaled down (a FittedBox would cancel the user's text size).
+    expect(find.ancestor(of: label, matching: find.byType(FittedBox)),
+        findsNothing);
   });
 
   testWidgets('step-1 brand dropdown text uses the bundled Inter body style',

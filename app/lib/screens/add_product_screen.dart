@@ -353,7 +353,8 @@ class AddProductWizardState extends State<AddProductWizard> {
       _frontImagePath != null ||
       _ingredientsImagePath != null;
 
-  /// Handles the in-app back arrow / system back gesture (issue #328). On any
+  /// Handles the system back gesture (issue #328; the app bar has no back
+  /// arrow since #473 — its ✕ calls [_maybeExitWizard] directly). On any
   /// step past the first it walks back one step (preserving entered data)
   /// rather than tearing down the whole wizard route; on step 1 it exits the
   /// wizard, prompting for confirmation first if data would be lost.
@@ -528,8 +529,9 @@ class AddProductWizardState extends State<AddProductWizard> {
                 ),
                 Text(
                   'שלב $_currentStep מתוך $_totalSteps',
+                  // Glossary #6B7280 grey: `outline` is the closest token.
                   style: AppTypography.labelSmRegular
-                      .copyWith(color: colorScheme.onSurfaceVariant),
+                      .copyWith(color: colorScheme.outline),
                 ),
               ],
             ),
@@ -540,7 +542,9 @@ class AddProductWizardState extends State<AddProductWizard> {
                 icon: const Icon(Icons.close),
                 tooltip: wizardCloseTooltip,
                 color: colorScheme.onSurfaceVariant,
-                onPressed: _maybeExitWizard,
+                // Disabled while a submit is in flight, like the footer
+                // buttons: exiting can't cancel the write.
+                onPressed: _isSubmitting ? null : _maybeExitWizard,
               ),
             ],
           ),
@@ -1135,11 +1139,9 @@ class AddProductWizardState extends State<AddProductWizard> {
                           ),
                         )
                       : const Icon(Icons.send, size: 18),
-                  // Shrinks rather than wraps in the half-width button.
-                  label: const FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text('סיום ושליחה', maxLines: 1),
-                  ),
+                  // labelBold keeps it on one line at 1.0x; at large text
+                  // scales it wraps rather than shrinking (#454).
+                  label: const Text('סיום ושליחה'),
                 ),
               ),
             ),
@@ -1253,8 +1255,9 @@ class AddProductWizardState extends State<AddProductWizard> {
 
 }
 
-/// S4-1 / S4-2 — canonical wizard chrome: linear progress bar with right-aligned
-/// "שלב N מתוך 4" + "X% הושלם" copy. Step 4 uses "הושלם" (singular) per spec.
+/// S4-1 / S4-2 — canonical wizard chrome: linear progress bar with the
+/// right-aligned "X% הושלם" label ("שלב N מתוך 4" is the app-bar subtitle since
+/// #473). Step 4 uses "הושלם" (singular) per spec.
 class _WizardProgress extends StatelessWidget {
   final int currentStep;
   final int totalSteps;
