@@ -258,24 +258,25 @@ class _AdminBrandsScreenState extends State<AdminBrandsScreen> {
     );
   }
 
-  // ── Page-header block (TB1 / TB3) ─────────────────────────────────────────
+  // ── Page-header block (TB1 / TB3, §4.1) ───────────────────────────────────
 
   Widget _buildPageHeader() {
+    // §4.1 (#563): RTL start = the right content margin.
     final cs = Theme.of(context).colorScheme;
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.end,
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
           'ניהול מותגים מאושרים',
           style: AppTypography.h1.copyWith(color: cs.primary),
-          textAlign: TextAlign.right,
+          textAlign: TextAlign.start,
         ),
         const SizedBox(height: AppSpacing.unit),
         Text(
           'עדכן ואמת מותגים במאגר הנתונים של הקליניקה',
           style:
               AppTypography.bodyMd.copyWith(color: cs.onSurfaceVariant),
-          textAlign: TextAlign.right,
+          textAlign: TextAlign.start,
         ),
       ],
     );
