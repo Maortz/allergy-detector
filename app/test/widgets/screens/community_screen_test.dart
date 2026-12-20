@@ -71,6 +71,21 @@ class _StaticController extends CommunityReviewController {
   Future<void> reject(String reviewId, String reason) async {}
 }
 
+/// Counts the routes pushed and replaced on the root [Navigator], so the
+/// queue-path tests can check that the all-clear transition runs once (#558).
+class _RouteCountingObserver extends NavigatorObserver {
+  int pushes = 0;
+  int replaces = 0;
+
+  @override
+  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) =>
+      pushes++;
+
+  @override
+  void didReplace({Route<dynamic>? newRoute, Route<dynamic>? oldRoute}) =>
+      replaces++;
+}
+
 /// A [CommunityReviewController] whose queue fetch always throws, simulating a
 /// Supabase network failure during `ReviewQueueService.loadQueue()` (issue
 /// #354). The injected [SupabaseClient] is never hit because [fetchPending] is
@@ -108,11 +123,13 @@ void main() {
       CommunityReviewController? reviewController,
       ThemeData? theme,
       UserProfile? userProfile,
+      List<NavigatorObserver> navigatorObservers = const [],
     }) {
       return MaterialApp(
         // The stat-card accents now resolve from the theme (context.colors /
         // colorScheme), so tests assert against the canonical light theme.
         theme: theme ?? buildAppTheme(),
+        navigatorObservers: navigatorObservers,
         home: Scaffold(
           body: CommunityScreen(
             currentNavIndex: navIndex,
@@ -591,17 +608,76 @@ void main() {
           await tester.pump();
           await tester.pump(const Duration(milliseconds: 350));
 
-          // findsWidgets: the queue all-clear path currently pushes the
-          // screen twice (#558); that is not what this test pins.
-          expect(find.byType(screen), findsWidgets);
+          // Exactly one: the queue all-clear transition runs once (#558).
+          expect(find.byType(screen), findsOneWidget);
           expect(
             find.descendant(
-              of: find.byType(screen).last,
+              of: find.byType(screen),
               matching: find.descendant(
                   of: find.byType(ProfileAvatar), matching: find.text('ד')),
             ),
             findsOneWidget,
           );
+        },
+      );
+    }
+
+    for (final decision in ['approve', 'reject']) {
+      testWidgets(
+        'queue path: $decision on the last item replaces the review route '
+        'with the all-clear screen exactly once (#558)',
+        (tester) async {
+          final observer = _RouteCountingObserver();
+          await tester.pumpWidget(
+            createWidgetUnderTest(
+              navigatorObservers: [observer],
+              reviewController: _StaticController(const [
+                PendingReview(
+                  id: 'r1',
+                  productId: 'p1',
+                  productName: 'מוצר 1',
+                  brandName: 'מותג',
+                  categoryLabel: 'חטיפים',
+                ),
+              ]),
+            ),
+          );
+          await tester.pump();
+
+          await tester.ensureVisible(
+              find.widgetWithText(FilledButton, 'התחל בבדיקה'));
+          await tester.tap(find.widgetWithText(FilledButton, 'התחל בבדיקה'));
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 350));
+          expect(find.byType(CommunityReviewScreen), findsOneWidget);
+          final pushesBefore = observer.pushes;
+          final replacesBefore = observer.replaces;
+
+          if (decision == 'approve') {
+            await tester.ensureVisible(
+                find.widgetWithText(FilledButton, 'אישור מוצר'));
+            await tester.tap(find.widgetWithText(FilledButton, 'אישור מוצר'));
+          } else {
+            // Reject requires a non-empty reason before the callback fires.
+            await tester.enterText(find.byType(TextField), 'מידע שגוי');
+            await tester.pump();
+            await tester.ensureVisible(
+                find.widgetWithText(OutlinedButton, 'פסילת מוצר'));
+            await tester.tap(find.widgetWithText(OutlinedButton, 'פסילת מוצר'));
+          }
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 350));
+
+          // One pushReplacement (review route → all-clear), no extra push.
+          expect(observer.replaces - replacesBefore, 1);
+          expect(observer.pushes - pushesBefore, 0);
+          expect(find.byType(ReviewAllClearScreen), findsOneWidget);
+
+          // Once the transitions settle, it is still the single all-clear
+          // route on top of the hub.
+          await tester.pump(const Duration(seconds: 1));
+          expect(find.byType(ReviewAllClearScreen), findsOneWidget);
+          expect(observer.replaces - replacesBefore, 1);
         },
       );
     }

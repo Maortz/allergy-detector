@@ -115,6 +115,16 @@ class _CommunityScreenState extends State<CommunityScreen> {
   /// the in-memory fallback accumulator below is used instead).
   ReviewQueueService? _reviewQueueService;
 
+  /// The [ReviewQueueService] session whose exhaustion has already been routed
+  /// to [ReviewAllClearScreen]. Finishing the last item reaches the exhausted
+  /// branch of [_onReviewCompleted] twice: once from the approve / reject
+  /// handler (`moreRemain: false`) and once from
+  /// [CommunityReviewScreen.onQueueExhausted]. The second call for the same
+  /// session is ignored so the celebration screen is pushed once (#558). Keyed
+  /// on the service instance: every session gets a fresh service from
+  /// [_startReviewSession], so a new session is never blocked.
+  ReviewQueueService? _allClearShownFor;
+
   /// Re-entry guard for the service-backed start-review flow. Set while
   /// [ReviewQueueService.loadQueue] is in-flight so a double-tap on the
   /// "התחל בבדיקה" CTA cannot spin up two concurrent sessions (issue #356).
@@ -247,11 +257,18 @@ class _CommunityScreenState extends State<CommunityScreen> {
   /// Called by [CommunityReviewScreen] after each approve / reject when the
   /// session is driven by [ReviewQueueService]. Routes to [ReviewNextScreen]
   /// if items remain, or [ReviewAllClearScreen] when the queue is exhausted
-  /// (spec review-all-clear §6.4 / review-next-item §7.1).
+  /// (spec review-all-clear §6.4 / review-next-item §7.1). The all-clear route
+  /// is pushed at most once per session (see [_allClearShownFor], #558).
   void _onReviewCompleted({required bool moreRemain}) {
     if (!mounted) return;
     final service = _reviewQueueService;
     if (!moreRemain || service == null || service.currentItem == null) {
+      // Route a session's exhaustion only once (#558): the last approve /
+      // reject lands here from both its handler and onQueueExhausted.
+      if (service != null) {
+        if (identical(_allClearShownFor, service)) return;
+        _allClearShownFor = service;
+      }
       // Queue exhausted → celebration screen.
       final points = service?.sessionPoints ?? _sessionPoints;
       final scanned = service?.sessionReviewed ?? _sessionReviewed;
@@ -339,6 +356,9 @@ class _CommunityScreenState extends State<CommunityScreen> {
         if (!mounted) return;
         _onReviewCompleted(moreRemain: moreRemain);
       },
+      // Also fires right after the last approve / reject has already routed;
+      // _onReviewCompleted ignores that repeat (#558). Kept so the exiting
+      // review screen never flashes its empty state.
       onQueueExhausted: () => _onReviewCompleted(moreRemain: false),
     );
   }
