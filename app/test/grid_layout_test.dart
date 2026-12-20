@@ -20,6 +20,22 @@ void main() {
       expect(allergenGridColumns(4000), 8);
     });
   });
+  group('wizardAllergenGridColumns (#473)', () {
+    test('keeps 2 columns on phone widths', () {
+      expect(wizardAllergenGridColumns(272), 2);
+      expect(wizardAllergenGridColumns(342), 2);
+      expect(wizardAllergenGridColumns(432), 2);
+    });
+
+    test('adds columns on wide layouts so tiles keep their size', () {
+      expect(wizardAllergenGridColumns(976), 4);
+      expect(wizardAllergenGridColumns(1400), 5);
+    });
+
+    test('never exceeds 6 columns', () {
+      expect(wizardAllergenGridColumns(4000), 6);
+    });
+  });
   group('allergenTileAspectRatio (#454)', () {
     test('is the base ratio at 1.0x', () {
       expect(allergenTileAspectRatio(1.6, 1.0), 1.6);

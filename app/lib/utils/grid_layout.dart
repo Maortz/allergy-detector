@@ -1,4 +1,5 @@
-/// Layout helpers for allergen grids (onboarding + manage-allergens).
+/// Layout helpers for allergen grids (onboarding, manage-allergens and the
+/// add-product wizard).
 ///
 /// Kept out of the widgets so the column math is unit-testable and shared by
 /// both screens (issue #335).
@@ -16,6 +17,18 @@ const double _kAllergenTileTarget = 150;
 /// fill a third of a wide window (issue #335).
 int allergenGridColumns(double width) =>
     (width / _kAllergenTileTarget).floor().clamp(3, 8);
+
+/// Target tile width (logical px) for the add-product wizard's step 3/4
+/// allergen grids, whose tiles are wider than the onboarding ones.
+const double _kWizardAllergenTileTarget = 240;
+
+/// Number of columns for the wizard's step 3/4 allergen grids at [width].
+///
+/// Phones keep the 2-column layout (clamped lower bound); wide viewports add
+/// columns so each tile keeps its phone size instead of stretching to half
+/// the window (issue #473).
+int wizardAllergenGridColumns(double width) =>
+    (width / _kWizardAllergenTileTarget).floor().clamp(2, 6);
 
 /// Grid `childAspectRatio` for allergen tiles at the given [textScale]
 /// (see `textScaleOf`): shrunk as text grows so a tile gets taller instead

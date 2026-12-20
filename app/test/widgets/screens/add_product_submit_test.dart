@@ -127,6 +127,25 @@ void main() {
     expect(find.text('המוצר נוסף בהצלחה!'), findsOneWidget);
   });
 
+  testWidgets('the app-bar ✕ is disabled while a submit is in flight (#473)',
+      (tester) async {
+    final gate = Completer<void>();
+    final service = _FakeProductService(gate: gate);
+    await tester.pumpWidget(host(service));
+    await goToStep4(tester, name: 'מוצר');
+
+    await tester.ensureVisible(find.widgetWithText(ElevatedButton, 'סיום ושליחה'));
+    await tester.tap(find.widgetWithText(ElevatedButton, 'סיום ושליחה'));
+    await tester.pump();
+
+    final close = tester.widget<IconButton>(
+        find.widgetWithIcon(IconButton, Icons.close));
+    expect(close.onPressed, isNull);
+
+    gate.complete();
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('success screen avatar shows the wizard profile initial (#550)',
       (tester) async {
     final service = _FakeProductService();

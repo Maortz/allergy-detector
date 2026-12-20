@@ -199,9 +199,10 @@ void main() {
     expect(find.text('גישה למצלמה נדחתה'), findsOneWidget);
   });
 
-  // Issue #328: the in-app back arrow walks back one wizard step instead of
-  // tearing down the whole route, and preserves data already entered.
-  testWidgets('back arrow returns to the previous step, not step 1',
+  // Issue #328: back walks back one wizard step instead of tearing down the
+  // whole route, and preserves data already entered. Since #473 the app bar
+  // has no back arrow (the ✕ exits), so this is the system back gesture.
+  testWidgets('system back returns to the previous step, not step 1',
       (tester) async {
     await tester.pumpWidget(
       MaterialApp(
@@ -221,7 +222,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('מהם האלרגנים במוצר?'), findsOneWidget);
 
-    await tester.tap(find.byType(BackButton));
+    await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
 
     // Back lands on step 2 (the photo cards), NOT step 1.
@@ -229,7 +230,7 @@ void main() {
     expect(find.text('מהם האלרגנים במוצר?'), findsNothing);
   });
 
-  testWidgets('back arrow preserves data entered on step 1', (tester) async {
+  testWidgets('system back preserves data entered on step 1', (tester) async {
     await tester.pumpWidget(
       MaterialApp(
         localizationsDelegates: _l10n,
@@ -244,7 +245,7 @@ void main() {
     await _completeStep1(tester); // fills name "מוצר בדיקה", advances to step 2
     expect(find.byType(PhotoUploadCard), findsNWidgets(2));
 
-    await tester.tap(find.byType(BackButton));
+    await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
 
     // Back on step 1 with the entered product name still present.
@@ -252,28 +253,28 @@ void main() {
     expect(find.text('מוצר בדיקה'), findsOneWidget);
   });
 
-  // AC#3: from step 1 the back arrow exits the wizard. A clean form exits with
-  // no prompt; a dirty form confirms first.
-  testWidgets('back arrow on a clean step 1 exits the wizard immediately',
+  // AC#3: the app-bar ✕ exits the wizard (#473, formerly the back arrow on
+  // step 1). A clean form exits with no prompt; a dirty form confirms first.
+  testWidgets('✕ on a clean step 1 exits the wizard immediately',
       (tester) async {
     await _pushWizard(tester);
     expect(find.text('הוספת מוצר חדש'), findsOneWidget);
 
-    await tester.tap(find.byType(BackButton));
+    await tester.tap(find.byIcon(Icons.close));
     await tester.pumpAndSettle();
 
     expect(find.text('הוספת מוצר חדש'), findsNothing);
     expect(find.text('open'), findsOneWidget);
   });
 
-  testWidgets('back arrow on a dirty step 1 confirms before exiting',
+  testWidgets('✕ on a dirty step 1 confirms before exiting',
       (tester) async {
     await _pushWizard(tester, brands: _brands);
 
     await tester.enterText(find.byType(TextFormField).last, 'מוצר');
     await tester.pump();
 
-    await tester.tap(find.byType(BackButton));
+    await tester.tap(find.byIcon(Icons.close));
     await tester.pumpAndSettle();
 
     // Confirmation appears; "continue editing" keeps the wizard.
@@ -283,7 +284,7 @@ void main() {
     expect(find.text('הוספת מוצר חדש'), findsOneWidget);
 
     // Back again and confirm → the wizard is popped.
-    await tester.tap(find.byType(BackButton));
+    await tester.tap(find.byIcon(Icons.close));
     await tester.pumpAndSettle();
     await tester.tap(find.text('צא'));
     await tester.pumpAndSettle();
@@ -316,7 +317,7 @@ void main() {
     await tester.enterText(find.byType(TextFormField).last, 'מוצר');
     await tester.pump();
 
-    await tester.tap(find.byType(BackButton));
+    await tester.tap(find.byIcon(Icons.close));
     await tester.pumpAndSettle();
 
     expect(find.text('לצאת מהוספת מוצר?'), findsOneWidget);
@@ -343,7 +344,7 @@ void main() {
     await tester.enterText(find.byType(TextFormField).last, 'מוצר');
     await tester.pump();
 
-    await tester.tap(find.byType(BackButton));
+    await tester.tap(find.byIcon(Icons.close));
     await tester.pumpAndSettle();
     expect(find.text('לצאת מהוספת מוצר?'), findsOneWidget);
 

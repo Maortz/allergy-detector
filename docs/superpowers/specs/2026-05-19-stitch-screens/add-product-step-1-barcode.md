@@ -319,6 +319,8 @@ SizedBox(
 
 9. **Step 2 dep — resolved.** Step 2 (`add-product-step-2-photos.md`) is specced; step 1's "המשך" advances via `_pageController.animateToPage(1)`.
 
+10. **App-bar back arrow — resolved per `_components-glossary.md#wizard-chrome` (#473).** The `chevron_right` back arrow in §2/§3/§5 ("Back tapped") is a Stitch artifact. The canonical wizard bar has only the RTL-trailing ✕ (`close`), which exits the wizard (D-1 confirm when dirty); there is no in-app back on step 1, and steps 2–4 step back with the footer "חזרה" (system back also steps back, #328).
+
 ### 7.10 Implementation deltas — verification pass 2026-05-24 <!-- DIVERGED -->
 
 Spec-parity check of `app/lib/screens/add_product_screen.dart` (step 1 branch — `_buildStep1()`).
