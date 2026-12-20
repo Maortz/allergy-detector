@@ -269,6 +269,71 @@ void main() {
     expect(find.byType(ProductDetailsScreen), findsNothing);
   });
 
+  Future<void> holdLookupAndOpenExitDialog(
+    WidgetTester tester,
+    _FakeProductService service,
+  ) async {
+    service.gates[_known] = Completer<Product?>();
+    await tester.enterText(barcodeField, _known);
+    await tester.pump(DuplicateBarcodeChecker.defaultDebounce);
+    expect(service.lookups, [_known]);
+    await tester.tap(find.byTooltip(AddProductWizardState.wizardCloseTooltip));
+    await tester.pumpAndSettle();
+    expect(find.text('לצאת מהוספת מוצר?'), findsOneWidget);
+    // The lookup resolves while the D-1 exit dialog covers the wizard.
+    service.gates[_known]!.complete(_knownProduct);
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets(
+      'a match while the exit dialog is open does not replace the dialog; '
+      'it redirects once the user keeps editing', (tester) async {
+    final service = newService();
+    final counter = _ReplaceCounter();
+    await tester.pumpWidget(host(service, observers: [counter]));
+    await openWizard(tester);
+
+    await holdLookupAndOpenExitDialog(tester, service);
+
+    // The dialog is still up over the wizard; nothing was replaced.
+    expect(find.text('לצאת מהוספת מוצר?'), findsOneWidget);
+    expect(find.byType(AddProductWizard), findsOneWidget);
+    expect(find.byType(ProductDetailsScreen), findsNothing);
+    expect(counter.replaces, 0);
+
+    await tester.tap(find.text('המשך עריכה'));
+    await tester.pumpAndSettle();
+
+    expect(counter.replaces, 1);
+    expect(find.byType(ProductDetailsScreen), findsOneWidget);
+    expect(find.byType(AddProductWizard), findsNothing);
+    expect(find.text(_toastCopy), findsOneWidget);
+
+    // The wizard itself was replaced: back returns to the launcher.
+    Navigator.of(tester.element(find.byType(ProductDetailsScreen))).pop();
+    await tester.pumpAndSettle();
+    expect(find.text('פתח אשף'), findsOneWidget);
+    expect(find.byType(AddProductWizard), findsNothing);
+  });
+
+  testWidgets('a match while the exit dialog is open is dropped when the user '
+      'exits', (tester) async {
+    final service = newService();
+    final counter = _ReplaceCounter();
+    await tester.pumpWidget(host(service, observers: [counter]));
+    await openWizard(tester);
+
+    await holdLookupAndOpenExitDialog(tester, service);
+    await tester.tap(find.text('צא'));
+    await tester.pumpAndSettle();
+
+    expect(counter.replaces, 0);
+    expect(find.text('פתח אשף'), findsOneWidget);
+    expect(find.byType(AddProductWizard), findsNothing);
+    expect(find.byType(ProductDetailsScreen), findsNothing);
+    expect(find.byType(SnackBar), findsNothing);
+  });
+
   testWidgets('a second match during the transition does not redirect twice',
       (tester) async {
     final service = newService();

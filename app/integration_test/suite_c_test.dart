@@ -268,6 +268,12 @@ void main() {
       await pumpUntilGone(tester, find.byType(AddProductWizard));
       expect(find.text(AddProductPage.duplicateRedirectToast), findsOneWidget);
       expect(find.byType(AddProductWizard), findsNothing);
+      // The details are the typed barcode's product, not just any product.
+      const expected = E2eProducts.containsPeanut;
+      expect(expected.barcode, E2eBarcodes.known);
+      final details = tester.widget<ProductDetailsScreen>(find.byType(ProductDetailsScreen));
+      expect(details.product.id, expected.id);
+      expect(find.text(expected.nameHe), findsWidgets);
       await takeShot(tester, SuiteCShots.add05Redirect);
     });
   });

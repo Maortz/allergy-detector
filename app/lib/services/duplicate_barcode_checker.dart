@@ -67,7 +67,8 @@ class DuplicateBarcodeChecker {
     try {
       product = await _lookup(barcode);
     } catch (e, st) {
-      debugPrint('duplicate-barcode lookup ($barcode) failed: $e\n$st');
+      // No barcode in the message: user input stays out of release logs.
+      debugPrint('duplicate-barcode lookup failed: $e\n$st');
       return;
     }
     // Outside the try: a bug in the callback must surface, not be swallowed

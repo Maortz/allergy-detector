@@ -126,6 +126,13 @@ class AddProductWizardState extends State<AddProductWizard> {
   /// match during the route transition cannot push another details route.
   bool _redirectedToExisting = false;
 
+  /// A duplicate that matched while another route (the D-1 exit dialog, the
+  /// add-brand dialog, the brand dropdown) covered the wizard. Redirecting
+  /// then would replace that overlay instead of the wizard, so the redirect
+  /// waits until the wizard is the current route again
+  /// ([didChangeDependencies]). Cleared whenever the barcode changes.
+  Product? _deferredDuplicate;
+
   /// Local, mutable copy of the injected vendor list so a vendor created inline
   /// (#266) immediately appears in the dropdown.
   late List<String> _brands;
@@ -255,6 +262,23 @@ class AddProductWizardState extends State<AddProductWizard> {
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Subscribes to the route's isCurrent, so closing an overlay re-runs this
+    // and a deferred duplicate redirect (#507) can fire.
+    final isCurrent = ModalRoute.isCurrentOf(context) ?? false;
+    final deferred = _deferredDuplicate;
+    if (isCurrent && deferred != null) {
+      _deferredDuplicate = null;
+      // Navigating during build is not allowed; redirect after this frame.
+      // [_redirectToExistingProduct] re-checks every guard at that point.
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => _redirectToExistingProduct(deferred),
+      );
+    }
+  }
+
+  @override
   void didUpdateWidget(AddProductWizard oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (!identical(oldWidget.brands, widget.brands)) {
@@ -344,7 +368,14 @@ class AddProductWizardState extends State<AddProductWizard> {
     if (_barcodeController.text == barcode) return;
     setState(() => _barcodeController.text = barcode);
     // Scans (and E2E-injected barcodes) skip the typing debounce (§7.5).
-    _duplicateChecker.check(barcode, immediate: true);
+    _checkDuplicate(barcode, immediate: true);
+  }
+
+  /// Feeds the step-1 barcode to the §7.5 duplicate lookup. A new value
+  /// supersedes any redirect still waiting for an overlay to close.
+  void _checkDuplicate(String barcode, {bool immediate = false}) {
+    _deferredDuplicate = null;
+    _duplicateChecker.check(barcode, immediate: immediate);
   }
 
   /// Spec §5 "Product already in DB" / §7.5 (#507): the step-1 barcode belongs
@@ -353,8 +384,18 @@ class AddProductWizardState extends State<AddProductWizard> {
   /// form. `pushReplacement` bypasses the wizard's [PopScope], so no exit
   /// dialog appears. Runs at most once, and only while still on step 1 (a
   /// later redirect would throw away the user's step 2-4 input).
+  ///
+  /// `pushReplacement` replaces the topmost route, so while an overlay covers
+  /// the wizard the redirect is deferred to [_deferredDuplicate] and retried
+  /// once the wizard is current again. If the overlay ends the wizard (D-1
+  /// "צא") the redirect is dropped; the step-4 `23505` banner stays the
+  /// fallback.
   void _redirectToExistingProduct(Product product) {
     if (!mounted || _redirectedToExisting || _currentStep != 1) return;
+    if (!(ModalRoute.isCurrentOf(context) ?? false)) {
+      _deferredDuplicate = product;
+      return;
+    }
     _redirectedToExisting = true;
     final navigator = Navigator.of(context);
     final messenger = ScaffoldMessenger.of(context);
@@ -767,7 +808,7 @@ class AddProductWizardState extends State<AddProductWizard> {
             // lookup (debounced).
             onChanged: (value) {
               setState(() {});
-              _duplicateChecker.check(value);
+              _checkDuplicate(value);
             },
             decoration: const InputDecoration(
               labelText: 'מספר ברקוד (ידני)',

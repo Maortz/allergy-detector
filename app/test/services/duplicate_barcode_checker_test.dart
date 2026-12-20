@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:app/models/product.dart';
 import 'package:app/services/duplicate_barcode_checker.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 const _known = '2990428000003';
@@ -214,6 +215,25 @@ void main() {
 
       checker.dispose();
     }
+  });
+
+  testWidgets('the failure log does not contain the barcode', (tester) async {
+    final logs = <String>[];
+    final original = debugPrint;
+    debugPrint = (String? message, {int? wrapWidth}) => logs.add('$message');
+    addTearDown(() => debugPrint = original);
+    final checker = DuplicateBarcodeChecker(
+      lookup: (_) async => throw Exception('offline'),
+      onDuplicate: (_) {},
+    );
+
+    checker.check(_known, immediate: true);
+    await tester.pump();
+    checker.dispose();
+    debugPrint = original;
+
+    expect(logs, isNotEmpty);
+    expect(logs.any((line) => line.contains(_known)), isFalse);
   });
 
   testWidgets('dispose cancels pending and in-flight lookups', (tester) async {
