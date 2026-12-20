@@ -256,7 +256,7 @@ SizedBox(
 |---|---|---|
 | Default / camera live | Screen loads | Camera preview active, scan line animating, barcode field empty |
 | Scanning active | Camera sees barcode | Auto-populates barcode field; may auto-advance if product found in DB |
-| Product already in DB | Barcode scan/entry matches existing product | Show in-screen alert/snackbar: product exists, offer to view instead of add (exact UX TBD — see §7.5) |
+| Product already in DB | Barcode scan/entry matches existing product | Wizard is replaced (`pushReplacement`) by that product's `ProductDetailsScreen` with the §7.5 toast; typed barcodes are looked up after a 500 ms pause, scans at once, GTIN lengths (8/12/13/14) only (#507) |
 | Barcode field — focused | User taps field | Border → `#00478D` + 1 pt focus ring; keyboard opens |
 | Barcode field — populated (auto) | Scanner detected barcode | Field text = detected barcode string; camera may pause/dim |
 | Product name — focused | User taps field | Border → `#00478D`, keyboard opens |
@@ -341,7 +341,7 @@ Aligned: `Directionality(rtl)` wraps the wizard; step state is tracked via `_cur
 | S1-9 | Step-counter footer label "שלב 1 מתוך 4", Inter Medium 12 pt, `#727783`, centred | Absent |
 | S1-10 | "חזרה" back / close icon in app bar, `close` icon (✕) in trailing | `AppBar` uses default back button (drawer icon) — no explicit close/back wiring |
 | S1-11 | Field validation: product name + brand required; error copy below fields; continue disabled until valid | No validation logic; `_nextStep()` always advances |
-| S1-12 | Duplicate-barcode detection: on match navigate to product detail with SnackBar | Not implemented |
+| S1-12 | Duplicate-barcode detection: on match navigate to product detail with SnackBar | Implemented (#507): `DuplicateBarcodeChecker` (`services/duplicate_barcode_checker.dart`) calls `ProductService.searchProduct`; match → `pushReplacement` to `ProductDetailsScreen` + `AppToast.info` "המוצר כבר קיים במאגר. הנה הפרטים שלו." with a "דווח על טעות" action to `FeedbackScreen`; lookup errors stay silent on step 1 (step-4 `23505` banner is the fallback) |
 | S1-13 | "אחר…" brand free-text expansion | Not implemented (no "אחר…" option in dropdown) |
 | S1-14 | Camera unavailable degraded placeholder with `Icons.no_photography` | Not implemented (generic placeholder only, no camera-unavailable logic) |
 

@@ -23,6 +23,7 @@ import 'package:app/screens/my_reviews_screen.dart';
 import 'package:app/screens/product_details.dart';
 import 'package:app/screens/review_all_clear_screen.dart';
 import 'package:app/screens/review_next_screen.dart';
+import 'package:app/services/duplicate_barcode_checker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
@@ -228,9 +229,27 @@ void main() {
       expect(await suiteDb.productsWithBarcode(SuiteCData.add04Barcode), 1);
     });
 
-    testWidgets('ADD-05 an existing fixture barcode never creates a second product', (tester) async {
+    testWidgets('ADD-05 step-1 lookup offline: submit still refuses a second product', (tester) async {
+      addTearDown(E2eBackend.network.comeBack);
       final before = await suiteDb.productCount();
-      final w = await _wizardToStep4(tester, E2eBarcodes.known, 'ADD-05');
+      await E2eApp.launch(tester, persona: E2ePersona.peanutMilk);
+      final w = AddProductPage(tester);
+      await w.openFromCommunity();
+      // #507: with the backend down the step-1 duplicate lookup fails silently,
+      // so the wizard stays open and only the submit-time 23505 guard is left.
+      E2eBackend.network.goDown();
+      await w.enterBarcode(E2eBarcodes.known);
+      await tester.pump(DuplicateBarcodeChecker.defaultDebounce * 4);
+      expect(w.step(1), findsOneWidget);
+      E2eBackend.network.comeBack();
+      await w.enterName(SuiteCData.productName('ADD-05'));
+      await w.addBrandByName(_brand);
+      await w.waitForDialogClosed();
+      await w.continueTo(2);
+      await w.skipPhotos();
+      await w.toggleContains(_peanut);
+      await w.continueTo(4);
+      await w.toggleMayContain(_milk);
       await w.submit();
       await pumpUntilFound(tester, find.text(AddProductPage.duplicateError));
       expect(w.step(4), findsOneWidget);
@@ -240,13 +259,13 @@ void main() {
       expect(await suiteDb.productCount(), before);
     });
 
-    // Skipped: spec divergence, see #507.
-    testWidgets('ADD-05 (redirect) a known barcode in step 1 opens its details with the §7.5 toast', skip: true, (tester) async {
+    testWidgets('ADD-05 (redirect) a known barcode in step 1 opens its details with the §7.5 toast', (tester) async {
       await E2eApp.launch(tester, persona: E2ePersona.peanutMilk);
       final w = AddProductPage(tester);
       await w.openFromCommunity();
       await w.enterBarcode(E2eBarcodes.known);
       await pumpUntilFound(tester, find.byType(ProductDetailsScreen));
+      await pumpUntilGone(tester, find.byType(AddProductWizard));
       expect(find.text(AddProductPage.duplicateRedirectToast), findsOneWidget);
       expect(find.byType(AddProductWizard), findsNothing);
       await takeShot(tester, SuiteCShots.add05Redirect);
