@@ -1006,34 +1006,34 @@ class AddProductWizardState extends State<AddProductWizard> {
   Widget _buildStep3Grid(List<Allergen> allergens) {
     return LayoutBuilder(
       builder: (context, constraints) => GridView.count(
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      // Phones keep 2 columns; wide layouts add columns so tiles don't
-      // stretch (#473).
-      crossAxisCount: wizardAllergenGridColumns(constraints.maxWidth),
-      mainAxisSpacing: AppSpacing.sm,
-      crossAxisSpacing: AppSpacing.sm,
-      childAspectRatio: allergenTileAspectRatio(1.6, textScaleOf(context)),
-      children: allergens.map((allergen) {
-        final isSelected = _selectedContains.contains(allergen.id);
-        return E2ETarget(
-          id: AppKeys.wizardContainsAllergen(allergen.id),
-          child: AllergenCard(
-            allergen: allergen,
-            isSelected: isSelected,
-            onTap: () {
-              setState(() {
-                if (isSelected) {
-                  _selectedContains.remove(allergen.id);
-                } else {
-                  _selectedContains.add(allergen.id);
-                }
-                _submitError = null;
-              });
-            },
-          ),
-        );
-      }).toList(),
+        shrinkWrap: true,
+        physics: const NeverScrollableScrollPhysics(),
+        // Phones keep 2 columns; wide layouts add columns so tiles don't
+        // stretch (#473).
+        crossAxisCount: wizardAllergenGridColumns(constraints.maxWidth),
+        mainAxisSpacing: AppSpacing.sm,
+        crossAxisSpacing: AppSpacing.sm,
+        childAspectRatio: allergenTileAspectRatio(1.6, textScaleOf(context)),
+        children: allergens.map((allergen) {
+          final isSelected = _selectedContains.contains(allergen.id);
+          return E2ETarget(
+            id: AppKeys.wizardContainsAllergen(allergen.id),
+            child: AllergenCard(
+              allergen: allergen,
+              isSelected: isSelected,
+              onTap: () {
+                setState(() {
+                  if (isSelected) {
+                    _selectedContains.remove(allergen.id);
+                  } else {
+                    _selectedContains.add(allergen.id);
+                  }
+                  _submitError = null;
+                });
+              },
+            ),
+          );
+        }).toList(),
       ),
     );
   }
@@ -1218,37 +1218,37 @@ class AddProductWizardState extends State<AddProductWizard> {
   Widget _buildStep4Grid(List<Allergen> allergens) {
     return LayoutBuilder(
       builder: (context, constraints) => GridView.count(
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      // Phones keep 2 columns; wide layouts add columns so tiles don't
-      // stretch (#473).
-      crossAxisCount: wizardAllergenGridColumns(constraints.maxWidth),
-      mainAxisSpacing: AppSpacing.sm,
-      crossAxisSpacing: AppSpacing.sm,
-      childAspectRatio: allergenTileAspectRatio(1.6, textScaleOf(context)),
-      children: allergens.map((allergen) {
-        final isLocked = _selectedContains.contains(allergen.id);
-        final isSelected = _selectedMayContain.contains(allergen.id);
-        return E2ETarget(
-          id: AppKeys.wizardMayContainAllergen(allergen.id),
-          child: AllergenCard(
-            allergen: allergen,
-            isSelected: isSelected,
-            locked: isLocked,
-            onTap: isLocked
-                ? null
-                : () {
-                    setState(() {
-                      if (isSelected) {
-                        _selectedMayContain.remove(allergen.id);
-                      } else {
-                        _selectedMayContain.add(allergen.id);
-                      }
-                    });
-                  },
-          ),
-        );
-      }).toList(),
+        shrinkWrap: true,
+        physics: const NeverScrollableScrollPhysics(),
+        // Phones keep 2 columns; wide layouts add columns so tiles don't
+        // stretch (#473).
+        crossAxisCount: wizardAllergenGridColumns(constraints.maxWidth),
+        mainAxisSpacing: AppSpacing.sm,
+        crossAxisSpacing: AppSpacing.sm,
+        childAspectRatio: allergenTileAspectRatio(1.6, textScaleOf(context)),
+        children: allergens.map((allergen) {
+          final isLocked = _selectedContains.contains(allergen.id);
+          final isSelected = _selectedMayContain.contains(allergen.id);
+          return E2ETarget(
+            id: AppKeys.wizardMayContainAllergen(allergen.id),
+            child: AllergenCard(
+              allergen: allergen,
+              isSelected: isSelected,
+              locked: isLocked,
+              onTap: isLocked
+                  ? null
+                  : () {
+                      setState(() {
+                        if (isSelected) {
+                          _selectedMayContain.remove(allergen.id);
+                        } else {
+                          _selectedMayContain.add(allergen.id);
+                        }
+                      });
+                    },
+            ),
+          );
+        }).toList(),
       ),
     );
   }
