@@ -22,7 +22,12 @@ import 'profile_avatar.dart';
 ///
 /// When [onProfilePressed] is null the avatar is decorative (not a button).
 class BrandAppBar extends StatelessWidget implements PreferredSizeWidget {
-  const BrandAppBar({super.key, this.profile, this.onProfilePressed});
+  const BrandAppBar({
+    super.key,
+    this.profile,
+    this.onProfilePressed,
+    this.leading,
+  });
 
   static const String brandText = 'בטוח לאכול';
   static const String menuTooltip = 'תפריט';
@@ -33,6 +38,11 @@ class BrandAppBar extends StatelessWidget implements PreferredSizeWidget {
 
   /// Called when the avatar is tapped. Null makes the avatar decorative.
   final VoidCallback? onProfilePressed;
+
+  /// Optional leading widget (RTL: right of the brand text), e.g. a
+  /// [BackButton] on a pushed route that has no drawer to leave by (#481).
+  /// Null keeps the bar without a leading control.
+  final Widget? leading;
 
   @override
   Size get preferredSize => const Size.fromHeight(kToolbarHeight);
@@ -62,6 +72,7 @@ class BrandAppBar extends StatelessWidget implements PreferredSizeWidget {
         scaffold != null && (scaffold.hasDrawer || scaffold.hasEndDrawer);
     return AppBar(
       automaticallyImplyLeading: false,
+      leading: leading,
       centerTitle: false,
       backgroundColor: colorScheme.surfaceContainer,
       surfaceTintColor: Colors.transparent,
