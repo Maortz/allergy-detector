@@ -304,6 +304,9 @@ from the prior `ActiveSearchScreen` if necessary). Pushed as a full-screen route
 over `SearchScanScreen` (passive search bar tap target → push → overlay). The
 overlay owns its `TextEditingController` and lifecycle.
 
+### 7.10 Title alignment — resolved per DD-15 (#477)
+§2.1 places the title "חיפוש מוצרים" in the centre under a "Search / title bar" variant. That variant is not in `_components-glossary.md#app-bar`, and DD-15 limits app bars to the brand, detail and wizard variants, all with the title on the RTL-leading (right) side and never centred. Since #477 the app theme defaults to `centerTitle: false`, so this title sits on the right; the centred title in §2.1 is a Stitch artifact.
+
 ---
 
 ### 7.9 Implementation deltas — verification pass 2026-05-24 <!-- DIVERGED -->

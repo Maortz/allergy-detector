@@ -23,7 +23,6 @@ void main() {
       );
 
   goldenCases('allergen_management', <GoldenCase>[
-    // divergence: #477 centred title (DD-15).
     GoldenCase('populated', () => manage(GoldenFixtures.catalog)),
     GoldenCase(
       'catalog_error',
