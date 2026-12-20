@@ -6,8 +6,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:app/models/allergen.dart';
 import 'package:app/models/product.dart';
+import 'package:app/models/user_profile.dart';
 import 'package:app/screens/add_product_screen.dart';
 import 'package:app/services/product_service.dart';
+import 'package:app/widgets/profile_avatar.dart';
 
 class _FakeProductService extends ProductService {
   _FakeProductService({this.error = false, this.gate})
@@ -57,7 +59,7 @@ void main() {
     Allergen(id: 'a0000000-0000-0000-0000-000000000002', nameHe: 'ביצים'),
   ];
   const brands = ['תנובה', 'שטראוס'];
-  Widget host(ProductService service) => MaterialApp(
+  Widget host(ProductService service, {UserProfile? profile}) => MaterialApp(
         localizationsDelegates: const [
           GlobalMaterialLocalizations.delegate,
           GlobalWidgetsLocalizations.delegate,
@@ -66,6 +68,7 @@ void main() {
           allergens: catalog,
           brands: brands,
           productService: service,
+          profile: profile,
         ),
       );
 
@@ -122,6 +125,29 @@ void main() {
     expect(service.calls, 1);
     expect(service.lastName, 'מוצר בדיקה');
     expect(find.text('המוצר נוסף בהצלחה!'), findsOneWidget);
+  });
+
+  testWidgets('success screen avatar shows the wizard profile initial (#550)',
+      (tester) async {
+    final service = _FakeProductService();
+    await tester.pumpWidget(host(service,
+        profile: const UserProfile(displayName: 'דניאל')));
+    await goToStep4(tester, name: 'מוצר בדיקה');
+
+    await tester.ensureVisible(find.widgetWithText(ElevatedButton, 'סיום ושליחה'));
+    await tester.tap(find.widgetWithText(ElevatedButton, 'סיום ושליחה'));
+    await tester.pump();
+    await tester.pumpAndSettle();
+
+    expect(find.text('המוצר נוסף בהצלחה!'), findsOneWidget);
+    final avatar = find.byType(ProfileAvatar);
+    expect(avatar, findsOneWidget);
+    expect(find.descendant(of: avatar, matching: find.text('ד')),
+        findsOneWidget);
+    expect(find.descendant(of: avatar, matching: find.byIcon(Icons.person)),
+        findsNothing);
+    // Still decorative: no profile button on the success brand bar.
+    expect(find.byTooltip('פרופיל'), findsNothing);
   });
 
   testWidgets('failed submit shows an inline error and stays on the wizard',

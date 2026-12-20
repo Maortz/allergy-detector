@@ -7,6 +7,7 @@ import '../core/app_keys.dart';
 import '../core/app_services.dart';
 import '../core/app_services_scope.dart';
 import '../models/allergen.dart';
+import '../models/user_profile.dart';
 import '../services/image_service.dart';
 import '../services/photo_upload_service.dart';
 import '../services/product_service.dart';
@@ -58,6 +59,11 @@ class AddProductWizard extends StatefulWidget {
   /// and a fresh [ScannerService] is created in [State.initState].
   final ScannerService? scannerService;
 
+  /// The signed-in user's profile, forwarded to [AddProductSuccessScreen] so
+  /// its DD-8 brand-bar avatar shows the user's initial or photo (#550). Null
+  /// keeps the person-icon fallback.
+  final UserProfile? profile;
+
   /// Optional factory wrapping the [MobileScanner] widget. In production this is
   /// null and the real [MobileScanner] is mounted; tests inject a no-op builder
   /// to avoid platform-channel camera init in the test VM.
@@ -76,6 +82,7 @@ class AddProductWizard extends StatefulWidget {
     this.photoUploadService,
     this.onReturnToCommunity,
     this.scannerService,
+    this.profile,
     this.mobileScannerBuilder,
   });
 
@@ -401,6 +408,7 @@ class AddProductWizardState extends State<AddProductWizard> {
       Navigator.of(context).pushReplacement(
         MaterialPageRoute(
           builder: (ctx) => AddProductSuccessScreen(
+            profile: widget.profile,
             onReturnToCommunity: widget.onReturnToCommunity ??
                 () => Navigator.of(ctx).maybePop(),
           ),
