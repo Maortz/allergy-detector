@@ -468,6 +468,7 @@ class MainContainerState extends State<MainContainer> {
       MaterialPageRoute(
         builder: (_) => AdminBrandsScreen(
           client: Supabase.instance.client,
+          profile: widget.userProfile,
           onLogout: _onAdminBrandsLogout,
           onDestinationSelected: _onPushedAdminDestinationSelected,
         ),

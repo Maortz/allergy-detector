@@ -20,10 +20,14 @@ void main() {
   setUp(goldenAppSetUp);
 
   Widget brands(GoldenBrandService service, {bool isAdmin = true}) =>
-      AdminBrandsScreen.testable(brandService: service, isAdmin: isAdmin);
+      AdminBrandsScreen.testable(
+        brandService: service,
+        isAdmin: isAdmin,
+        profile: GoldenFixtures.adminUser,
+      );
 
   goldenCases('admin_brands', <GoldenCase>[
-    // divergence: #481 two menu icons, no brand bar, left-aligned add button, cramped phone rows.
+    // divergence: #481 cramped phone rows (brand bar + add button fixed).
     GoldenCase(
       'populated',
       () => brands(GoldenBrandService(brands: GoldenFixtures.brands)),
