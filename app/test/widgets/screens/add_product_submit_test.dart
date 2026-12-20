@@ -146,6 +146,75 @@ void main() {
     await tester.pumpAndSettle();
   });
 
+  // #554: system / predictive back is ignored while the step-4 submit is in
+  // flight, like the disabled footer "חזרה" and app-bar ✕. Stepping back to
+  // step 3 mid-submit would hide a failure's error banner (built on step 4).
+  testWidgets('system back is ignored while a submit is in flight (#554)',
+      (tester) async {
+    final gate = Completer<void>();
+    final service = _FakeProductService(gate: gate);
+    await tester.pumpWidget(host(service));
+    await goToStep4(tester, name: 'מוצר');
+
+    await tester.ensureVisible(find.widgetWithText(ElevatedButton, 'סיום ושליחה'));
+    await tester.tap(find.widgetWithText(ElevatedButton, 'סיום ושליחה'));
+    await tester.pump();
+
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+
+    // Still on step 4 with the submit spinner: back did not step to step 3.
+    expect(find.text('שלב 4 מתוך 4'), findsOneWidget);
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+
+    gate.complete();
+    await tester.pumpAndSettle();
+    expect(service.calls, 1);
+    expect(find.text('המוצר נוסף בהצלחה!'), findsOneWidget);
+  });
+
+  testWidgets(
+      'a submit that fails after an ignored system back shows its error on step 4 (#554)',
+      (tester) async {
+    final gate = Completer<void>();
+    final service = _FakeProductService(error: true, gate: gate);
+    await tester.pumpWidget(host(service));
+    await goToStep4(tester, name: 'מוצר');
+
+    await tester.ensureVisible(find.widgetWithText(ElevatedButton, 'סיום ושליחה'));
+    await tester.tap(find.widgetWithText(ElevatedButton, 'סיום ושליחה'));
+    await tester.pump();
+
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+
+    gate.complete();
+    await tester.pump();
+    await tester.pump();
+
+    expect(find.text('שלב 4 מתוך 4'), findsOneWidget);
+    expect(find.text('אירעה שגיאה בשמירת המוצר. נסה שוב.'), findsOneWidget);
+    expect(find.widgetWithText(ElevatedButton, 'סיום ושליחה'), findsOneWidget);
+  });
+
+  testWidgets('system back still steps back from step 4 after a failed submit',
+      (tester) async {
+    final service = _FakeProductService(error: true);
+    await tester.pumpWidget(host(service));
+    await goToStep4(tester, name: 'מוצר');
+
+    await tester.ensureVisible(find.widgetWithText(ElevatedButton, 'סיום ושליחה'));
+    await tester.tap(find.widgetWithText(ElevatedButton, 'סיום ושליחה'));
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('אירעה שגיאה בשמירת המוצר. נסה שוב.'), findsOneWidget);
+
+    // The guard lifts once the submit settles: back works again.
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('שלב 3 מתוך 4'), findsOneWidget);
+  });
+
   testWidgets('success screen avatar shows the wizard profile initial (#550)',
       (tester) async {
     final service = _FakeProductService();
