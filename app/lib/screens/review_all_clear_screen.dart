@@ -43,10 +43,9 @@ class ReviewAllClearScreen extends StatelessWidget {
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
-        // Spec §4.1: the page is the lowest container surface, not the
-        // page-grey background token. The bar is the shared BrandAppBar's
-        // `surfaceContainer`; matching the spec's white bar on every
-        // brand-bar screen is #557.
+        // Spec §4.1: the page is the lowest container surface (white), not
+        // the page-grey background token. The shared BrandAppBar is white
+        // too, separated from the page by its 1 pt hairline (#557).
         backgroundColor: colorScheme.surfaceContainerLowest,
         // DD-8 brand bar (#476): "בטוח לאכול" on the RTL-leading side and the
         // user's avatar on the trailing side, via the shared BrandAppBar. The

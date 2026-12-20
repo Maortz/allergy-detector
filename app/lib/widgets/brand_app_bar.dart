@@ -21,6 +21,9 @@ import 'profile_avatar.dart';
 /// is set, the [AppBar] does not auto-inject a second end-drawer button.
 ///
 /// When [onProfilePressed] is null the avatar is decorative (not a button).
+///
+/// Surface: the theme's app-bar background (white in light, glossary
+/// `#app-bar`) with a 1 pt `outlineVariant` bottom hairline (#557).
 class BrandAppBar extends StatelessWidget implements PreferredSizeWidget {
   const BrandAppBar({
     super.key,
@@ -74,7 +77,11 @@ class BrandAppBar extends StatelessWidget implements PreferredSizeWidget {
       automaticallyImplyLeading: false,
       leading: leading,
       centerTitle: false,
-      backgroundColor: colorScheme.surfaceContainer,
+      // Surface comes from the theme's appBarTheme (white
+      // surfaceContainerLowest in light, surfaceContainerLow in dark), like
+      // the detail and wizard bars, plus a 1 pt outlineVariant bottom
+      // hairline (glossary #app-bar, #557).
+      shape: Border(bottom: BorderSide(color: colorScheme.outlineVariant)),
       surfaceTintColor: Colors.transparent,
       elevation: 0,
       title: Text(
