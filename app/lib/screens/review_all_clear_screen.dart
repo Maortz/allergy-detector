@@ -1,11 +1,13 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import '../models/user_profile.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_typography.dart';
 import '../widgets/bento_card.dart';
 import '../widgets/bottom_nav_bar.dart';
+import '../widgets/brand_app_bar.dart';
 import 'main_container.dart';
 
 /// Terminal celebration screen shown when the community review queue is
@@ -20,12 +22,17 @@ class ReviewAllClearScreen extends StatelessWidget {
   /// [MainContainer.switchToTab].
   final ValueChanged<int>? onNavTap;
 
+  /// Profile shown in the DD-8 brand-bar avatar (#476). Null renders the
+  /// person-icon fallback. The avatar is decorative (not a button).
+  final UserProfile? profile;
+
   const ReviewAllClearScreen({
     super.key,
     this.totalPointsEarned = 0,
     this.productsScanned = 0,
     this.onReturnHome,
     this.onNavTap,
+    this.profile,
   });
 
   void _goHome() => onReturnHome?.call();
@@ -36,25 +43,16 @@ class ReviewAllClearScreen extends StatelessWidget {
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
-        // Spec §4.1: brand-bar variant — both page surface and bar are
-        // the lowest container surface, not the page-grey background token.
+        // Spec §4.1: the page is the lowest container surface, not the
+        // page-grey background token. The bar is the shared BrandAppBar's
+        // `surfaceContainer`; matching the spec's white bar on every
+        // brand-bar screen is #557.
         backgroundColor: colorScheme.surfaceContainerLowest,
-        appBar: AppBar(
-          automaticallyImplyLeading: false,
-          backgroundColor: colorScheme.surfaceContainerLowest,
-          elevation: 0,
-          centerTitle: true,
-          title: Text(
-            'בטוח לאכול',
-            // Brand-bar variant per spec §4.1 + _components-glossary #app-bar:
-            // Inter Medium 16pt in the primary colour, not Public Sans h3 black.
-            style: AppTypography.labelBold.copyWith(
-              color: colorScheme.primary,
-              fontWeight: FontWeight.w500,
-              fontSize: 16,
-            ),
-          ),
-        ),
+        // DD-8 brand bar (#476): "בטוח לאכול" on the RTL-leading side and the
+        // user's avatar on the trailing side, via the shared BrandAppBar. The
+        // menu shows only when the Scaffold has a drawer, so this pushed
+        // route shows brand + decorative avatar (as add-product-success, #474).
+        appBar: BrandAppBar(profile: profile),
         body: SafeArea(
           child: SingleChildScrollView(
             padding: const EdgeInsets.symmetric(

@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import '../models/review_queue_item.dart';
+import '../models/user_profile.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_typography.dart';
+import '../widgets/brand_app_bar.dart';
 import '../widgets/skeleton_box.dart';
 
 // ---------------------------------------------------------------------------
@@ -42,6 +44,10 @@ class ReviewNextScreen extends StatefulWidget {
   /// Fired when the user taps "חזרה לדף הבית".
   final VoidCallback? onGoHome;
 
+  /// Profile shown in the DD-8 brand-bar avatar (#476). Null renders the
+  /// person-icon fallback. The avatar is decorative (not a button).
+  final UserProfile? profile;
+
   const ReviewNextScreen({
     super.key,
     this.pointsEarned = 0,
@@ -51,6 +57,7 @@ class ReviewNextScreen extends StatefulWidget {
     this.onCheckNow,
     this.onSkip,
     this.onGoHome,
+    this.profile,
   });
 
   @override
@@ -83,20 +90,11 @@ class _ReviewNextScreenState extends State<ReviewNextScreen> {
       textDirection: TextDirection.rtl,
       child: Scaffold(
         backgroundColor: colorScheme.surfaceContainerLow,
-        appBar: AppBar(
-          automaticallyImplyLeading: false,
-          backgroundColor: colorScheme.surfaceContainerLowest,
-          elevation: 0,
-          centerTitle: true,
-          title: Text(
-            'בטוח לאכול',
-            style: AppTypography.labelBold.copyWith(
-              color: colorScheme.primary,
-              fontWeight: FontWeight.w500,
-              fontSize: 16,
-            ),
-          ),
-        ),
+        // DD-8 brand bar (#476): "בטוח לאכול" on the RTL-leading side and the
+        // user's avatar on the trailing side, via the shared BrandAppBar. The
+        // menu shows only when the Scaffold has a drawer, so this pushed
+        // route shows brand + decorative avatar (as add-product-success, #474).
+        appBar: BrandAppBar(profile: widget.profile),
         // No bottomNavigationBar — spec §7.1.
         body: SafeArea(
           child: SingleChildScrollView(

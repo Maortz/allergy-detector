@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../models/allergen.dart';
 import '../models/pending_review.dart';
 import '../models/review_queue_item.dart';
+import '../models/user_profile.dart';
 import '../services/community_review_controller.dart';
 import '../theme/app_breakpoints.dart';
 import '../theme/app_colors.dart';
@@ -79,6 +80,10 @@ class CommunityScreen extends StatefulWidget {
   /// approved review's bump to `אומתו בהצלחה` shows without a full reload.
   final VoidCallback? onReviewCompleted;
 
+  /// The signed-in profile, forwarded to the review terminal screens'
+  /// DD-8 brand-bar avatar (#476). Null keeps the person-icon fallback.
+  final UserProfile? userProfile;
+
   const CommunityScreen({
     super.key,
     required this.currentNavIndex,
@@ -94,6 +99,7 @@ class CommunityScreen extends StatefulWidget {
     this.verifiedCount,
     this.addedCount,
     this.onReviewCompleted,
+    this.userProfile,
   });
 
   @override
@@ -219,6 +225,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
     Navigator.of(context).pushReplacement(
       MaterialPageRoute<void>(
         builder: (_) => ReviewAllClearScreen(
+          profile: widget.userProfile,
           totalPointsEarned: _sessionPoints,
           productsScanned: _sessionReviewed,
           onReturnHome: _returnHome,
@@ -251,6 +258,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
       Navigator.of(context).pushReplacement(
         MaterialPageRoute<void>(
           builder: (_) => ReviewAllClearScreen(
+            profile: widget.userProfile,
             totalPointsEarned: points,
             productsScanned: scanned,
             onReturnHome: _returnHome,
@@ -263,6 +271,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
       Navigator.of(context).pushReplacement(
         MaterialPageRoute<void>(
           builder: (_) => ReviewNextScreen(
+            profile: widget.userProfile,
             pointsEarned: service.sessionPoints,
             // No rank-query API is wired yet (#56 follow-up): leave at 0 so the
             // screen renders the "#—" unknown-rank placeholder rather than a
