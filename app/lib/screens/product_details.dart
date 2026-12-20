@@ -116,7 +116,12 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
       textDirection: TextDirection.rtl,
       child: Scaffold(
         appBar: AppBar(
-          title: const Text('פרטי מוצר'),
+          // Glossary detail bar (#559, as #484): `titleSm` (the spec's
+          // `titleMedium`) in onSurface; right-aligned by the theme (DD-15).
+          title: Text(
+            'פרטי מוצר',
+            style: AppTypography.titleSm.copyWith(color: colorScheme.onSurface),
+          ),
           actions: [
             E2ETarget(
               id: AppKeys.productFavorite,

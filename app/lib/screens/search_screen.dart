@@ -252,6 +252,7 @@ class _SearchScreenContentState extends State<SearchScreenContent> {
 
   @override
   Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
     // Compute the filtered list once per frame rather than once per read
     // (the empty-state branches, itemCount and itemBuilder all consume it).
     final filteredResults = _filteredResults;
@@ -260,8 +261,13 @@ class _SearchScreenContentState extends State<SearchScreenContent> {
       textDirection: TextDirection.rtl,
       child: Scaffold(
         appBar: AppBar(
-          title: const Text('חיפוש מוצרים'),
-          backgroundColor: Theme.of(context).colorScheme.surface,
+          // Glossary detail bar (#559, as #484): `titleSm` (the spec's
+          // `titleMedium`) in onSurface; right-aligned by the theme (DD-15).
+          title: Text(
+            'חיפוש מוצרים',
+            style: AppTypography.titleSm.copyWith(color: colorScheme.onSurface),
+          ),
+          backgroundColor: colorScheme.surface,
         ),
         body: Padding(
           padding: const EdgeInsets.all(16.0),
