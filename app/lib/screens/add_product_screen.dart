@@ -365,7 +365,12 @@ class AddProductWizardState extends State<AddProductWizard> {
   /// step past the first it walks back one step (preserving entered data)
   /// rather than tearing down the whole wizard route; on step 1 it exits the
   /// wizard, prompting for confirmation first if data would be lost.
+  ///
+  /// Ignored while a step-4 submit is in flight (#554), like the disabled
+  /// footer "חזרה" and app-bar ✕: stepping back can't cancel the write, and
+  /// a failure's error banner is only built on step 4.
   Future<void> _onBackPressed() async {
+    if (_isSubmitting) return;
     if (_currentStep > 1) {
       _prevStep();
       return;
