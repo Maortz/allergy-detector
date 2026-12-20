@@ -92,7 +92,13 @@ class _SavedProductsScreenState extends State<SavedProductsScreen> {
       child: Scaffold(
         backgroundColor: colorScheme.surface,
         appBar: AppBar(
-          title: const Text('מוצרים שמורים'),
+          // Glossary detail bar (#549, as #484): `titleSm` (the spec's
+          // `titleMedium`) in onSurface, right-aligned per DD-15.
+          centerTitle: false,
+          title: Text(
+            'מוצרים שמורים',
+            style: AppTypography.titleSm.copyWith(color: colorScheme.onSurface),
+          ),
           backgroundColor: colorScheme.surfaceContainer,
           surfaceTintColor: Colors.transparent,
           elevation: 0,
