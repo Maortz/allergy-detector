@@ -32,7 +32,6 @@ void main() {
       );
 
   goldenCases('settings', <GoldenCase>[
-    // divergence: #477 centred title (DD-15).
     // divergence: #478 no brand bar, avatar badge, gap under name (ST1).
     GoldenCase('populated', () => settings(GoldenFixtures.activeUser)),
     // divergence: #478 admin row "נהל מותגים" belongs in the admin drawer (ST8).

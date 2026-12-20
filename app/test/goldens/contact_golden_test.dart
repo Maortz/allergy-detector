@@ -22,7 +22,6 @@ void main() {
   }
 
   goldenCases('contact', <GoldenCase>[
-    // divergence: #477 centred title (DD-15).
     GoldenCase('form', () => const ContactScreen()),
     GoldenCase(
       'validation_error',

@@ -13,7 +13,6 @@ void main() {
   setUp(goldenAppSetUp);
 
   goldenCases('report_success', <GoldenCase>[
-    // divergence: #477 centred title (DD-15).
     GoldenCase('default', () => FeedbackSuccessScreen(onHome: () {})),
   ]);
 }

@@ -61,7 +61,7 @@ class _ContactScreenState extends State<ContactScreen> {
         ),
         backgroundColor: cs.surfaceContainer,
         elevation: 0,
-        centerTitle: true,
+        centerTitle: false, // DD-15 right-aligned title (#477)
       ),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(AppSpacing.lg),
