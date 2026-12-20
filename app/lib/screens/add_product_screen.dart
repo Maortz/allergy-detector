@@ -93,6 +93,9 @@ class AddProductWizard extends StatefulWidget {
 class AddProductWizardState extends State<AddProductWizard> {
   static const int _totalSteps = 4;
 
+  /// Tooltip / semantics label of the app-bar ✕ that exits the wizard (#473).
+  static const String wizardCloseTooltip = 'יציאה מהוספת מוצר';
+
   /// Sentinel dropdown value for the "add a new vendor" entry — kept distinct
   /// from any real brand name and from the null placeholder (#266).
   static const String _addVendorSentinel = '__add_new_vendor__';
@@ -357,7 +360,8 @@ class AddProductWizardState extends State<AddProductWizard> {
       _frontImagePath != null ||
       _ingredientsImagePath != null;
 
-  /// Handles the in-app back arrow / system back gesture (issue #328). On any
+  /// Handles the system back gesture (issue #328; the app bar has no back
+  /// arrow since #473 — its ✕ calls [_maybeExitWizard] directly). On any
   /// step past the first it walks back one step (preserving entered data)
   /// rather than tearing down the whole wizard route; on step 1 it exits the
   /// wizard, prompting for confirmation first if data would be lost.
@@ -369,9 +373,10 @@ class AddProductWizardState extends State<AddProductWizard> {
     await _maybeExitWizard();
   }
 
-  /// Exits the wizard from step 1. If the form is dirty, confirms first with
-  /// the shared D-1 dialog (`showWizardExitDialog`, `_dialogs.md` D-1) so an
-  /// accidental back tap doesn't silently discard the user's input (AC#3).
+  /// Exits the wizard (system back on step 1, or the app-bar ✕ on any step,
+  /// #473). If the form is dirty, confirms first with the shared D-1 dialog
+  /// (`showWizardExitDialog`, `_dialogs.md` D-1) so an accidental tap doesn't
+  /// silently discard the user's input (AC#3).
   Future<void> _maybeExitWizard() async {
     if (_hasUnsavedData && !await showWizardExitDialog(context)) return;
     if (!mounted) return;
@@ -503,7 +508,7 @@ class AddProductWizardState extends State<AddProductWizard> {
     return PopScope(
       // Only let the route pop directly when we're on step 1 with nothing to
       // lose. Otherwise intercept (system back / predictive back) and route it
-      // through the same step-back / confirm-exit logic as the AppBar arrow.
+      // through the step-back / confirm-exit logic (#328).
       canPop: _currentStep == 1 && !_hasUnsavedData,
       onPopInvokedWithResult: (didPop, result) {
         if (didPop) return;
@@ -513,13 +518,43 @@ class AddProductWizardState extends State<AddProductWizard> {
         textDirection: TextDirection.rtl,
         child: Scaffold(
           backgroundColor: colorScheme.surface,
+          // Wizard chrome (`_components-glossary.md#wizard-chrome`, DD-5,
+          // #473): "הוספת מוצר חדש" in titleSm/onSurface with the step
+          // subtitle below it, right-aligned (DD-15), and an RTL-trailing ✕
+          // that exits the wizard. Stepping back is the footer "חזרה" button
+          // or system back (#328), so there is no leading back arrow.
           appBar: AppBar(
-            title: const Text('הוספת מוצר חדש'),
+            automaticallyImplyLeading: false,
+            centerTitle: false,
+            title: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'הוספת מוצר חדש',
+                  style: AppTypography.titleSm
+                      .copyWith(color: colorScheme.onSurface),
+                ),
+                Text(
+                  'שלב $_currentStep מתוך $_totalSteps',
+                  // Glossary #6B7280 grey: `outline` is the closest token.
+                  style: AppTypography.labelSmRegular
+                      .copyWith(color: colorScheme.outline),
+                ),
+              ],
+            ),
             backgroundColor: colorScheme.surfaceContainerLowest,
             elevation: 0,
-            // Override the auto-leading: the back arrow must step back through
-            // the wizard, not tear down the whole route (issue #328).
-            leading: BackButton(onPressed: _onBackPressed),
+            actions: [
+              IconButton(
+                icon: const Icon(Icons.close),
+                tooltip: wizardCloseTooltip,
+                color: colorScheme.onSurfaceVariant,
+                // Disabled while a submit is in flight, like the footer
+                // buttons: exiting can't cancel the write.
+                onPressed: _isSubmitting ? null : _maybeExitWizard,
+              ),
+            ],
           ),
         body: SafeArea(
           child: Column(
@@ -695,6 +730,10 @@ class AddProductWizardState extends State<AddProductWizard> {
             // its intrinsic one, so large text scales wrap inside the field
             // rather than overflow it (#454).
             isExpanded: true,
+            // Bundled Inter instead of the Material default family, which the
+            // host renders with wide gaps between words (#473).
+            style: AppTypography.bodyMd
+                .copyWith(color: Theme.of(context).colorScheme.onSurface),
             decoration: InputDecoration(
               labelText: 'מותג / יצרן',
               border: const OutlineInputBorder(),
@@ -973,33 +1012,37 @@ class AddProductWizardState extends State<AddProductWizard> {
   /// Step-3 allergen grid: 2 columns, DD-13 chip style (bordered+badge via AllergenCard).
   /// No locked state (step 3 is the "contains" step; step 4 locks step-3 picks).
   Widget _buildStep3Grid(List<Allergen> allergens) {
-    return GridView.count(
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      crossAxisCount: 2,
-      mainAxisSpacing: AppSpacing.sm,
-      crossAxisSpacing: AppSpacing.sm,
-      childAspectRatio: allergenTileAspectRatio(1.6, textScaleOf(context)),
-      children: allergens.map((allergen) {
-        final isSelected = _selectedContains.contains(allergen.id);
-        return E2ETarget(
-          id: AppKeys.wizardContainsAllergen(allergen.id),
-          child: AllergenCard(
-            allergen: allergen,
-            isSelected: isSelected,
-            onTap: () {
-              setState(() {
-                if (isSelected) {
-                  _selectedContains.remove(allergen.id);
-                } else {
-                  _selectedContains.add(allergen.id);
-                }
-                _submitError = null;
-              });
-            },
-          ),
-        );
-      }).toList(),
+    return LayoutBuilder(
+      builder: (context, constraints) => GridView.count(
+        shrinkWrap: true,
+        physics: const NeverScrollableScrollPhysics(),
+        // Phones keep 2 columns; wide layouts add columns so tiles don't
+        // stretch (#473).
+        crossAxisCount: wizardAllergenGridColumns(constraints.maxWidth),
+        mainAxisSpacing: AppSpacing.sm,
+        crossAxisSpacing: AppSpacing.sm,
+        childAspectRatio: allergenTileAspectRatio(1.6, textScaleOf(context)),
+        children: allergens.map((allergen) {
+          final isSelected = _selectedContains.contains(allergen.id);
+          return E2ETarget(
+            id: AppKeys.wizardContainsAllergen(allergen.id),
+            child: AllergenCard(
+              allergen: allergen,
+              isSelected: isSelected,
+              onTap: () {
+                setState(() {
+                  if (isSelected) {
+                    _selectedContains.remove(allergen.id);
+                  } else {
+                    _selectedContains.add(allergen.id);
+                  }
+                  _submitError = null;
+                });
+              },
+            ),
+          );
+        }).toList(),
+      ),
     );
   }
 
@@ -1088,6 +1131,8 @@ class AddProductWizardState extends State<AddProductWizard> {
                     minimumSize: const Size.fromHeight(48),
                     backgroundColor: colorScheme.primary,
                     foregroundColor: colorScheme.onPrimary,
+                    // §4: Inter SemiBold 14 pt, one line (#473).
+                    textStyle: AppTypography.labelBold,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(12),
                     ),
@@ -1102,6 +1147,8 @@ class AddProductWizardState extends State<AddProductWizard> {
                           ),
                         )
                       : const Icon(Icons.send, size: 18),
+                  // labelBold keeps it on one line at 1.0x; at large text
+                  // scales it wraps rather than shrinking (#454).
                   label: const Text('סיום ושליחה'),
                 ),
               ),
@@ -1177,43 +1224,48 @@ class AddProductWizardState extends State<AddProductWizard> {
   /// Step-4 grid: 2 columns, with allergens already chosen as "contains"
   /// (step 3) rendered as locked chips per spec §7.2.
   Widget _buildStep4Grid(List<Allergen> allergens) {
-    return GridView.count(
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      crossAxisCount: 2,
-      mainAxisSpacing: AppSpacing.sm,
-      crossAxisSpacing: AppSpacing.sm,
-      childAspectRatio: allergenTileAspectRatio(1.6, textScaleOf(context)),
-      children: allergens.map((allergen) {
-        final isLocked = _selectedContains.contains(allergen.id);
-        final isSelected = _selectedMayContain.contains(allergen.id);
-        return E2ETarget(
-          id: AppKeys.wizardMayContainAllergen(allergen.id),
-          child: AllergenCard(
-            allergen: allergen,
-            isSelected: isSelected,
-            locked: isLocked,
-            onTap: isLocked
-                ? null
-                : () {
-                    setState(() {
-                      if (isSelected) {
-                        _selectedMayContain.remove(allergen.id);
-                      } else {
-                        _selectedMayContain.add(allergen.id);
-                      }
-                    });
-                  },
-          ),
-        );
-      }).toList(),
+    return LayoutBuilder(
+      builder: (context, constraints) => GridView.count(
+        shrinkWrap: true,
+        physics: const NeverScrollableScrollPhysics(),
+        // Phones keep 2 columns; wide layouts add columns so tiles don't
+        // stretch (#473).
+        crossAxisCount: wizardAllergenGridColumns(constraints.maxWidth),
+        mainAxisSpacing: AppSpacing.sm,
+        crossAxisSpacing: AppSpacing.sm,
+        childAspectRatio: allergenTileAspectRatio(1.6, textScaleOf(context)),
+        children: allergens.map((allergen) {
+          final isLocked = _selectedContains.contains(allergen.id);
+          final isSelected = _selectedMayContain.contains(allergen.id);
+          return E2ETarget(
+            id: AppKeys.wizardMayContainAllergen(allergen.id),
+            child: AllergenCard(
+              allergen: allergen,
+              isSelected: isSelected,
+              locked: isLocked,
+              onTap: isLocked
+                  ? null
+                  : () {
+                      setState(() {
+                        if (isSelected) {
+                          _selectedMayContain.remove(allergen.id);
+                        } else {
+                          _selectedMayContain.add(allergen.id);
+                        }
+                      });
+                    },
+            ),
+          );
+        }).toList(),
+      ),
     );
   }
 
 }
 
-/// S4-1 / S4-2 — canonical wizard chrome: linear progress bar with right-aligned
-/// "שלב N מתוך 4" + "X% הושלם" copy. Step 4 uses "הושלם" (singular) per spec.
+/// S4-1 / S4-2 — canonical wizard chrome: linear progress bar with the
+/// right-aligned "X% הושלם" label ("שלב N מתוך 4" is the app-bar subtitle since
+/// #473). Step 4 uses "הושלם" (singular) per spec.
 class _WizardProgress extends StatelessWidget {
   final int currentStep;
   final int totalSteps;
@@ -1243,22 +1295,13 @@ class _WizardProgress extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                percentLabel,
-                style: AppTypography.labelSmBold.copyWith(
-                  color: colorScheme.primary,
-                ),
-              ),
-              Text(
-                'שלב $currentStep מתוך $totalSteps',
-                style: AppTypography.labelSmRegular.copyWith(
-                  color: colorScheme.onSurfaceVariant,
-                ),
-              ),
-            ],
+          // "שלב N מתוך 4" moved to the app-bar subtitle (#473); the row
+          // keeps the percent label.
+          Text(
+            percentLabel,
+            style: AppTypography.labelSmBold.copyWith(
+              color: colorScheme.primary,
+            ),
           ),
           const SizedBox(height: AppSpacing.xs),
           ClipRRect(

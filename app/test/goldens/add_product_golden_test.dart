@@ -79,7 +79,6 @@ void main() {
   }
 
   goldenCases('add_product', <GoldenCase>[
-    // divergence: #473 app-bar title style/subtitle/close off DD-5 (all steps).
     GoldenCase('step1', wizard),
     GoldenCase(
       'step1_validation',
@@ -103,7 +102,6 @@ void main() {
         await settleGolden(t);
       },
     ),
-    // divergence: #473 wide: allergen tiles stretch to ~480x300 dp.
     GoldenCase('step3', wizard, arrange: pickContains),
     GoldenCase(
       'step3_catalog_error',
@@ -119,7 +117,6 @@ void main() {
         await goTo(t, 4);
       },
     ),
-    // divergence: #473 "סיום ושליחה" label wraps to two lines.
     GoldenCase(
       'step4_submitting',
       () => wizard(service: GoldenProductService(addPending: true)),
@@ -129,7 +126,6 @@ void main() {
         await pumpGoldenFrame(t); // spinner never settles
       },
     ),
-    // divergence: #473 "סיום ושליחה" label wraps to two lines.
     GoldenCase(
       'step4_submit_error',
       () => wizard(
