@@ -12,9 +12,11 @@ Widget host({
   VoidCallback? onProfilePressed,
   bool endDrawerOnly = false,
   bool noDrawer = false,
+  ThemeData? theme,
+  Widget body = const SizedBox.expand(),
 }) =>
     MaterialApp(
-      theme: buildAppTheme(),
+      theme: theme ?? buildAppTheme(),
       home: Directionality(
         textDirection: TextDirection.rtl,
         child: Scaffold(
@@ -26,10 +28,15 @@ Widget host({
           endDrawer: endDrawerOnly && !noDrawer
               ? const Drawer(child: Text('admin drawer'))
               : null,
-          body: const SizedBox.expand(),
+          body: body,
         ),
       ),
     );
+
+/// The AppBar's own Material: the first Material under BrandAppBar.
+Material barMaterial(WidgetTester tester) => tester.widget<Material>(find
+    .descendant(of: find.byType(BrandAppBar), matching: find.byType(Material))
+    .first);
 
 void main() {
   testWidgets('shows the DD-8 brand text in Inter Medium 16 primary',
@@ -118,5 +125,43 @@ void main() {
         .pumpWidget(host(profile: const UserProfile(displayName: 'דניאל')));
     expect(find.byTooltip('פרופיל'), findsNothing);
     expect(find.byType(ProfileAvatar), findsOneWidget);
+  });
+
+  group('surface (#557, glossary app-bar)', () {
+    testWidgets(
+        'light: white surfaceContainerLowest bar with a 1 pt outlineVariant '
+        'bottom border', (tester) async {
+      await tester.pumpWidget(host());
+      final bar = barMaterial(tester);
+      expect(bar.color, AppColors.surfaceContainerLowest);
+      expect(bar.shape,
+          const Border(bottom: BorderSide(color: AppColors.outlineVariant)));
+    });
+
+    testWidgets(
+        'dark: the theme app-bar surface (surfaceContainerLow), not darker '
+        'than the page, with the dark outlineVariant border', (tester) async {
+      await tester.pumpWidget(host(theme: buildDarkAppTheme()));
+      final bar = barMaterial(tester);
+      expect(bar.color, AppDarkColors.surfaceContainerLow);
+      expect(bar.shape,
+          const Border(bottom: BorderSide(color: AppDarkColors.outlineVariant)));
+    });
+
+    testWidgets('scrolled under: keeps the white surface and the hairline',
+        (tester) async {
+      await tester.pumpWidget(host(
+        body: ListView(
+          children: [for (var i = 0; i < 60; i++) Text('שורה $i')],
+        ),
+      ));
+      await tester.drag(find.byType(ListView), const Offset(0, -400));
+      await tester.pumpAndSettle();
+      final bar = barMaterial(tester);
+      expect(bar.elevation, greaterThan(0)); // scrolled-under state is active
+      expect(bar.color, AppColors.surfaceContainerLowest);
+      expect(bar.shape,
+          const Border(bottom: BorderSide(color: AppColors.outlineVariant)));
+    });
   });
 }

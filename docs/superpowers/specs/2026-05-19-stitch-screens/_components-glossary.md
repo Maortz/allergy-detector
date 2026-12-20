@@ -151,7 +151,7 @@ The top application bar shared across all screens. Implements RTL layout with th
 
 ### Structure
 - Flutter: `AppBar` or custom `PreferredSizeWidget`, height 56 pt.
-- Background: `#FFFFFF` (white), `elevation: 0` (no shadow in resting state; may add 2 pt shadow on scroll).
+- Background: `#FFFFFF` (white), `elevation: 0` (no shadow in resting state; may add 2 pt shadow on scroll). Brand bar: 1 pt bottom hairline (#557).
 - **RTL leading (right side):** App logo text "בטוח לאכול" — Inter Medium 16 pt, `AppColors.primary` `#00478D`. OR screen-specific title text in Public Sans SemiBold 16 pt `#1F2937`.
 - **RTL trailing (left side):** One or two icon buttons:
   - Standard: `menu` hamburger icon, `#374151`, 24 pt → opens drawer/menu.
@@ -167,7 +167,7 @@ The top application bar shared across all screens. Implements RTL layout with th
 | Wizard bar | Screen step title ("הוספת מוצר חדש") | `cancel` ✕ only | add-product-step-3-contains |
 
 ### Token references
-- Background: `AppColors.surface` or `Colors.white`.
+- Background: `surfaceContainerLowest` (`#FFFFFF` in light), from the theme's `appBarTheme`; dark uses the theme's `surfaceContainerLow`. Not `AppColors.surface`, which is `#F8F9FA`. Brand-bar bottom hairline: 1 pt `colorScheme.outlineVariant` (#557). Per-screen renderings (`#E2E8F0` / `#F1F5F9` borders, review-next's `#F8FAFC` + `shadow-sm`, community-hub's `elevation: 1`) are Stitch chrome resolved here.
 - Title: `AppTypography.titleMedium` (Public Sans SemiBold 16 pt, `#1F2937`) for wizard/detail; `AppColors.primary` Inter Medium 16 pt for brand bar.
 - Icon color: `AppColors.onSurfaceVariant` `#374151`.
 
