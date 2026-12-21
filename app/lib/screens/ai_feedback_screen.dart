@@ -220,7 +220,12 @@ class _AiFeedbackScreenState extends State<AiFeedbackScreen> {
       child: Scaffold(
         backgroundColor: colorScheme.surface,
         appBar: AppBar(
-          title: const Text('עוזר משוב חכם'),
+          // Glossary detail bar (#573, as #484/#559): `titleSm` (the spec's
+          // `titleMedium`) in onSurface; right-aligned by the theme (DD-15).
+          title: Text(
+            'עוזר משוב חכם',
+            style: AppTypography.titleSm.copyWith(color: colorScheme.onSurface),
+          ),
           backgroundColor: colorScheme.surfaceContainer,
           surfaceTintColor: Colors.transparent,
           elevation: 0,
