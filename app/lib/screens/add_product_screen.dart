@@ -26,8 +26,8 @@ import '../utils/app_toast.dart';
 import '../utils/grid_layout.dart';
 import '../utils/text_scale.dart';
 import 'add_product_success_screen.dart';
-import 'feedback_screen.dart';
 import 'product_details.dart';
+import 'product_report_route.dart';
 
 /// Upper bound on the step-1 scanner card height. Without it the 16:9 viewport
 /// stretches to the full container width on wide (web/tablet) layouts and
@@ -414,18 +414,8 @@ class AddProductWizardState extends State<AddProductWizard> {
       messenger: messenger,
       action: SnackBarAction(
         label: reportMistakeLabel,
-        onPressed: () => navigator.push(
-          MaterialPageRoute(
-            // No-op onSubmit, mirroring ProductDetailsScreen's report row.
-            builder: (_) => FeedbackScreen(
-              productId: product.id,
-              productName: product.nameHe,
-              productBarcode: product.barcode,
-              productImageUrl: product.imageUrl,
-              onSubmit: (type, message, image) async {},
-            ),
-          ),
-        ),
+        // Same stored report as ProductDetailsScreen's report row (#509).
+        onPressed: () => navigator.push(productReportRoute(product)),
       ),
     );
   }

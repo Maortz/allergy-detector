@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'product_details.dart';
-import 'feedback_screen.dart';
+import 'product_report_route.dart';
 import '../core/app_keys.dart';
 import '../core/app_services_scope.dart';
 import '../core/clock.dart';
@@ -424,21 +424,10 @@ class _SearchScreenContentState extends State<SearchScreenContent> {
                                     _loadInitialProducts();
                                   }
                                 },
-                                onReport: () {
-                                  Navigator.push(
-                                    context,
-                                    MaterialPageRoute(
-                                      builder: (context) => FeedbackScreen(
-                                        productId: product.id,
-                                        productName: product.nameHe,
-                                        productBarcode: product.barcode,
-                                        productImageUrl: product.imageUrl,
-                                        onSubmit: (type, message, image) async {
-                                        },
-                                      ),
-                                    ),
-                                  );
-                                },
+                                onReport: () => Navigator.push(
+                                  context,
+                                  productReportRoute(product),
+                                ),
                               ),
                             );
                           },
