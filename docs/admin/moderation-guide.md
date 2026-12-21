@@ -23,10 +23,12 @@ https://app.supabase.com/project/fxtdpzdzdiseabxteokd
 ### Report Types
 | Type | Hebrew | Action |
 |------|--------|--------|
-| `allergen_missing` | אלרגן חסר | Add missing allergen to `product_allergens` |
-| `allergen_wrong` | אלרגן שגוי | Remove/replace incorrect allergen in `product_allergens` |
-| `product_info_wrong` | מידע מוצר שגוי | Update product name, barcode, brand, etc. |
+| `allergens_wrong` | אלרגנים שגויים | Add, remove or replace allergens in `product_allergens` |
+| `ingredients_wrong` | רכיבים לא נכונים | Fix the product's `ingredients` (or name, barcode, brand if the report is about them) |
+| `image_mismatch` | תמונה לא תואמת | Replace the product's `image_url` |
 | `other` | אחר | Review manually |
+
+Reports filed before issue #509 were converted by `supabase/migrations/20261221000000_replace_feedback_type_values.sql`: `allergen_missing` and `allergen_wrong` became `allergens_wrong`, and `product_info_wrong` became `ingredients_wrong`.
 
 ## Product Management
 
