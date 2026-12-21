@@ -47,9 +47,9 @@ Personas come from the fixture manifest (`E2ePersona`).
 | HIS-02 | `peanutMilk` | History capped at `ScanHistoryService.maxEntries` (50); the two oldest entries are dropped, the newest scans are on top | run |
 | SAV-01 | `peanutMilk` | Saved products: empty state, then one favorite listed with its brand, which opens its details (nav-drawer-user §3 row 3) | run |
 | FDB-01 | `peanutMilk` | Report screen: product context card (name, barcode), `allergens_wrong` preselected (report-issue §4.2, §4.4, §6.2) | run |
-| FDB-02 | `peanutMilk` | Submit an `ingredients_wrong` report → success screen, one new `feedback_reports` row, no AI session, no GitHub issue (report-issue §5.5, §6.3) | skipped → #509 |
+| FDB-02 | `peanutMilk` | Submit an `ingredients_wrong` report → success screen, one new `feedback_reports` row, no AI session, no GitHub issue (report-issue §5.5, §6.3) | run |
 | FDB-03 | `peanutMilk` | Cancel pops back to details; no row stored (report-issue §5.6). A positive control first stores one `other` row through the app's `FeedbackService` and checks that `SuiteDDb.feedbackRows` sees it, so the "no row" check can fail | run |
-| FDB-04 | `peanutMilk`, backend down | Submit shows the error toast and stays on the form; a retry after `comeBack` succeeds (report-issue §5.5) | skipped → #509 |
+| FDB-04 | `peanutMilk`, backend down | Submit shows the error toast and stays on the form; a retry after `comeBack` succeeds (report-issue §5.5) | run |
 | AIF-01 | `peanutMilk` | AI assistant renders the scripted clarifying question and final markdown; "צור דיווח" files issue #9001 through the recording GitHub fake | run |
 | CNT-01 | `peanutMilk` | E-mail and phone rows ask the platform to launch `mailto:support@allergycare.co.il` and `tel:031234567`; the hours row does nothing (contact-us §5.7, §6.5) | run |
 | CNT-02 | `peanutMilk` | Empty submit: four inline errors; invalid e-mail: one; valid form: the in-place success state, then back to the shell (contact-us §5.3, §5.5) | run |
