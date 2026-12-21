@@ -23,7 +23,7 @@ Future<void> openMainTab(WidgetTester tester, int index) async {
   await settleGolden(tester);
 }
 
-/// Opens the user drawer / admin end-drawer via the app-bar menu button and
+/// Opens the user or admin drawer via the app-bar menu button and
 /// settles.
 Future<void> openMainDrawer(WidgetTester tester) async {
   await tester.tap(find.byTooltip('תפריט'));

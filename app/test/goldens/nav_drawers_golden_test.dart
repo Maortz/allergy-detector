@@ -10,8 +10,8 @@ import 'support/golden_hosts.dart';
 /// Navigation drawers — specs `nav-drawer-user.md` (Stitch screen
 /// `6e8f8bcbe71548b0a7f1bf6920de7343`) and `nav-drawer-admin.md` (Stitch
 /// screen `b4224114bb2e4ff6a2cca1db65a401f6`), DD-14 footer. Host: real
-/// `MainContainer`; the user profile opens `drawer`, the admin opens
-/// `endDrawer`.
+/// `MainContainer`; the user and the admin profile both open `drawer`, from
+/// the RTL right edge (#480).
 void main() {
   setUp(goldenAppSetUp);
 
@@ -23,7 +23,6 @@ void main() {
     ),
   ]);
   goldenCases('drawer_admin', <GoldenCase>[
-    // divergence: #480 admin drawer opens from the left edge under RTL.
     GoldenCase(
       'open',
       () => goldenMainContainer(GoldenFixtures.adminUser),

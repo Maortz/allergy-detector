@@ -11,7 +11,9 @@ the user-drawer variant.
 
 Like the user drawer it is opened from the `menu` icon in the app bar
 (see `_components-glossary.md#app-bar`) and slides in **from the right** edge of
-the screen (RTL convention, `Scaffold.endDrawer`). The rest of the screen dims
+the screen (RTL convention). In Flutter that is the `Scaffold.drawer` slot,
+which opens from the start edge (the right edge under RTL);
+`Scaffold.endDrawer` would open from the left (#480). The rest of the screen dims
 behind a semi-transparent scrim.
 
 The admin drawer provides two categories of additional capability not present in
@@ -157,12 +159,14 @@ comes from `PackageInfo` — see §7.2.
 
 ### 5.1 Open / close
 
-Identical mechanism to the user drawer (see `nav-drawer-user.md §5.1`):
-`Scaffold.of(context).openEndDrawer()`, scrim tap or right-swipe to close.
+Opens from the right edge under RTL, the same side as the user drawer. The
+drawer is mounted on `Scaffold.drawer` and opened with
+`Scaffold.of(context).openDrawer()` (the app-bar `menu` button) or an edge
+swipe from the right; scrim tap or right-swipe closes it (#480).
 
 The admin drawer is only mounted when the authenticated user has admin role;
-the `Scaffold.endDrawer` parameter receives `AdminNavigationDrawer` instead
-of `UserNavigationDrawer` (role switching happens at `AppShell` level — see §6).
+the `Scaffold.drawer` parameter receives `AdminNavigationDrawer` instead
+of the user drawer (role switching happens at `AppShell` level — see §6).
 
 ### 5.2 Row navigation targets
 
@@ -195,7 +199,7 @@ the admin home. The `activeDestination` parameter drives this (see §6).
 
 ```dart
 /// Drawer widget for authenticated admin users.
-/// Mounted as Scaffold.endDrawer when AdminProfile.isAdmin == true.
+/// Mounted as Scaffold.drawer (RTL: right edge) when AdminProfile.isAdmin == true.
 class AdminNavigationDrawer extends StatelessWidget {
   /// The current admin profile — provides display name for the header.
   final AdminProfile adminProfile;
@@ -235,7 +239,7 @@ which drawer variant to mount:
 
 ```dart
 // Pseudocode in AppShell.build():
-endDrawer: userProfile.isAdmin
+drawer: userProfile.isAdmin
     ? AdminNavigationDrawer(adminProfile: adminProfile, ...)
     : UserNavigationDrawer(userProfile: userProfile, ...),
 ```
@@ -344,3 +348,14 @@ Aligned: `Drawer` widget base type is correct (returns a `Drawer`); logout row p
 | DA12 | Trailing `chevron_left` on each admin row (per `nav-drawer-user.md §7.4`, applied to both drawers) | No trailing chevrons on any row in `NavigationDrawer` |
 
 **Priority / quick wins:** The entire `AdminNavigationDrawer` widget is missing — this is a net-new build. DA8 (logout label "יציאה" vs. "התנתקות") is a quick copy fix shared with the user drawer. DA7 (left-side `drawer:` vs. RTL `endDrawer:`) is a one-property fix in `admin_brands_screen.dart`.
+
+### 7.9 Drawer side — resolved (#480)
+
+Maintainer decision 2026-12-21: the admin drawer opens from the **right edge**
+under RTL, the same side as the user drawer. In Flutter that is the
+`Scaffold.drawer` slot (start edge = right under RTL); `Scaffold.endDrawer`
+opens from the left under RTL. Earlier wording that named `endDrawer`
+(including DA7 in §7.8) was an implementation detail and is superseded.
+`MainContainer`, `AdminBrandsScreen` and `AdminDestinationScaffold` mount
+`AdminNavigationDrawer` on `drawer:`, and their single app-bar `menu` button
+calls `openDrawer()`.

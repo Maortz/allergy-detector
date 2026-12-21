@@ -9,7 +9,7 @@ import 'admin_navigation_drawer.dart';
 /// Shared scaffold for the Tier-3 admin-drawer destination screens
 /// (nav-drawer-admin.md §3 / §5.2). Each concrete screen below supplies its
 /// title, icon and a short Hebrew description; the scaffold wires the shared
-/// app bar (one trailing menu → endDrawer, #562), the right-anchored
+/// app bar (one trailing menu → drawer, #562, right edge #480), the right-anchored
 /// [AdminNavigationDrawer] with the correct active row highlighted, and a
 /// centred placeholder body.
 ///
@@ -79,12 +79,12 @@ class _AdminDestinationScaffoldState extends State<AdminDestinationScaffold> {
         backgroundColor: colorScheme.surfaceContainerLow,
         appBar: AppBar(
           // #562: one menu control. Setting `actions` stops AppBar from
-          // injecting its own EndDrawerButton beside it (two hamburgers
-          // before), and `automaticallyImplyLeading: false` keeps the pushed
-          // route free of an implied back button (the drawer is the way out,
-          // as on AdminBrandsScreen #561). The menu sits on the RTL trailing
-          // (left) side per _components-glossary.md#app-bar; the drawer stays
-          // the endDrawer (#480 owns the side question).
+          // injecting an EndDrawerButton, and `automaticallyImplyLeading:
+          // false` stops both a leading DrawerButton and the implied back
+          // button on this pushed route (the drawer is the way out, as on
+          // AdminBrandsScreen #561). The menu sits on the RTL trailing (left)
+          // side per _components-glossary.md#app-bar and opens the `drawer`,
+          // which slides in from the RTL right edge (#480).
           automaticallyImplyLeading: false,
           title: Text(
             widget.title,
@@ -101,14 +101,14 @@ class _AdminDestinationScaffoldState extends State<AdminDestinationScaffold> {
                 child: IconButton(
                   icon: Icon(Icons.menu, color: colorScheme.onSurfaceVariant),
                   tooltip: 'תפריט',
-                  onPressed: () => Scaffold.of(context).openEndDrawer(),
+                  onPressed: () => Scaffold.of(context).openDrawer(),
                 ),
               ),
             ),
             const SizedBox(width: AppSpacing.sm),
           ],
         ),
-        endDrawer: AdminNavigationDrawer(
+        drawer: AdminNavigationDrawer(
           adminName: widget.adminName,
           onDestinationSelected: _onDrawerDestinationSelected,
           onLogout: _onDrawerLogout,
