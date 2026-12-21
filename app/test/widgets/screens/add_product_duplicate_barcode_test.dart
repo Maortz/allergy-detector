@@ -6,6 +6,7 @@ import 'package:app/screens/add_product_screen.dart';
 import 'package:app/screens/feedback_screen.dart';
 import 'package:app/screens/product_details.dart';
 import 'package:app/services/duplicate_barcode_checker.dart';
+import 'package:app/services/feedback_service.dart';
 import 'package:app/services/product_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -13,6 +14,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+
+import '../../helpers/recording_feedback_service.dart';
 
 /// Step-1 duplicate-barcode redirect (spec add-product-step-1-barcode.md
 /// §5 / §7.5, #507).
@@ -71,6 +74,7 @@ void main() {
   Widget host(
     ProductService service, {
     List<NavigatorObserver> observers = const <NavigatorObserver>[],
+    FeedbackService? feedbackService,
   }) =>
       MaterialApp(
         localizationsDelegates: const [
@@ -88,6 +92,7 @@ void main() {
                       allergens: _catalog,
                       brands: _brands,
                       productService: service,
+                      feedbackService: feedbackService,
                     ),
                   ),
                 ),
@@ -163,6 +168,78 @@ void main() {
       tester.widget<FeedbackScreen>(find.byType(FeedbackScreen)).productId,
       'p-known',
     );
+  });
+
+  // #509: the toast's report form stores the report, success only after a
+  // stored row; a failed insert shows the error toast and keeps the form.
+  group('toast action report (#509)', () {
+    const submitLabel = 'שלח דיווח לבדיקה';
+    const successHeadline = 'הדיווח נשלח בהצלחה!';
+    const errorToast = 'שגיאה בשליחת המשוב. נסה שנית.';
+
+    Future<void> openToastReport(
+      WidgetTester tester,
+      RecordingFeedbackService feedback,
+    ) async {
+      await tester.pumpWidget(
+        host(newService(), feedbackService: feedback),
+      );
+      await openWizard(tester);
+      await typeKnownAndRedirect(tester);
+      await tester.tap(toastAction());
+      await tester.pumpAndSettle();
+      expect(find.byType(FeedbackScreen), findsOneWidget);
+      // The info toast can cover the submit button; dismiss it first.
+      ScaffoldMessenger.of(tester.element(find.byType(FeedbackScreen)))
+          .hideCurrentSnackBar();
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> tapSubmit(WidgetTester tester) async {
+      await tester.ensureVisible(find.text(submitLabel));
+      await tester.tap(find.text(submitLabel));
+      await tester.pump();
+    }
+
+    testWidgets('submit stores one report for the existing product',
+        (tester) async {
+      final feedback = RecordingFeedbackService();
+      await openToastReport(tester, feedback);
+
+      await tester.tap(find.text('תמונה לא תואמת'));
+      await tester.pump();
+      await tester.enterText(
+        find.descendant(
+          of: find.byType(FeedbackScreen),
+          matching: find.byType(TextField),
+        ),
+        'תמונה של מוצר אחר',
+      );
+      await tapSubmit(tester);
+      await tester.pumpAndSettle();
+
+      expect(feedback.calls.single, (
+        productId: 'p-known',
+        type: 'image_mismatch',
+        message: 'תמונה של מוצר אחר',
+      ));
+      expect(find.text(successHeadline), findsOneWidget);
+      expect(find.byType(FeedbackScreen), findsNothing);
+    });
+
+    testWidgets('a failed insert shows the error toast and keeps the form',
+        (tester) async {
+      final feedback = RecordingFeedbackService()..error = Exception('offline');
+      await openToastReport(tester, feedback);
+
+      await tapSubmit(tester);
+      await tester.pump(const Duration(milliseconds: 100));
+
+      expect(feedback.calls, hasLength(1));
+      expect(find.text(errorToast), findsOneWidget);
+      expect(find.byType(FeedbackScreen), findsOneWidget);
+      expect(find.text(successHeadline), findsNothing);
+    });
   });
 
   testWidgets('a scanned known barcode redirects without waiting for the '

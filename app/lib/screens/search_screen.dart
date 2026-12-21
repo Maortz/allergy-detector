@@ -7,6 +7,7 @@ import '../core/clock.dart';
 import '../models/allergen.dart';
 import '../models/product.dart';
 import '../models/user_profile.dart';
+import '../services/feedback_service.dart';
 import '../services/product_service.dart';
 import '../services/scan_history_service.dart';
 import '../services/search_cache.dart';
@@ -30,12 +31,18 @@ class SearchScreenContent extends StatefulWidget {
   /// Injected for tests; defaults to a Supabase-backed [ProductService].
   final ProductService? productService;
 
+  /// Stores product reports from a result's "דווח בעיה" button and the
+  /// details it opens. Injected for tests; null uses a Supabase-backed
+  /// [FeedbackService] (see `productReportRoute`).
+  final FeedbackService? feedbackService;
+
   const SearchScreenContent({
     super.key,
     required this.userProfile,
     required this.allergens,
     required this.onProfileUpdated,
     this.productService,
+    this.feedbackService,
   });
 
   @override
@@ -417,6 +424,7 @@ class _SearchScreenContentState extends State<SearchScreenContent> {
                                         product: product,
                                         userProfile: widget.userProfile,
                                         allergenCatalog: widget.allergens,
+                                        feedbackService: widget.feedbackService,
                                       ),
                                     ),
                                   );
@@ -426,7 +434,10 @@ class _SearchScreenContentState extends State<SearchScreenContent> {
                                 },
                                 onReport: () => Navigator.push(
                                   context,
-                                  productReportRoute(product),
+                                  productReportRoute(
+                                    product,
+                                    feedbackService: widget.feedbackService,
+                                  ),
                                 ),
                               ),
                             );

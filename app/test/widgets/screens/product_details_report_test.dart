@@ -10,33 +10,9 @@ import 'package:app/theme/app_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../helpers/recording_feedback_service.dart';
 import '../../helpers/test_fixtures.dart';
-
-class _FakeSupabaseClient extends Fake implements SupabaseClient {}
-
-/// Records each submit. A non-null [error] fails the submit; a non-null
-/// [pending] holds it open until completed.
-class _RecordingFeedbackService extends FeedbackService {
-  _RecordingFeedbackService() : super(_FakeSupabaseClient());
-
-  final calls = <({String productId, String type, String message})>[];
-  Object? error;
-  Completer<void>? pending;
-
-  @override
-  Future<void> submitFeedback({
-    required String productId,
-    required String type,
-    required String message,
-  }) async {
-    calls.add((productId: productId, type: type, message: message));
-    final failure = error;
-    if (failure != null) throw failure;
-    await pending?.future;
-  }
-}
 
 const _reportLabel = 'דווח על טעות';
 const _submitLabel = 'שלח דיווח לבדיקה';
@@ -84,7 +60,7 @@ void main() {
 
     testWidgets('submit stores one report and shows success only after the '
         'insert completes', (tester) async {
-      final service = _RecordingFeedbackService()
+      final service = RecordingFeedbackService()
         ..pending = Completer<void>();
       await _openReport(tester, feedbackService: service);
 
@@ -110,7 +86,7 @@ void main() {
 
     testWidgets('a failed insert shows the error toast and keeps the form; a '
         'retry stores the report', (tester) async {
-      final service = _RecordingFeedbackService()
+      final service = RecordingFeedbackService()
         ..error = Exception('offline');
       await _openReport(tester, feedbackService: service);
 
