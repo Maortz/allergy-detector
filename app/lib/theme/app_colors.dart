@@ -214,6 +214,9 @@ class AppColorsExt extends ThemeExtension<AppColorsExt> {
     required this.chipCautionFg,
     required this.destructiveSubtle,
     required this.onDestructiveSubtle,
+    required this.viewfinderScrim,
+    required this.onViewfinder,
+    required this.viewfinderControl,
   });
 
   final Color borderSubtle;
@@ -249,6 +252,18 @@ class AppColorsExt extends ThemeExtension<AppColorsExt> {
   final Color destructiveSubtle;
   final Color onDestructiveSubtle;
 
+  /// 55 % black pill behind text drawn over the camera viewfinder
+  /// (search-scan.md §2 instruction label, SS3). Theme-invariant: the
+  /// viewfinder is dark in both themes.
+  final Color viewfinderScrim;
+
+  /// Text and icons drawn over the camera viewfinder (search-scan.md §2).
+  final Color onViewfinder;
+
+  /// 20 % white circle behind the viewfinder's gallery/torch buttons
+  /// (search-scan.md §2 viewfinder action buttons, SS4).
+  final Color viewfinderControl;
+
   static const AppColorsExt _light = AppColorsExt(
     borderSubtle: Color(0xFFE5E7EB),
     iconMuted: Color(0xFF9CA3AF),
@@ -282,6 +297,9 @@ class AppColorsExt extends ThemeExtension<AppColorsExt> {
     chipCautionFg: Color(0xFFB05B00),
     destructiveSubtle: Color(0xFFFCE8E6),
     onDestructiveSubtle: Color(0xFFC5221F),
+    viewfinderScrim: Color(0x8C000000),
+    onViewfinder: Color(0xFFFFFFFF),
+    viewfinderControl: Color(0x33FFFFFF),
   );
 
   static const AppColorsExt _dark = AppColorsExt(
@@ -318,6 +336,9 @@ class AppColorsExt extends ThemeExtension<AppColorsExt> {
     chipCautionFg: Color(0xFFFBB740),
     destructiveSubtle: Color(0xFF3B0F0A),
     onDestructiveSubtle: Color(0xFFFF6B6B),
+    viewfinderScrim: Color(0x8C000000),
+    onViewfinder: Color(0xFFFFFFFF),
+    viewfinderControl: Color(0x33FFFFFF),
   );
 
   static AppColorsExt light() => _light;
@@ -357,6 +378,9 @@ class AppColorsExt extends ThemeExtension<AppColorsExt> {
     Color? chipCautionFg,
     Color? destructiveSubtle,
     Color? onDestructiveSubtle,
+    Color? viewfinderScrim,
+    Color? onViewfinder,
+    Color? viewfinderControl,
   }) {
     return AppColorsExt(
       borderSubtle: borderSubtle ?? this.borderSubtle,
@@ -392,6 +416,9 @@ class AppColorsExt extends ThemeExtension<AppColorsExt> {
       chipCautionFg: chipCautionFg ?? this.chipCautionFg,
       destructiveSubtle: destructiveSubtle ?? this.destructiveSubtle,
       onDestructiveSubtle: onDestructiveSubtle ?? this.onDestructiveSubtle,
+      viewfinderScrim: viewfinderScrim ?? this.viewfinderScrim,
+      onViewfinder: onViewfinder ?? this.onViewfinder,
+      viewfinderControl: viewfinderControl ?? this.viewfinderControl,
     );
   }
 
@@ -442,6 +469,10 @@ class AppColorsExt extends ThemeExtension<AppColorsExt> {
           Color.lerp(destructiveSubtle, other.destructiveSubtle, t)!,
       onDestructiveSubtle:
           Color.lerp(onDestructiveSubtle, other.onDestructiveSubtle, t)!,
+      viewfinderScrim: Color.lerp(viewfinderScrim, other.viewfinderScrim, t)!,
+      onViewfinder: Color.lerp(onViewfinder, other.onViewfinder, t)!,
+      viewfinderControl:
+          Color.lerp(viewfinderControl, other.viewfinderControl, t)!,
     );
   }
 }

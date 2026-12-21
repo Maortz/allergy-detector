@@ -133,4 +133,26 @@ void main() {
       expect(captured.safeBackground, AppColorsExt.light().safeBackground);
     });
   });
+
+  group('AppColorsExt - viewfinder overlay tokens (#470)', () {
+    test('are theme-invariant: the camera viewfinder is dark in both themes',
+        () {
+      for (final ext in [AppColorsExt.light(), AppColorsExt.dark()]) {
+        expect(ext.viewfinderScrim, const Color(0x8C000000));
+        expect(ext.onViewfinder, const Color(0xFFFFFFFF));
+        expect(ext.viewfinderControl, const Color(0x33FFFFFF));
+      }
+    });
+
+    test('copyWith and lerp carry the viewfinder tokens', () {
+      const override = Color(0xFF123456);
+      final base = AppColorsExt.light();
+      final copy = base.copyWith(onViewfinder: override);
+
+      expect(copy.onViewfinder, override);
+      expect(copy.viewfinderScrim, base.viewfinderScrim);
+      expect(copy.viewfinderControl, base.viewfinderControl);
+      expect(base.lerp(copy, 1.0).onViewfinder, override);
+    });
+  });
 }

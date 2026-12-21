@@ -6,6 +6,7 @@ import '../core/app_services_scope.dart';
 import '../services/scanner_service.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -22,7 +23,9 @@ import '../widgets/e2e_target.dart';
 import '../widgets/search_input.dart';
 import '../widgets/state_view.dart';
 import '../widgets/status_badge.dart';
+import 'help_tips_screen.dart';
 import 'product_details.dart';
+import 'scan_instructions_screen.dart';
 import 'search_screen.dart';
 
 class SearchScanScreen extends StatefulWidget {
@@ -59,6 +62,17 @@ class SearchScanScreen extends StatefulWidget {
   final VoidCallback? onScanRecorded;
 
   final ValueChanged<UserProfile>? onProfileUpdated;
+
+  /// Height of the full-bleed camera viewfinder (search-scan.md §2 "~320 pt",
+  /// SS5). Fixed, so wide screens keep the sections below in view (#470).
+  static const double viewfinderHeight = 320;
+
+  /// The camera viewfinder box.
+  static const Key viewfinderKey = ValueKey<String>('searchScan.viewfinder');
+
+  /// The dark placeholder painted while no camera feed exists.
+  static const Key viewfinderPlaceholderKey =
+      ValueKey<String>('searchScan.viewfinderPlaceholder');
 
   const SearchScanScreen({
     super.key,
@@ -111,6 +125,9 @@ class SearchScanScreenState extends State<SearchScanScreen>
 
   late AnimationController _laserController;
   late Animation<double> _laserAnimation;
+
+  /// Inset of the laser sweep from the viewfinder edges.
+  static const double _laserInset = 20;
 
   /// Real host-fed recent scans (issue #322). `null` (loading) or empty renders
   /// the §7.4 empty-state — there is no mock fallback.
@@ -251,17 +268,19 @@ class SearchScanScreenState extends State<SearchScanScreen>
       textDirection: TextDirection.rtl,
       child: SafeArea(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.all(AppSpacing.md),
+          // Vertical padding only: the viewfinder is full-bleed (SS5); every
+          // other section applies the horizontal gutter via [_padded].
+          padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _buildSearchSection(),
-              const SizedBox(height: AppSpacing.lg),
+              _padded(_buildSearchSection()),
+              const SizedBox(height: AppSpacing.md),
               _buildScannerSection(),
               const SizedBox(height: AppSpacing.lg),
-              _buildRecentScansSection(),
+              _padded(_buildRecentScansSection()),
               const SizedBox(height: AppSpacing.lg),
-              _buildSafetyTipSection(),
+              _padded(_buildInfoCardsSection()),
               const SizedBox(height: 100),
             ],
           ),
@@ -269,6 +288,12 @@ class SearchScanScreenState extends State<SearchScanScreen>
       ),
     );
   }
+
+  /// Applies the screen's horizontal gutter to a non-full-bleed section.
+  static Widget _padded(Widget child) => Padding(
+        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+        child: child,
+      );
 
   Widget _buildSearchSection() {
     return E2ETarget(
@@ -279,6 +304,33 @@ class SearchScanScreenState extends State<SearchScanScreen>
         onTap: _openSearch,
       ),
     );
+  }
+
+  /// SS4 torch button: delegates to [ScannerService.toggleTorch].
+  void _toggleTorch() {
+    final service = _scannerService;
+    if (service != null) unawaited(service.toggleTorch());
+  }
+
+  /// SS4 gallery button: reads a barcode from a picked photo and runs it
+  /// through the same lookup as a camera scan.
+  Future<void> _scanFromGallery() async {
+    final service = _scannerService;
+    if (service == null || _scanBusy) return;
+    final result = await service.scanFromGallery();
+    if (!mounted) return;
+    switch (result) {
+      case GalleryScanFound(:final barcode):
+        await _handleBarcodeScan(
+          BarcodeCapture(barcodes: [Barcode(rawValue: barcode)]),
+        );
+      case GalleryScanNoBarcode():
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('לא נמצא ברקוד בתמונה')),
+        );
+      case GalleryScanCancelled():
+        break;
+    }
   }
 
   /// Called by [MobileScanner.errorBuilder] for every camera error.
@@ -350,108 +402,102 @@ class SearchScanScreenState extends State<SearchScanScreen>
 
   Widget _buildScannerSection() {
     if (kIsWeb) {
-      return _buildManualBarcodeEntry();
+      return _padded(_buildManualBarcodeEntry());
     }
 
     if (_cameraDenied) {
-      return _buildCameraPermissionDenied();
+      return _padded(_buildCameraPermissionDenied());
     }
 
     final controller = _scannerService?.controller;
-    final colorScheme = Theme.of(context).colorScheme;
     final appColors = context.colors;
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          'סריקת ברקוד',
-          style: AppTypography.h3.copyWith(color: colorScheme.onSurface),
-        ),
-        const SizedBox(height: AppSpacing.sm),
-        AspectRatio(
-          aspectRatio: 1,
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(16),
-            child: Stack(
-              children: [
-                // Live camera feed (or placeholder while loading).
-                if (controller != null)
-                  widget.mobileScannerBuilder != null
-                      ? widget.mobileScannerBuilder!(
-                          controller,
-                          (ctx, error) {
-                            onScannerError(error);
-                            return _buildCameraError();
-                          },
-                        )
-                      : MobileScanner(
-                          controller: controller,
-                          onDetect: _handleBarcodeScan,
-                          errorBuilder: (context, error) {
-                            onScannerError(error);
-                            return _buildCameraError();
-                          },
-                          placeholderBuilder: (_) => ColoredBox(
-                            color: colorScheme.inverseSurface,
-                          ),
-                        )
-                else
-                  ColoredBox(color: colorScheme.inverseSurface),
-                // Instruction overlay — only over the black placeholder.
-                // Once the live feed is up (controller != null) it would be
-                // stamped over the viewfinder, so hide it then.
-                if (controller == null)
-                  Center(
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(
-                          Icons.qr_code_scanner,
-                          size: 64,
-                          color: colorScheme.onInverseSurface
-                              .withValues(alpha: 0.5),
-                        ),
-                        const SizedBox(height: AppSpacing.sm),
-                        Text(
-                          'הצמד את הברקוד למצלמה',
-                          style: AppTypography.bodyMd.copyWith(
-                            color: colorScheme.onInverseSurface
-                                .withValues(alpha: 0.7),
-                          ),
+    // Full-bleed, fixed-height viewfinder (search-scan.md §2/§4.1, SS5). The
+    // fixed height keeps the sections below in view on wide screens, and
+    // StackFit.expand makes the placeholder fill the box so it paints (#470).
+    return SizedBox(
+      key: SearchScanScreen.viewfinderKey,
+      width: double.infinity,
+      height: SearchScanScreen.viewfinderHeight,
+      child: ClipRect(
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            if (controller != null)
+              widget.mobileScannerBuilder != null
+                  ? widget.mobileScannerBuilder!(
+                      controller,
+                      (ctx, error) {
+                        onScannerError(error);
+                        return _buildCameraError();
+                      },
+                    )
+                  : MobileScanner(
+                      controller: controller,
+                      onDetect: _handleBarcodeScan,
+                      errorBuilder: (context, error) {
+                        onScannerError(error);
+                        return _buildCameraError();
+                      },
+                      placeholderBuilder: (_) => ColoredBox(
+                        color: appColors.cameraSurfaceUnavailable,
+                      ),
+                    )
+            else
+              // No camera (E2E / goldens): the dark camera surface, the same
+              // in both themes, so the page never shows through.
+              ColoredBox(
+                key: SearchScanScreen.viewfinderPlaceholderKey,
+                color: appColors.cameraSurfaceUnavailable,
+                child: Center(
+                  child: Icon(
+                    Icons.qr_code_scanner,
+                    size: 64,
+                    color: appColors.iconMuted,
+                  ),
+                ),
+              ),
+            _buildCornerAccents(),
+            AnimatedBuilder(
+              animation: _laserAnimation,
+              builder: (context, child) {
+                return Positioned(
+                  top: _laserInset +
+                      _laserAnimation.value *
+                          (SearchScanScreen.viewfinderHeight - 2 * _laserInset),
+                  left: _laserInset,
+                  right: _laserInset,
+                  child: Container(
+                    height: 2,
+                    decoration: BoxDecoration(
+                      color: appColors.scanFrame,
+                      boxShadow: [
+                        BoxShadow(
+                          color: appColors.scanFrame.withValues(alpha: 0.8),
+                          blurRadius: 8,
+                          spreadRadius: 2,
                         ),
                       ],
                     ),
                   ),
-                _buildCornerAccents(),
-                AnimatedBuilder(
-                  animation: _laserAnimation,
-                  builder: (context, child) {
-                    return Positioned(
-                      top: 20 + (_laserAnimation.value * 200),
-                      left: 20,
-                      right: 20,
-                      child: Container(
-                        height: 2,
-                        decoration: BoxDecoration(
-                          color: appColors.scanFrame,
-                          boxShadow: [
-                            BoxShadow(
-                              color: appColors.scanFrame.withValues(alpha: 0.8),
-                              blurRadius: 8,
-                              spreadRadius: 2,
-                            ),
-                          ],
-                        ),
-                      ),
-                    );
-                  },
-                ),
-              ],
+                );
+              },
             ),
-          ),
+            // SS3 instruction pill + SS4 gallery/torch buttons, painted over
+            // the feed, the frame and the laser.
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: AppSpacing.md,
+              child: _ViewfinderControls(
+                controller: controller,
+                onGallery: () => unawaited(_scanFromGallery()),
+                onTorch: _toggleTorch,
+              ),
+            ),
+          ],
         ),
-      ],
+      ),
     );
   }
 
@@ -459,23 +505,23 @@ class SearchScanScreenState extends State<SearchScanScreen>
   /// error (generic / unsupported).  For the permission-denied case the whole
   /// section switches to [_buildCameraPermissionDenied] instead.
   Widget _buildCameraError() {
-    final colorScheme = Theme.of(context).colorScheme;
+    final appColors = context.colors;
     return ColoredBox(
-      color: colorScheme.inverseSurface,
+      color: appColors.cameraSurfaceUnavailable,
       child: Center(
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Icon(
               Icons.error_outline,
-              color: colorScheme.onInverseSurface,
+              color: appColors.onViewfinder,
               size: 48,
             ),
             const SizedBox(height: AppSpacing.sm),
             Text(
               'שגיאת מצלמה',
               style: AppTypography.bodyMd.copyWith(
-                color: colorScheme.onInverseSurface,
+                color: appColors.onViewfinder,
               ),
             ),
           ],
@@ -645,56 +691,40 @@ class SearchScanScreenState extends State<SearchScanScreen>
     );
   }
 
-  Widget _buildSafetyTipSection() {
+  /// SS7: "טיפ בטיחות" (rotating tip) and "סריקה מהירה" side by side, both
+  /// tappable (search-scan.md §4.4, §7.3, §7.5).
+  Widget _buildInfoCardsSection() {
     final tip = _safetyTips[_services.clock.now().day % _safetyTips.length];
-
-    final colorScheme = Theme.of(context).colorScheme;
-    return Container(
-      padding: const EdgeInsets.all(AppSpacing.md),
-      decoration: BoxDecoration(
-        color: colorScheme.primaryContainer.withValues(alpha: 0.3),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: colorScheme.primaryContainer,
-        ),
-      ),
+    return IntrinsicHeight(
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Container(
-            padding: const EdgeInsets.all(AppSpacing.sm),
-            decoration: BoxDecoration(
-              color: colorScheme.primary,
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Icon(
-              Icons.lightbulb_outline,
-              color: colorScheme.onPrimary,
-              size: 20,
+          Expanded(
+            child: _InfoCard(
+              icon: Icons.lightbulb_outline,
+              title: 'טיפ בטיחות',
+              body: tip,
+              onTap: () => _openInfo(const HelpTipsScreen()),
             ),
           ),
-          const SizedBox(width: AppSpacing.md),
+          const SizedBox(width: AppSpacing.sm),
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'טיפ בטיחות',
-                  style: AppTypography.labelBold.copyWith(
-                    color: colorScheme.primary,
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.xs),
-                Text(
-                  tip,
-                  style: AppTypography.bodyMd.copyWith(
-                    color: colorScheme.onSurface,
-                  ),
-                ),
-              ],
+            child: _InfoCard(
+              icon: Icons.qr_code_scanner,
+              title: 'סריקה מהירה',
+              body: 'החזק את הטלפון במרחק 15 ס״מ',
+              onTap: () => _openInfo(const ScanInstructionsScreen()),
             ),
           ),
         ],
       ),
+    );
+  }
+
+  void _openInfo(Widget screen) {
+    Navigator.push(
+      context,
+      MaterialPageRoute<void>(builder: (_) => screen),
     );
   }
 }
@@ -836,6 +866,238 @@ class _RecentScanCard extends StatelessWidget {
             ],
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// SS3 instruction pill and SS4 gallery/torch buttons, drawn inside the
+/// viewfinder near its bottom edge (search-scan.md §2, §4.1). Stateless: the
+/// actions are the screen's, the camera logic is [ScannerService]'s.
+class _ViewfinderControls extends StatelessWidget {
+  const _ViewfinderControls({
+    required this.controller,
+    required this.onGallery,
+    required this.onTorch,
+  });
+
+  /// Live controller (drives the torch icon), or null when no camera exists.
+  final MobileScannerController? controller;
+  final VoidCallback onGallery;
+  final VoidCallback onTorch;
+
+  @override
+  Widget build(BuildContext context) {
+    final appColors = context.colors;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        DecoratedBox(
+          decoration: BoxDecoration(
+            color: appColors.viewfinderScrim,
+            borderRadius: BorderRadius.circular(20),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.pillH,
+              vertical: AppSpacing.chipV,
+            ),
+            child: Text(
+              'יש ליישר את הברקוד בתוך המסגרת',
+              textAlign: TextAlign.center,
+              style: AppTypography.bodyXs.copyWith(
+                color: appColors.onViewfinder,
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        // RTL: the first child is on the right, so torch right, gallery left
+        // (search-scan.md §2).
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _buildTorchButton(),
+            const SizedBox(width: AppSpacing.md),
+            _ViewfinderButton(
+              icon: Icons.photo_library,
+              tooltip: 'סריקה מתמונה',
+              onPressed: onGallery,
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _buildTorchButton() {
+    final controller = this.controller;
+    if (controller == null) {
+      return _ViewfinderButton(
+        icon: Icons.flash_on,
+        tooltip: 'הדלקת פנס',
+        onPressed: onTorch,
+      );
+    }
+    return _TorchButton(controller: controller, onPressed: onTorch);
+  }
+}
+
+/// SS4 torch button whose icon follows the controller's `torchState`.
+///
+/// Not a [ValueListenableBuilder]: the controller changes its value
+/// synchronously inside `stop()`, which runs during another screen's
+/// `initState` when that screen claims the camera (#420). Rebuilding then
+/// would be a setState during build, so this rebuilds only when the torch
+/// state really changes, and after the frame when notified mid-build.
+class _TorchButton extends StatefulWidget {
+  const _TorchButton({required this.controller, required this.onPressed});
+
+  final MobileScannerController controller;
+  final VoidCallback onPressed;
+
+  @override
+  State<_TorchButton> createState() => _TorchButtonState();
+}
+
+class _TorchButtonState extends State<_TorchButton> {
+  late bool _torchOn;
+
+  bool get _controllerTorchOn =>
+      widget.controller.value.torchState == TorchState.on;
+
+  @override
+  void initState() {
+    super.initState();
+    _torchOn = _controllerTorchOn;
+    widget.controller.addListener(_onControllerChanged);
+  }
+
+  @override
+  void didUpdateWidget(_TorchButton oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.controller != widget.controller) {
+      oldWidget.controller.removeListener(_onControllerChanged);
+      widget.controller.addListener(_onControllerChanged);
+      _torchOn = _controllerTorchOn;
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.controller.removeListener(_onControllerChanged);
+    super.dispose();
+  }
+
+  void _onControllerChanged() {
+    if (_controllerTorchOn == _torchOn) return;
+    if (SchedulerBinding.instance.schedulerPhase ==
+        SchedulerPhase.persistentCallbacks) {
+      SchedulerBinding.instance.addPostFrameCallback((_) {
+        if (mounted) setState(() => _torchOn = _controllerTorchOn);
+      });
+      return;
+    }
+    setState(() => _torchOn = _controllerTorchOn);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return _ViewfinderButton(
+      icon: _torchOn ? Icons.flash_off : Icons.flash_on,
+      tooltip: _torchOn ? 'כיבוי פנס' : 'הדלקת פנס',
+      onPressed: widget.onPressed,
+    );
+  }
+}
+
+/// 40 pt translucent circle button over the viewfinder (48 dp tap target).
+class _ViewfinderButton extends StatelessWidget {
+  const _ViewfinderButton({
+    required this.icon,
+    required this.tooltip,
+    required this.onPressed,
+  });
+
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final appColors = context.colors;
+    return IconButton(
+      onPressed: onPressed,
+      tooltip: tooltip,
+      iconSize: 24,
+      icon: Icon(icon),
+      style: IconButton.styleFrom(
+        backgroundColor: appColors.viewfinderControl,
+        foregroundColor: appColors.onViewfinder,
+      ),
+    );
+  }
+}
+
+/// One SS7 info card: icon tile, heading and body, tappable. Keeps the
+/// pre-#470 safety-tip styling (primaryContainer tint, primary icon tile).
+class _InfoCard extends StatelessWidget {
+  const _InfoCard({
+    required this.icon,
+    required this.title,
+    required this.body,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String title;
+  final String body;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final radius = BorderRadius.circular(12);
+    return Material(
+      color: colorScheme.primaryContainer.withValues(alpha: 0.3),
+      shape: RoundedRectangleBorder(
+        borderRadius: radius,
+        side: BorderSide(color: colorScheme.primaryContainer),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: radius,
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpacing.md),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                padding: const EdgeInsets.all(AppSpacing.sm),
+                decoration: BoxDecoration(
+                  color: colorScheme.primary,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Icon(icon, color: colorScheme.onPrimary, size: 20),
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              Text(
+                title,
+                style: AppTypography.labelBold.copyWith(
+                  color: colorScheme.primary,
+                ),
+              ),
+              const SizedBox(height: AppSpacing.xs),
+              Text(
+                body,
+                style: AppTypography.bodySm.copyWith(
+                  color: colorScheme.onSurface,
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

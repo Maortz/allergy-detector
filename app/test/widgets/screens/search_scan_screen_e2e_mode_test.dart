@@ -63,8 +63,11 @@ void main() {
 
   testWidgets('does not start the camera in E2E mode', (tester) async {
     await tester.pumpWidget(host(E2EAppServices()));
-    // The placeholder text shows only when no scanner controller exists.
-    expect(find.text('הצמד את הברקוד למצלמה'), findsOneWidget);
+    // The dark placeholder is drawn only when no scanner controller exists.
+    expect(
+      find.byKey(SearchScanScreen.viewfinderPlaceholderKey),
+      findsOneWidget,
+    );
   });
 
   testWidgets('without a scope the laser still animates (widget tests unchanged)',
