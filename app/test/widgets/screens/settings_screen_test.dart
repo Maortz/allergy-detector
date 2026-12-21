@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:app/screens/settings_screen.dart';
 import 'package:app/models/allergen.dart';
 import 'package:app/models/user_profile.dart';
+import 'package:app/widgets/brand_app_bar.dart';
 import 'package:app/widgets/skeleton_box.dart';
 import 'package:app/theme/app_colors.dart';
 import 'package:app/theme/app_spacing.dart';
@@ -51,6 +52,13 @@ void main() {
       expect(find.text('משתמש'), findsOneWidget);
     });
 
+    // The brand bar (#478) draws its own avatar; the #260 checks are about
+    // the profile card in the scrollable body.
+    Finder inBody(Finder matching) => find.descendant(
+          of: find.byType(SingleChildScrollView),
+          matching: matching,
+        );
+
     // 1x1 transparent PNG, base64-encoded — a valid image for Image.memory.
     const tinyPngBase64 =
         'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk'
@@ -64,8 +72,16 @@ void main() {
       await tester.pump();
 
       // The saved picture is shown, not the default person placeholder.
-      expect(find.byType(Image), findsOneWidget);
-      expect(find.byIcon(Icons.person), findsNothing);
+      expect(inBody(find.byType(Image)), findsOneWidget);
+      expect(inBody(find.byIcon(Icons.person)), findsNothing);
+      // The brand bar (#478) shows the same photo.
+      expect(
+        find.descendant(
+          of: find.byType(BrandAppBar),
+          matching: find.byType(Image),
+        ),
+        findsOneWidget,
+      );
     });
 
     testWidgets(
@@ -74,7 +90,7 @@ void main() {
         // sampleProfile has no avatarData.
         await tester.pumpWidget(createWidgetUnderTest());
 
-        expect(find.byIcon(Icons.person), findsOneWidget);
+        expect(inBody(find.byIcon(Icons.person)), findsOneWidget);
       },
     );
 
@@ -88,7 +104,7 @@ void main() {
         await tester.pump();
 
         expect(find.byType(Image), findsNothing);
-        expect(find.byIcon(Icons.person), findsOneWidget);
+        expect(inBody(find.byIcon(Icons.person)), findsOneWidget);
       },
     );
 

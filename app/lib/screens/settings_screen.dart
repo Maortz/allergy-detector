@@ -11,6 +11,7 @@ import '../screens/allergen_management_screen.dart';
 import '../screens/app_preferences_screen.dart';
 import '../screens/contribution_history_screen.dart';
 import '../utils/app_dialogs.dart';
+import '../widgets/brand_app_bar.dart';
 import '../widgets/profile_edit_sheet.dart';
 import '../widgets/skeleton_box.dart';
 
@@ -111,14 +112,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
       textDirection: TextDirection.rtl,
       child: Scaffold(
         backgroundColor: colorScheme.surfaceContainer,
-        appBar: AppBar(
-          title: Text(
-            'פרופיל',
-            style: AppTypography.h3.copyWith(color: colorScheme.onSurface),
-          ),
-          backgroundColor: colorScheme.surfaceContainer,
-          surfaceTintColor: Colors.transparent,
-          elevation: 0,
+        // settings-profile §3 row 1: the DD-8 brand bar (#478, replaces the
+        // #177 "פרופיל" detail bar). Settings is pushed with no drawer, so
+        // BrandAppBar shows no menu (#474). The leading back arrow is the exit
+        // (§1, as #481). The avatar is decorative (we are on the profile) and
+        // reads the local _userProfile, so edits show at once.
+        appBar: BrandAppBar(
+          profile: _userProfile,
+          leading: Navigator.of(context).canPop() ? const BackButton() : null,
         ),
         body: SingleChildScrollView(
           padding: const EdgeInsets.all(AppSpacing.md),
