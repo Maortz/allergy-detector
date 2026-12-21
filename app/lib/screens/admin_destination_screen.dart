@@ -1,14 +1,17 @@
 import 'package:flutter/material.dart';
+import '../core/app_keys.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_typography.dart';
+import '../widgets/e2e_target.dart';
 import 'admin_navigation_drawer.dart';
 
 /// Shared scaffold for the Tier-3 admin-drawer destination screens
 /// (nav-drawer-admin.md §3 / §5.2). Each concrete screen below supplies its
 /// title, icon and a short Hebrew description; the scaffold wires the shared
-/// app bar (menu → endDrawer), the right-anchored [AdminNavigationDrawer] with
-/// the correct active row highlighted, and a centred placeholder body.
+/// app bar (one trailing menu → endDrawer, #562), the right-anchored
+/// [AdminNavigationDrawer] with the correct active row highlighted, and a
+/// centred placeholder body.
 ///
 /// The detailed per-screen designs are still pending (index.md marks these
 /// rows "needs design"); until then each destination presents a consistent
@@ -75,13 +78,14 @@ class _AdminDestinationScaffoldState extends State<AdminDestinationScaffold> {
       child: Scaffold(
         backgroundColor: colorScheme.surfaceContainerLow,
         appBar: AppBar(
-          leading: Builder(
-            builder: (context) => IconButton(
-              icon: const Icon(Icons.menu),
-              tooltip: 'תפריט',
-              onPressed: () => Scaffold.of(context).openEndDrawer(),
-            ),
-          ),
+          // #562: one menu control. Setting `actions` stops AppBar from
+          // injecting its own EndDrawerButton beside it (two hamburgers
+          // before), and `automaticallyImplyLeading: false` keeps the pushed
+          // route free of an implied back button (the drawer is the way out,
+          // as on AdminBrandsScreen #561). The menu sits on the RTL trailing
+          // (left) side per _components-glossary.md#app-bar; the drawer stays
+          // the endDrawer (#480 owns the side question).
+          automaticallyImplyLeading: false,
           title: Text(
             widget.title,
             style: AppTypography.h3.copyWith(color: colorScheme.onSurface),
@@ -90,6 +94,19 @@ class _AdminDestinationScaffoldState extends State<AdminDestinationScaffold> {
           surfaceTintColor: Colors.transparent,
           elevation: 0,
           centerTitle: false, // DD-15 right-aligned title (#477)
+          actions: [
+            Builder(
+              builder: (context) => E2ETarget(
+                id: AppKeys.navMenu,
+                child: IconButton(
+                  icon: Icon(Icons.menu, color: colorScheme.onSurfaceVariant),
+                  tooltip: 'תפריט',
+                  onPressed: () => Scaffold.of(context).openEndDrawer(),
+                ),
+              ),
+            ),
+            const SizedBox(width: AppSpacing.sm),
+          ],
         ),
         endDrawer: AdminNavigationDrawer(
           adminName: widget.adminName,
