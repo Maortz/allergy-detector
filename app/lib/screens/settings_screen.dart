@@ -185,6 +185,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Widget _buildProfileSection() {
     final colorScheme = Theme.of(context).colorScheme;
+    final email = _userProfile.email;
     return Container(
       padding: const EdgeInsets.all(AppSpacing.lg),
       decoration: BoxDecoration(
@@ -260,13 +261,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
             _userProfile.displayName ?? 'משתמש',
             style: AppTypography.h1.copyWith(color: colorScheme.onSurface),
           ),
-          const SizedBox(height: AppSpacing.xs),
-          Text(
-            _userProfile.email ?? '',
-            style: AppTypography.bodyMd.copyWith(
-              color: colorScheme.onSurfaceVariant,
+          // No email → no blank line under the name (#478).
+          if (email != null && email.isNotEmpty) ...[
+            const SizedBox(height: AppSpacing.xs),
+            Text(
+              email,
+              style: AppTypography.bodyMd.copyWith(
+                color: colorScheme.onSurfaceVariant,
+              ),
             ),
-          ),
+          ],
           const SizedBox(height: AppSpacing.sm),
           TextButton.icon(
             onPressed: _openProfileEdit,

@@ -5,6 +5,7 @@ import 'package:app/models/allergen.dart';
 import 'package:app/models/user_profile.dart';
 import 'package:app/widgets/skeleton_box.dart';
 import 'package:app/theme/app_colors.dart';
+import 'package:app/theme/app_spacing.dart';
 import 'package:app/theme/app_theme.dart';
 import '../../helpers/test_fixtures.dart';
 
@@ -96,6 +97,43 @@ void main() {
       await tester.pumpWidget(createWidgetUnderTest());
 
       expect(find.text('user@example.com'), findsOneWidget);
+    });
+
+    testWidgets(
+      'no email: "ערוך פרופיל" sits AppSpacing.sm under the name (#478)',
+      (tester) async {
+        // sampleProfile has no email. An empty email Text used to leave a
+        // blank 24 pt line (+4 pt gap) where the removed scan chip sat.
+        await tester.pumpWidget(createWidgetUnderTest());
+
+        final name = tester.getRect(find.text('משתמש'));
+        final edit = tester.getRect(find.byType(TextButton));
+        expect(edit.top - name.bottom, moreOrLessEquals(AppSpacing.sm));
+      },
+    );
+
+    testWidgets('an empty-string email is treated as no email (#478)', (
+      tester,
+    ) async {
+      testProfile = testProfile.copyWith(email: '');
+      await tester.pumpWidget(createWidgetUnderTest());
+
+      final name = tester.getRect(find.text('משתמש'));
+      final edit = tester.getRect(find.byType(TextButton));
+      expect(edit.top - name.bottom, moreOrLessEquals(AppSpacing.sm));
+    });
+
+    testWidgets('with an email: name, email, edit button at 4 / 8 pt (#478)', (
+      tester,
+    ) async {
+      testProfile = testProfile.copyWith(email: 'user@example.com');
+      await tester.pumpWidget(createWidgetUnderTest());
+
+      final name = tester.getRect(find.text('משתמש'));
+      final email = tester.getRect(find.text('user@example.com'));
+      final edit = tester.getRect(find.byType(TextButton));
+      expect(email.top - name.bottom, moreOrLessEquals(AppSpacing.xs));
+      expect(edit.top - email.bottom, moreOrLessEquals(AppSpacing.sm));
     });
 
     testWidgets('no longer renders the mock scan-count widget', (tester) async {
