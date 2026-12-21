@@ -185,9 +185,10 @@ class _AdminBrandsScreenState extends State<AdminBrandsScreen> {
       backgroundColor: cs.surface,
       // TB2 / DD-8 (#481): the shared brand bar — "בטוח לאכול", one menu
       // button and the avatar. BrandAppBar shows the menu only when the
-      // Scaffold has a drawer, so it stays gated with the endDrawer below
-      // (#504), and it suppresses the AppBar's own end-drawer button, which
-      // used to sit beside a second, leading hamburger.
+      // Scaffold has a drawer, so it stays gated with the drawer below
+      // (#504), and it suppresses the AppBar's own drawer buttons. The
+      // admin drawer uses the `drawer` slot, so it slides in from the RTL
+      // right edge (#480).
       // While the gate is pending or denied there is no drawer to leave by,
       // so a pushed route keeps its back button (review on #561).
       appBar: BrandAppBar(
@@ -196,7 +197,7 @@ class _AdminBrandsScreenState extends State<AdminBrandsScreen> {
             ? const BackButton()
             : null,
       ),
-      endDrawer: isAdmin
+      drawer: isAdmin
           ? AdminNavigationDrawer(
               onDestinationSelected: _onAdminDrawerDestinationSelected,
               onLogout: _onAdminDrawerLogout,

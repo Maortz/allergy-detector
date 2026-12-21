@@ -359,7 +359,7 @@ class MainContainerState extends State<MainContainer> {
   }
 
   /// Drawer selection handler used by the root admin scaffold (MainContainer's
-  /// own endDrawer). Closes the drawer, then routes to the chosen destination.
+  /// own drawer). Closes the drawer, then routes to the chosen destination.
   void _onAdminDestinationSelected(AdminDrawerDestination destination) {
     Navigator.pop(context); // close drawer
     _navigateToAdminDestination(destination);
@@ -504,8 +504,21 @@ class MainContainerState extends State<MainContainer> {
           profile: widget.userProfile,
           onProfilePressed: _openProfile,
         ),
+        // Both variants use the `drawer` slot, so under RTL each slides in
+        // from the right edge (nav-drawer-user.md §2, nav-drawer-admin.md
+        // §1, #480). An admin never sees the user drawer.
         drawer: widget.userProfile.isAdmin
-            ? null
+            ? AdminNavigationDrawer(
+                adminName: widget.userProfile.displayName,
+                onDestinationSelected: _onAdminDestinationSelected,
+                onLogout: _handleLogout,
+                // Reflects the admin's current screen (nav-drawer-admin.md
+                // §5.4). Defaults to dashboard ("pre-selected when first opened
+                // from the admin home") and tracks the live destination as
+                // Tier-3 admin screens are pushed/popped.
+                activeDestination: _activeAdminDestination,
+                appVersion: _appVersion,
+              )
             : Drawer(
                 child: DrawerUserScreen(
                   onDestinationSelected: _onDrawerDestinationSelected,
@@ -518,19 +531,6 @@ class MainContainerState extends State<MainContainer> {
                   activeDestination: _activeUserDestination,
                 ),
               ),
-        endDrawer: widget.userProfile.isAdmin
-            ? AdminNavigationDrawer(
-                adminName: widget.userProfile.displayName,
-                onDestinationSelected: _onAdminDestinationSelected,
-                onLogout: _handleLogout,
-                // Reflects the admin's current screen (nav-drawer-admin.md
-                // §5.4). Defaults to dashboard ("pre-selected when first opened
-                // from the admin home") and tracks the live destination as
-                // Tier-3 admin screens are pushed/popped.
-                activeDestination: _activeAdminDestination,
-                appVersion: _appVersion,
-              )
-            : null,
         body: IndexedStack(
           index: _currentIndex,
           children: [

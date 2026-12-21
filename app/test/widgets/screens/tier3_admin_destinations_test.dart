@@ -33,10 +33,10 @@ Future<void> _pumpAdminHost(WidgetTester tester) async {
 }
 
 Future<void> _openAdminDrawerAndTap(WidgetTester tester, String rowLabel) async {
-  // Admin drawer mounts on endDrawer (RTL trailing edge); open it
+  // Admin drawer mounts on the `drawer` slot (RTL right edge, #480); open it
   // programmatically and drive the slide animation frame-by-frame.
   // pumpAndSettle is unsafe — SearchScanScreen's laser controller repeats.
-  tester.firstState<ScaffoldState>(find.byType(Scaffold)).openEndDrawer();
+  tester.firstState<ScaffoldState>(find.byType(Scaffold)).openDrawer();
   for (var i = 0; i < 20; i++) {
     await tester.pump(const Duration(milliseconds: 50));
   }
@@ -104,8 +104,8 @@ void main() {
         onDestinationSelected: _noop,
         onLogout: () => loggedOut = true,
       )));
-      // The logout button lives inside the endDrawer; open it first.
-      tester.firstState<ScaffoldState>(find.byType(Scaffold)).openEndDrawer();
+      // The logout button lives inside the drawer; open it first.
+      tester.firstState<ScaffoldState>(find.byType(Scaffold)).openDrawer();
       for (var i = 0; i < 20; i++) {
         await tester.pump(const Duration(milliseconds: 50));
       }

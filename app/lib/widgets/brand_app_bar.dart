@@ -14,11 +14,14 @@ import 'profile_avatar.dart';
 /// the `menu` button and then a 36 pt [ProfileAvatar] (outermost) sit on the
 /// trailing (left) side.
 ///
-/// The menu opens the enclosing [Scaffold]'s `drawer` if it has one, otherwise
-/// its `endDrawer` (the admin shell). It is shown only when the [Scaffold] has
-/// one of the two, so a pushed route with no drawer (e.g. Add Product Success,
-/// #474) shows brand + avatar without a dead button. Because [AppBar.actions]
-/// is set, the [AppBar] does not auto-inject a second end-drawer button.
+/// The menu opens the enclosing [Scaffold]'s `drawer` (the user and the
+/// admin drawer both use that slot, so under RTL they slide in from the
+/// right, #480), falling back to its `endDrawer` if that is all it has. It
+/// is shown only when the [Scaffold] has one of the two, so a pushed route
+/// with no drawer (e.g. Add Product Success, #474) shows brand + avatar
+/// without a dead button. Because [AppBar.actions] is set and
+/// `automaticallyImplyLeading` is false, the [AppBar] injects no second
+/// drawer or end-drawer button.
 ///
 /// When [onProfilePressed] is null the avatar is decorative (not a button).
 ///

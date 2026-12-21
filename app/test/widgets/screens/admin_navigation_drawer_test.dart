@@ -14,28 +14,35 @@ void main() {
     }) async {
       await tester.pumpWidget(
         MaterialApp(
-          home: Scaffold(
-            endDrawer: AdminNavigationDrawer(
-              adminName: 'דנה',
-              onDestinationSelected: onDestinationSelected ?? (_) {},
-              onLogout: onLogout ?? () {},
-              appVersion: appVersion,
-              activeDestination: activeDestination,
+          home: Directionality(
+            textDirection: TextDirection.rtl,
+            child: Scaffold(
+              drawer: AdminNavigationDrawer(
+                adminName: 'דנה',
+                onDestinationSelected: onDestinationSelected ?? (_) {},
+                onLogout: onLogout ?? () {},
+                appVersion: appVersion,
+                activeDestination: activeDestination,
+              ),
+              body: const SizedBox.shrink(),
             ),
-            body: const SizedBox.shrink(),
           ),
         ),
       );
-      tester.firstState<ScaffoldState>(find.byType(Scaffold)).openEndDrawer();
+      tester.firstState<ScaffoldState>(find.byType(Scaffold)).openDrawer();
       await tester.pumpAndSettle();
     }
 
-    testWidgets('mounts on endDrawer slot (RTL right edge)', (tester) async {
+    testWidgets('mounts on the drawer slot, RTL right edge (#480)',
+        (tester) async {
       await pumpOpened(tester);
 
       final state = tester.firstState<ScaffoldState>(find.byType(Scaffold));
-      expect(state.hasEndDrawer, isTrue);
-      expect(state.isEndDrawerOpen, isTrue);
+      expect(state.hasDrawer, isTrue);
+      expect(state.isDrawerOpen, isTrue);
+      final screen = tester.getRect(find.byType(Scaffold));
+      expect(tester.getRect(find.byType(Drawer)).right,
+          moreOrLessEquals(screen.right));
     });
 
     testWidgets('renders the admin greeting and role chip', (tester) async {

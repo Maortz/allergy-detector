@@ -86,7 +86,7 @@ void main() {
   });
 
   testWidgets(
-      'menu opens the end drawer when only endDrawer is set (admin), single hamburger',
+      'menu falls back to the end drawer when the Scaffold has only one, single hamburger',
       (tester) async {
     await tester.pumpWidget(host(endDrawerOnly: true));
     expect(find.byIcon(Icons.menu), findsOneWidget);

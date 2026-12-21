@@ -5,7 +5,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// Issue #562: every Tier-3 admin destination screen shows exactly one menu
-/// button (RTL trailing side), and it opens the admin end drawer. Screens are
+/// button (RTL trailing side), and it opens the admin drawer from the RTL right
+/// edge (#480). Screens are
 /// pushed onto a real route, as `MainContainer` does, so an implied back
 /// button would show up here.
 final Map<String, Widget Function()> _screens = {
@@ -44,6 +45,7 @@ void main() {
 
         expect(find.byIcon(Icons.menu), findsOneWidget);
         expect(find.byType(EndDrawerButton), findsNothing);
+        expect(find.byType(DrawerButton), findsNothing);
         expect(find.byType(BackButton), findsNothing);
         expect(find.byKey(const ValueKey<String>(AppKeys.navMenu)),
             findsOneWidget);
@@ -57,7 +59,7 @@ void main() {
         expect(menu.dx, lessThan(bar.center.dx));
       });
 
-      testWidgets('tapping the menu opens the admin end drawer',
+      testWidgets('tapping the menu opens the admin drawer from the right edge',
           (tester) async {
         await _pumpPushed(tester, entry.value());
         expect(find.byType(AdminNavigationDrawer), findsNothing);
@@ -66,11 +68,13 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.byType(AdminNavigationDrawer), findsOneWidget);
-        expect(
-          tester.firstState<ScaffoldState>(find.byType(Scaffold))
-              .isEndDrawerOpen,
-          isTrue,
-        );
+        final state =
+            tester.firstState<ScaffoldState>(find.byType(Scaffold));
+        expect(state.isDrawerOpen, isTrue);
+        expect(state.hasEndDrawer, isFalse);
+        final drawer = tester.getRect(find.byType(Drawer));
+        expect(drawer.right, moreOrLessEquals(440));
+        expect(drawer.left, greaterThan(0));
       });
     });
   }
