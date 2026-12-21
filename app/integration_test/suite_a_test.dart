@@ -427,9 +427,9 @@ void main() {
       }
     });
 
-    // Skipped: spec ambiguity, see #494.
+    // nav-drawer-user §5.3 (#494): the drawer remembers the last-visited row.
     testWidgets('SET-04 reopened drawer highlights the visited row',
-        skip: true, (tester) async {
+        (tester) async {
       await E2eApp.launch(tester, persona: E2ePersona.peanutMilk);
       final shell = MainShellPage(tester);
 

@@ -102,10 +102,12 @@ class MainContainerState extends State<MainContainer> {
       AdminDrawerDestination.dashboard;
 
   /// The user drawer row to render with the active style (nav-drawer-user.md
-  /// §5.3 / DU6 — "the row matching the user's current screen"). Null while the
-  /// user is on a bottom-nav tab (no drawer destination is active); set when a
-  /// Tier-3 user destination is pushed and reset to null once it is popped, so
-  /// reopening the drawer over a pushed destination highlights its row.
+  /// §5.3 / DU6): the last-visited drawer destination (#494). Null until the
+  /// user opens a Tier-3 user destination (a drawer row, or the brand-bar
+  /// avatar → Settings & Profile). Kept after that route is popped, so the
+  /// reopened drawer highlights it; replaced by the next destination visited;
+  /// cleared when the user switches to another bottom-nav tab. In memory only:
+  /// an app restart or a logout starts with no active row.
   DrawerDestination? _activeUserDestination;
 
   /// The user drawer's currently-active destination. Exposed publicly so tests
@@ -254,6 +256,10 @@ class MainContainerState extends State<MainContainer> {
 
   void _onNavIndexChanged(int index) {
     setState(() {
+      // nav-drawer-user.md §5.3 (#494): another tab replaces the last-visited
+      // drawer destination, so no drawer row stays active. Re-selecting the
+      // current tab keeps it. Compare before reassigning _currentIndex.
+      if (index != _currentIndex) _activeUserDestination = null;
       _currentIndex = index;
     });
     // Returning to the home or scan tab may surface scans recorded while
@@ -275,11 +281,11 @@ class MainContainerState extends State<MainContainer> {
   /// screen as the drawer's פרופיל row (DD-11).
   void _openProfile() => _pushUserDestination(DrawerDestination.profile);
 
-  /// Pushes a Tier-3 user [destination] and tracks it as the active drawer row
-  /// until it is popped. Shared by the user drawer rows and the app-bar avatar.
+  /// Pushes a Tier-3 user [destination] and records it as the last-visited
+  /// drawer destination (nav-drawer-user.md §5.3, #494). Shared by the user
+  /// drawer rows and the app-bar avatar. The record outlives the route:
+  /// popping it back to the tab keeps the drawer row highlighted.
   void _pushUserDestination(DrawerDestination destination) {
-    // DU6 — record the pushed destination as active so reopening the drawer over
-    // it highlights its row; reset to null once the route is popped.
     setState(() => _activeUserDestination = destination);
     final Widget screen;
     switch (destination) {
@@ -320,16 +326,7 @@ class MainContainerState extends State<MainContainer> {
       case DrawerDestination.about:
         screen = const AboutScreen();
     }
-    Navigator.push(context, MaterialPageRoute(builder: (_) => screen))
-        .then((_) => _resetActiveUserDestination());
-  }
-
-  /// Clears the user drawer's active row once a pushed Tier-3 destination is
-  /// popped back to the bottom-nav scaffold (nav-drawer-user.md §5.3 — no row is
-  /// pre-selected from a bottom-nav tab).
-  void _resetActiveUserDestination() {
-    if (!mounted || _activeUserDestination == null) return;
-    setState(() => _activeUserDestination = null);
+    Navigator.push(context, MaterialPageRoute(builder: (_) => screen));
   }
 
   void _showContactSheet() {
@@ -525,9 +522,9 @@ class MainContainerState extends State<MainContainer> {
                   userName: widget.userProfile.displayName,
                   onLogout: _handleLogout,
                   appVersion: _appVersion,       // DU10 — version footer
-                  // DU6 — highlight the row matching the pushed destination the
-                  // drawer is reopened over; null while on a bottom-nav tab
-                  // (no row pre-selected per §5.3).
+                  // DU6 / §5.3 (#494) — highlight the last-visited drawer
+                  // destination; null on a fresh shell and after a switch to
+                  // another bottom-nav tab.
                   activeDestination: _activeUserDestination,
                 ),
               ),
