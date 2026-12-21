@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../core/app_keys.dart';
+import '../models/feedback_type.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_typography.dart';
@@ -16,34 +17,37 @@ import 'feedback_success_screen.dart';
 // ── Issue-type data ──────────────────────────────────────────────────────────
 
 class _IssueType {
-  final String key;
+  final FeedbackType type;
   final String label;
   final IconData icon;
 
   const _IssueType({
-    required this.key,
+    required this.type,
     required this.label,
     required this.icon,
   });
+
+  /// The chip key passed to `onSubmit` (report-issue.md §6.3).
+  String get key => type.key;
 }
 
 const _kIssueTypes = [
   _IssueType(
-    key: 'allergens_wrong',
+    type: FeedbackType.allergensWrong,
     label: 'אלרגנים שגויים',
     icon: Icons.warning_amber,
   ),
   _IssueType(
-    key: 'ingredients_wrong',
+    type: FeedbackType.ingredientsWrong,
     label: 'רכיבים לא נכונים',
     icon: Icons.list_alt,
   ),
   _IssueType(
-    key: 'image_mismatch',
+    type: FeedbackType.imageMismatch,
     label: 'תמונה לא תואמת',
     icon: Icons.image_not_supported,
   ),
-  _IssueType(key: 'other', label: 'אחר', icon: Icons.more_horiz),
+  _IssueType(type: FeedbackType.other, label: 'אחר', icon: Icons.more_horiz),
 ];
 
 // ── Widget ───────────────────────────────────────────────────────────────────
@@ -80,7 +84,7 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
   final _picker = ImagePicker();
 
   /// Radio-group state — always one chip selected. Spec §6.2 default.
-  String _selectedType = 'allergens_wrong';
+  String _selectedType = FeedbackType.allergensWrong.key;
 
   XFile? _selectedImage;
   bool _isSubmitting = false;
