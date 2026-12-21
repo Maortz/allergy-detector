@@ -210,7 +210,7 @@ abstract final class GoldenFixtures {
   // ---- Rollout fixtures (issue #437). Relative to `goldenNow`
   // (2026-01-15 09:00 UTC); no images.
 
-  /// Admin: opens the admin end-drawer and shows the settings admin row.
+  /// Admin: opens the admin drawer and shows the settings admin row.
   static const UserProfile adminUser = UserProfile(
     selectedAllergenIds: <String>{
       'a-gluten',

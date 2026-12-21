@@ -22,11 +22,11 @@ class _AdminRow {
   const _AdminRow(this.destination, this.icon, this.label);
 }
 
-/// Right-anchored admin drawer (RTL). Caller mounts this widget on the
-/// `Scaffold.endDrawer` slot when `UserProfile.isAdmin == true`, so the
-/// physical slide-in direction matches the RTL "trailing" edge (right).
-/// Mounting on `Scaffold.drawer` would slide from the left and contradict
-/// the spec (nav-drawer-admin.md §5.1) regardless of inner Directionality.
+/// Right-anchored admin drawer (RTL). Callers mount it on the
+/// `Scaffold.drawer` slot when `UserProfile.isAdmin == true`: under RTL the
+/// drawer slot is the start edge, so it slides in from the right, the same
+/// side as the user drawer (nav-drawer-admin.md §1, §5.1; #480).
+/// `Scaffold.endDrawer` would slide in from the left under RTL.
 class AdminNavigationDrawer extends StatelessWidget {
   final String? adminName;
   final ValueChanged<AdminDrawerDestination> onDestinationSelected;
