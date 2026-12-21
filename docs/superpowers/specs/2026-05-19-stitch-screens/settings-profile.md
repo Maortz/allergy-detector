@@ -34,13 +34,15 @@ The canonical 390 pt logical-pixel width is assumed (2× density).
 ```
 ┌─────────────────────────────────────────┐
 │  App bar (56 pt)                        │
-│  "בטוח לאכול" logo  ·  hamburger + avatar│
+│  "בטוח לאכול" brand · avatar (back arrow │
+│  when pushed; no menu: no drawer, #478) │
 ├─────────────────────────────────────────┤
 │  Profile block (≈ 200 pt)               │
-│    Avatar (64 pt circle, verified badge)│
+│    Avatar (96 pt circle, edit pencil)   │
 │    Name: ישראל ישראלי (Public Sans Bold)│
 │    Email: israel.i@example.com (Inter)  │
-│    Scan-count chip: 24 / סריקות השבוע  │
+│    Scan-count chip (hidden until §7.3)  │
+│    "ערוך פרופיל" text button            │
 ├─────────────────────────────────────────┤
 │  Product-filter section (≈ 112 pt)      │
 │    Section label: רמת סינון מוצרים      │
@@ -72,7 +74,7 @@ body (the screen is taller than the viewport).
 
 | # | Component | Glossary ref | Screen-specific? |
 |---|---|---|---|
-| 1 | App bar (brand-bar variant, home logo + hamburger + avatar) | see _components-glossary.md#app-bar | No — shared |
+| 1 | App bar (brand-bar variant: "בטוח לאכול" + avatar; Settings is a pushed route with no drawer, so no hamburger and a leading back arrow, #478) | see _components-glossary.md#app-bar | No — shared (`BrandAppBar`) |
 | 2 | Profile block (avatar, name, email, scan-count chip) | — | Yes — §4.1 |
 | 3 | Product-filter level selector (3-segment chip row) | — | Yes — §4.2 |
 | 4 | Settings menu row (icon + label + chevron) | — | Yes — §4.3 |
@@ -97,13 +99,16 @@ A vertically centred card-like block at the top of the scrollable body.
 - Layout: `Column`, `crossAxisAlignment: CrossAxisAlignment.center`.
 
 **Avatar**
-- Circular image widget, diameter 64 pt.
-- Displays the user's profile photo (network image or placeholder).
-- A small `verified_user` (shield-check) badge is overlaid at the bottom-right of
-  the circle: diameter ≈ 20 pt, background `AppColors.primary` `#00478D`, icon
-  white 12 pt.
-- An edit pencil icon (`edit` Material icon, 16 pt) appears on the avatar,
-  indicating the avatar is tappable to update the photo.
+- Circular image widget, diameter 96 pt, with a 4 pt `surfaceContainerLowest`
+  ring and a soft shadow.
+- Displays the saved photo (`UserProfile.avatarData`, base64) or a person-icon
+  placeholder on `primaryContainer`.
+- An edit-pencil badge (`edit` Material icon 18 pt, `onPrimary`, on a
+  `primary` circle) sits at the bottom-left of the circle (RTL trailing).
+  Its labelled hit area ("עריכת פרופיל") is 48 × 48 pt. Tapping it opens the
+  profile-edit sheet.
+- No `verified_user` badge. Maintainer decision 2026-12-21 (#478, ST1): the
+  96 pt avatar with the edit pencil, as in the Stitch art, is canonical.
 
 **Name**
 - Text: ישראל ישראלי (placeholder; real value from `UserProfile.displayName`).
@@ -116,6 +121,8 @@ A vertically centred card-like block at the top of the scrollable body.
 - Style: Inter Regular 14 pt, `#6B7280` (`AppColors.onSurfaceVariant`).
 - Alignment: `TextAlign.center`.
 - Below name, gap 4 pt.
+- Omitted together with its gap when `UserProfile.email` is null or empty,
+  so the edit-profile entry sits 8 pt under the name (#478).
 
 **Weekly-scan count chip**
 - Container: `#EBF4FF` background, border-radius 20 pt, padding
@@ -171,7 +178,13 @@ highlighted based on their safety verdict.
 
 ### 4.3 Settings menu row
 
-Repeated five times. A single tappable list tile navigating to a sub-screen.
+Repeated five times, six for admins. A single tappable list tile navigating to a sub-screen.
+
+**Admin row (admins only).** When `UserProfile.isAdmin` is true, a sixth row
+"נהל מותגים" (`store` icon, grey `surfaceContainerHighest` tint) sits between
+"מרכז עזרה" and "אודות" and opens Admin Brands (#184). Admins also reach it
+from the admin drawer. Maintainer decision 2026-12-21 (#478, ST8): keep the
+row on Settings too.
 
 **Structure** (`ListTile` or custom `InkWell` row)
 - Height: 56 pt.
@@ -397,17 +410,19 @@ the profile.
 
 | # | Spec requirement | Current code |
 |---|---|---|
-| ST1 | Avatar 64 pt + `verified_user` shield badge overlay (§4.1) | 96 pt avatar, edit pencil only, no verified badge |
+| ST1 | Avatar 64 pt + `verified_user` shield badge overlay (§4.1) | ✅ **RESOLVED 2026-12-21 (#478)** — spec changed to match the code: 96 pt avatar + edit pencil, no verified badge (§4.1) |
 | ST2 | Scan chip: `#EBF4FF` pill (radius 20), value from `weeklyScansCount` (§7.3) | ✅ **REMOVED 2026-06-09** — hardcoded "24" removed; chip hidden until `UserProfile.weeklyScansCount` field + rolling counter implemented per §7.3 |
 | ST3 | "ערוך פרופיל" text-button entry below chip (§4.1) | only the avatar pencil |
 | ST4 | Section header "רמת סינון מוצרים" (§4.2) | "הצג רק מוצרים בטוחים" + subtitle |
 | ST5 | 3 filter chips use status-pill palette (red/amber/green), single-select (§4.2) | iOS-style segmented control, plain white/grey, no semantic colours |
 | ST6 | Filter selection persists to `product_filter_level` (§5.3) | ✅ **FIXED 2026-06-09** — `_SettingsScreenState` tracks `_userProfile` locally; `_onFilterSelected` updates local state + calls `widget.onProfileUpdated`; profile/email/name reflect immediately after edit sheet closes |
 | ST7 | Use `AppTypography` tokens | raw `TextStyle(fontSize: 11/9)` literals on filter labels |
-| ST8 | 5 menu rows: נהל אלרגיות / העדפות אפליקציה / היסטוריית תרומות / מרכז עזרה / אודות (§4.3) | extra 6th row "נהל מותגים" (admin); spec puts admin in the admin drawer |
+| ST8 | 5 menu rows: נהל אלרגיות / העדפות אפליקציה / היסטוריית תרומות / מרכז עזרה / אודות (§4.3) | ✅ **RESOLVED 2026-12-21 (#478)** — spec changed to match the code: isAdmin-gated 6th row "נהל מותגים" kept (#184, §4.3) |
 | ST9 | Per-row icon tints (blue/grey/green/amber/grey) (§4.3) | only "נהל אלרגיות" tinted blue; all others grey |
 | ST10 | Trailing `chevron_left` (RTL forward) (§4.3) | `Icons.chevron_right` |
 | ST11 | Logout = filled light-red `#FEF2F2` + 1.5 pt `#DC2626` border (§4.4) | `OutlinedButton` (transparent fill, faint border) |
 | ST12 | "העדפות אפליקציה" / "היסטוריית תרומות" / "אודות" navigate (§5.5) | `onTap: () {}` no-ops (destinations are Tier 3, unbuilt) |
 
 **Status 2026-06-09:** ST6 resolved (filter now functional + persisted). ST2 placeholder removed. ST3/ST4/ST5/ST7–ST11 still outstanding; ST12 expected until Tier 3 screens exist.
+
+**Status 2026-12-21 (#478):** app bar is the brand bar (§3 row 1), replacing the #177 "פרופיל" detail bar; ST1 and ST8 resolved by spec update (maintainer decisions); the blank line under the name (empty email, ST2 follow-up) is gone.
