@@ -7,7 +7,9 @@ import '../core/app_keys.dart';
 import '../core/app_services.dart';
 import '../core/app_services_scope.dart';
 import '../models/allergen.dart';
+import '../models/product.dart';
 import '../models/user_profile.dart';
+import '../services/duplicate_barcode_checker.dart';
 import '../services/image_service.dart';
 import '../services/photo_upload_service.dart';
 import '../services/product_service.dart';
@@ -20,9 +22,12 @@ import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_typography.dart';
 import '../utils/app_dialogs.dart';
+import '../utils/app_toast.dart';
 import '../utils/grid_layout.dart';
 import '../utils/text_scale.dart';
 import 'add_product_success_screen.dart';
+import 'feedback_screen.dart';
+import 'product_details.dart';
 
 /// Upper bound on the step-1 scanner card height. Without it the 16:9 viewport
 /// stretches to the full container width on wide (web/tablet) layouts and
@@ -96,6 +101,13 @@ class AddProductWizardState extends State<AddProductWizard> {
   /// Tooltip / semantics label of the app-bar ✕ that exits the wizard (#473).
   static const String wizardCloseTooltip = 'יציאה מהוספת מוצר';
 
+  /// Toast shown when the step-1 barcode already exists (spec §7.5, #507).
+  static const String duplicateBarcodeToast =
+      'המוצר כבר קיים במאגר. הנה הפרטים שלו.';
+
+  /// Action on the duplicate-barcode toast; opens the report form (§7.5).
+  static const String reportMistakeLabel = 'דווח על טעות';
+
   /// Sentinel dropdown value for the "add a new vendor" entry — kept distinct
   /// from any real brand name and from the null placeholder (#266).
   static const String _addVendorSentinel = '__add_new_vendor__';
@@ -105,6 +117,21 @@ class AddProductWizardState extends State<AddProductWizard> {
       widget.photoUploadService ?? const PhotoUploadService();
   late final ProductService _productService =
       widget.productService ?? ProductService(Supabase.instance.client);
+
+  /// Looks the step-1 barcode up so a known product redirects to its details
+  /// instead of being added twice (spec §5 / §7.5, #507).
+  late final DuplicateBarcodeChecker _duplicateChecker;
+
+  /// Set once the wizard has redirected to an existing product, so a second
+  /// match during the route transition cannot push another details route.
+  bool _redirectedToExisting = false;
+
+  /// A duplicate that matched while another route (the D-1 exit dialog, the
+  /// add-brand dialog, the brand dropdown) covered the wizard. Redirecting
+  /// then would replace that overlay instead of the wizard, so the redirect
+  /// waits until the wizard is the current route again
+  /// ([didChangeDependencies]). Cleared whenever the barcode changes.
+  Product? _deferredDuplicate;
 
   /// Local, mutable copy of the injected vendor list so a vendor created inline
   /// (#266) immediately appears in the dropdown.
@@ -212,6 +239,12 @@ class AddProductWizardState extends State<AddProductWizard> {
     super.initState();
     _services = AppServicesScope.of(context);
     _brands = List<String>.from(widget.brands);
+    // The closure keeps `_productService` lazy: a wizard that never sees a
+    // GTIN-shaped barcode never touches `Supabase.instance`.
+    _duplicateChecker = DuplicateBarcodeChecker(
+      lookup: (code) => _productService.searchProduct(code),
+      onDuplicate: _redirectToExistingProduct,
+    );
     // Initialise the scanner on every platform. On web mounting the
     // [MobileScanner] viewport triggers the browser's camera-permission prompt
     // (issue #332); a denial routes through [onScannerError] to the recovery
@@ -229,6 +262,23 @@ class AddProductWizardState extends State<AddProductWizard> {
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Subscribes to the route's isCurrent, so closing an overlay re-runs this
+    // and a deferred duplicate redirect (#507) can fire.
+    final isCurrent = ModalRoute.isCurrentOf(context) ?? false;
+    final deferred = _deferredDuplicate;
+    if (isCurrent && deferred != null) {
+      _deferredDuplicate = null;
+      // Navigating during build is not allowed; redirect after this frame.
+      // [_redirectToExistingProduct] re-checks every guard at that point.
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => _redirectToExistingProduct(deferred),
+      );
+    }
+  }
+
+  @override
   void didUpdateWidget(AddProductWizard oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (!identical(oldWidget.brands, widget.brands)) {
@@ -239,6 +289,7 @@ class AddProductWizardState extends State<AddProductWizard> {
   @override
   void dispose() {
     _nameController.dispose();
+    _duplicateChecker.dispose();
     _barcodeController.dispose();
     _imageUrlController.dispose();
     _ingredientsUrlController.dispose();
@@ -316,6 +367,67 @@ class AddProductWizardState extends State<AddProductWizard> {
     // in view; skip the redundant setState once the field already holds it.
     if (_barcodeController.text == barcode) return;
     setState(() => _barcodeController.text = barcode);
+    // Scans (and E2E-injected barcodes) skip the typing debounce (§7.5).
+    _checkDuplicate(barcode, immediate: true);
+  }
+
+  /// Feeds the step-1 barcode to the §7.5 duplicate lookup. A new value
+  /// supersedes any redirect still waiting for an overlay to close.
+  void _checkDuplicate(String barcode, {bool immediate = false}) {
+    _deferredDuplicate = null;
+    _duplicateChecker.check(barcode, immediate: immediate);
+  }
+
+  /// Spec §5 "Product already in DB" / §7.5 (#507): the step-1 barcode belongs
+  /// to an existing product, so the wizard is replaced by that product's
+  /// details with an info toast whose "דווח על טעות" action opens the report
+  /// form. `pushReplacement` bypasses the wizard's [PopScope], so no exit
+  /// dialog appears. Runs at most once, and only while still on step 1 (a
+  /// later redirect would throw away the user's step 2-4 input).
+  ///
+  /// `pushReplacement` replaces the topmost route, so while an overlay covers
+  /// the wizard the redirect is deferred to [_deferredDuplicate] and retried
+  /// once the wizard is current again. If the overlay ends the wizard (D-1
+  /// "צא") the redirect is dropped; the step-4 `23505` banner stays the
+  /// fallback.
+  void _redirectToExistingProduct(Product product) {
+    if (!mounted || _redirectedToExisting || _currentStep != 1) return;
+    if (!(ModalRoute.isCurrentOf(context) ?? false)) {
+      _deferredDuplicate = product;
+      return;
+    }
+    _redirectedToExisting = true;
+    final navigator = Navigator.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    navigator.pushReplacement(
+      MaterialPageRoute(
+        builder: (_) => ProductDetailsScreen(
+          product: product,
+          userProfile: widget.profile ?? const UserProfile(),
+          allergenCatalog: widget.allergens,
+        ),
+      ),
+    );
+    AppToast.info(
+      context,
+      duplicateBarcodeToast,
+      messenger: messenger,
+      action: SnackBarAction(
+        label: reportMistakeLabel,
+        onPressed: () => navigator.push(
+          MaterialPageRoute(
+            // No-op onSubmit, mirroring ProductDetailsScreen's report row.
+            builder: (_) => FeedbackScreen(
+              productId: product.id,
+              productName: product.nameHe,
+              productBarcode: product.barcode,
+              productImageUrl: product.imageUrl,
+              onSubmit: (type, message, image) async {},
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   void _nextStep() {
@@ -697,8 +809,12 @@ class AddProductWizardState extends State<AddProductWizard> {
             // Rebuild so PopScope.canPop re-evaluates `_hasUnsavedData`;
             // without this, a stale `canPop: true` lets the system/predictive
             // back gesture skip the confirm dialog when only the barcode field
-            // is filled.
-            onChanged: (_) => setState(() {}),
+            // is filled. A typed barcode also drives the §7.5 duplicate
+            // lookup (debounced).
+            onChanged: (value) {
+              setState(() {});
+              _checkDuplicate(value);
+            },
             decoration: const InputDecoration(
               labelText: 'מספר ברקוד (ידני)',
               border: OutlineInputBorder(),

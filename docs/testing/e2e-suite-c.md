@@ -50,8 +50,8 @@ Reserved for Suite C: barcodes `29904287xxxxx` and brand names `E2E-C …`. `app
 | ADD-02 | Continue disabled until name + brand are valid; §7.6 error copy; barcode takes digits only | runs |
 | ADD-03 | Back ×3 and forward keeps barcode, name, brand, contains and may-contain picks | runs |
 | ADD-04 | Backend down at submit: offline error, still step 4, no row; retry inserts exactly one row | runs |
-| ADD-05 | Existing fixture barcode at submit: duplicate error, still exactly one product, total count unchanged | runs |
-| ADD-05 (redirect) | Known barcode in step 1 opens its details with the §7.5 toast | skipped → #507 |
+| ADD-05 | Backend down while the known barcode is typed in step 1 (the #507 lookup fails silently, wizard stays), backend back: the submit shows the duplicate error, still exactly one product, total count unchanged | runs |
+| ADD-05 (redirect) | Known barcode in step 1 opens its details with the §7.5 toast; the wizard is gone | runs (unskipped by #507; first run against a live stack pending) |
 | CMR-01 | Stat cards and pending count match the database | runs |
 | CMR-02 | Approve all 5 items: `N נותרו` decrements, next-item screens, All Clear, `חזרה לבית` lands on the Home tab (#326); every review approved, fixture products verified | runs |
 | CMR-03 | Reject without a reason shows `יש להזין סיבת פסילה` and writes nothing; with a reason it stores `rejected` + the reason | runs |
