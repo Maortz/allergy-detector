@@ -524,6 +524,71 @@ void main() {
       }
     });
 
+    // GitHub returns "body": null for an issue without a description; an
+    // emptied or whitespace-only body must behave the same way.
+    for (final entry in <String, Object?>{
+      'empty': '',
+      'null': null,
+      'whitespace and newlines': '  \n\n \t\n',
+    }.entries) {
+      test('an open labelled issue with a ${entry.key} body never owns a key and does not crash', () async {
+        e.realNightly();
+        e.issues([
+          {'number': 590, 'state': 'open', 'title': 'Something else', 'body': entry.value},
+          {'number': 591, 'state': 'closed', 'title': 'Old', 'body': entry.value},
+        ]);
+        final r = await e.file();
+        expect(r.exitCode, 0, reason: '${r.stdout}${r.stderr}');
+        expect(e.callLines('gh issue create'), hasLength(2));
+        expect(e.callLines('gh issue comment'), isEmpty);
+        expect(e.callLines('gh issue reopen'), isEmpty);
+      });
+
+      test('a ${entry.key} body does not hide the right issue and gets no "passed" comment', () async {
+        e.writeArtifact('$webArtifact/20261222T092336Z/summary.txt', 'PASS web suite_c_test\n');
+        e.issues([
+          {'number': 590, 'state': 'open', 'title': 'Something else', 'body': entry.value},
+          issue(587, 'open', '${marker('ADM-03')}\n<!-- nightly-e2e-suite:suite_c_test -->'),
+        ]);
+        final r = await e.file();
+        expect(r.exitCode, 0, reason: '${r.stdout}${r.stderr}');
+        expect(e.callLines('gh issue comment'), [startsWith('gh issue comment 587 ')]);
+      });
+
+      test('an open hand-filed issue with a ${entry.key} body is still reused by its title', () async {
+        e.realNightly();
+        e.issues([
+          {'number': 587, 'state': 'open', 'title': '[e2e] ADM-03 admin brands: add-brand never shows the toast', 'body': entry.value},
+          issue(588, 'open', marker('ADD-05')),
+        ]);
+        final r = await e.file();
+        expect(r.exitCode, 0, reason: '${r.stdout}${r.stderr}');
+        expect(e.callLines('gh issue create'), isEmpty);
+        expect(e.callLines('gh issue comment').map((l) => l.split(' ')[3]), ['588', '587']);
+      });
+    }
+
+    test('comments with a null, empty or missing body do not crash the re-run check', () async {
+      e.realNightly();
+      e.issues([issue(587, 'open', marker('ADM-03')), issue(588, 'open', marker('ADD-05'))]);
+      e.serve('repos/o/r/issues/587/comments?per_page=100&page=1', [
+        {'body': null},
+        {'body': ''},
+        {'body': '  \n\n'},
+        <String, Object?>{},
+        {'body': runMarker('ADM-03')},
+      ]);
+      e.serve('repos/o/r/issues/588/comments?per_page=100&page=1', [
+        {'body': null},
+        {'body': ''},
+      ]);
+      final r = await e.file();
+      expect(r.exitCode, 0, reason: '${r.stdout}${r.stderr}');
+      expect(r.stderr, isNot(contains('could not read the comments')));
+      expect(e.callLines('gh issue comment'), [startsWith('gh issue comment 588 ')]);
+      expect(r.stdout, contains('- #587 `ADM-03` (android, web): already reported for this run'));
+    });
+
     test('a pull request carrying the marker is never taken for the issue', () async {
       e.realNightly();
       e.issues([

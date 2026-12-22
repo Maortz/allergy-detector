@@ -343,6 +343,51 @@ void main() {
     expect(e.callLines('gh issue create'), hasLength(1));
   });
 
+  // GitHub returns "body": null for an issue without a description, and an
+  // emptied or whitespace-only body is just as common on a labelled issue.
+  const emptyBodies = <String, Object?>{
+    'empty': '',
+    'null': null,
+    'whitespace and newlines': '  \n\n \t\n',
+  };
+  for (final entry in emptyBodies.entries) {
+    test('an open labelled issue with a ${entry.key} body is not the tracker and does not crash', () async {
+      e.serve(jobsEndpoint(runId), jobsJson(webFails));
+      e.serveHistory();
+      e.serve(issuesEndpoint, [
+        {'number': 590, 'title': 'Something else', 'body': entry.value},
+      ]);
+      final r = await e.run();
+      expect(r.exitCode, 0, reason: '${r.stdout}${r.stderr}');
+      expect(e.callLines('gh issue comment'), isEmpty);
+      expect(e.callLines('gh issue create'), hasLength(1));
+    });
+
+    test('an issue with a ${entry.key} body next to the real tracker: the tracker is still found', () async {
+      e.serve(jobsEndpoint(runId), jobsJson(webFails));
+      e.serveHistory();
+      e.serve(issuesEndpoint, [
+        {'number': 590, 'title': 'Something else', 'body': entry.value},
+        {'number': 600, 'title': 'renamed tracker', 'body': '<!-- nightly-e2e-tracker -->\n## Nightly E2E failed'},
+      ]);
+      final r = await e.run();
+      expect(r.exitCode, 0, reason: '${r.stdout}${r.stderr}');
+      expect(e.callLines('gh issue comment'), [startsWith('gh issue comment 600 ')]);
+      expect(e.callLines('gh issue create'), isEmpty);
+    });
+  }
+
+  test('an issue without a body key at all does not crash the tracker lookup', () async {
+    e.serve(jobsEndpoint(runId), jobsJson(webFails));
+    e.serveHistory();
+    e.serve(issuesEndpoint, [
+      {'number': 590, 'title': 'Something else'},
+    ]);
+    final r = await e.run();
+    expect(r.exitCode, 0, reason: '${r.stdout}${r.stderr}');
+    expect(e.callLines('gh issue create'), hasLength(1));
+  });
+
   test('only per-test issues open: opens a new tracker', () async {
     e.serve(jobsEndpoint(runId), jobsJson(webFails));
     e.serveHistory();
