@@ -1,9 +1,13 @@
+import 'dart:math' as math;
+
 import 'package:app/core/app_keys.dart';
 import 'package:app/screens/add_product_success_screen.dart';
 import 'package:app/screens/community_screen.dart';
+import 'package:app/services/duplicate_barcode_checker.dart';
 import 'package:app/widgets/allergen_card.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../harness/e2e_waits.dart';
 import 'main_shell_page.dart';
@@ -56,6 +60,26 @@ final class AddProductPage {
   Future<void> enterName(String text) async {
     await tester.enterText(_field(AppKeys.wizardName), text);
     await tester.pump();
+  }
+
+  /// Waits, with the backend down, until the step-1 duplicate lookup of the
+  /// barcode just typed has failed for good (#588).
+  ///
+  /// The lookup is a postgrest GET, and postgrest retries a GET that fails
+  /// with a network error `retryCount` times (default 3), waiting
+  /// `min(2^attempt, 30)` s before each retry: 1 s, 2 s, 4 s. Restoring the
+  /// backend before the last retry lets that retry find the known product, so
+  /// the wizard redirects to its details and closes. This waits the
+  /// [DuplicateBarcodeChecker] debounce plus every retry delay, plus a margin.
+  Future<void> waitForOfflineLookupToGiveUp() async {
+    final rest = Supabase.instance.client.rest;
+    var wait = DuplicateBarcodeChecker.defaultDebounce + const Duration(seconds: 2);
+    if (rest.retryEnabled) {
+      for (var attempt = 0; attempt < rest.retryCount; attempt++) {
+        wait += Duration(seconds: math.min(math.pow(2, attempt).toInt(), 30));
+      }
+    }
+    await tester.pump(wait);
   }
 
   String _text(String keyId) => tester

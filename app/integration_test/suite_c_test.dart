@@ -23,7 +23,6 @@ import 'package:app/screens/my_reviews_screen.dart';
 import 'package:app/screens/product_details.dart';
 import 'package:app/screens/review_all_clear_screen.dart';
 import 'package:app/screens/review_next_screen.dart';
-import 'package:app/services/duplicate_barcode_checker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
@@ -237,14 +236,18 @@ void main() {
       await w.openFromCommunity();
       // #507: with the backend down the step-1 duplicate lookup fails silently,
       // so the wizard stays open and only the submit-time 23505 guard is left.
+      // The backend stays down until postgrest's GET retries are spent (#588):
+      // a retry that succeeds would redirect to the known product.
       E2eBackend.network.goDown();
       await w.enterBarcode(E2eBarcodes.known);
-      await tester.pump(DuplicateBarcodeChecker.defaultDebounce * 4);
+      await w.waitForOfflineLookupToGiveUp();
       expect(w.step(1), findsOneWidget);
       E2eBackend.network.comeBack();
       await w.enterName(SuiteCData.productName('ADD-05'));
       await w.addBrandByName(_brand);
       await w.waitForDialogClosed();
+      expect(find.byType(ProductDetailsScreen), findsNothing);
+      expect(w.step(1), findsOneWidget);
       await w.continueTo(2);
       await w.skipPhotos();
       await w.toggleContains(_peanut);
