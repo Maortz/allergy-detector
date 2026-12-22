@@ -46,7 +46,8 @@ void main() {
     });
 
     testWidgets(
-        'avatar tap pushes Settings & Profile and marks the profile destination (DD-11)',
+        'avatar tap pushes Settings & Profile and marks the profile destination, '
+        'kept after back (DD-11, #494)',
         (tester) async {
       await tester.binding.setSurfaceSize(const Size(440, 950));
       addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -62,7 +63,8 @@ void main() {
       Navigator.of(key.currentContext!).pop();
       await _settle(tester);
       expect(find.byType(SettingsScreen), findsNothing);
-      expect(key.currentState!.activeUserDestination, isNull);
+      // nav-drawer-user §5.3 (#494): the last-visited row survives the pop.
+      expect(key.currentState!.activeUserDestination, DrawerDestination.profile);
     });
   });
 }

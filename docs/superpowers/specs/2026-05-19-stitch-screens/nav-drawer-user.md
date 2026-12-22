@@ -177,10 +177,27 @@ After a navigation row is tapped:
 
 ### 5.3 Active / selected state
 
-The row matching the current logical destination is rendered with the active
-style (§4.2 active). On first open from Home, "פרופיל" appears pre-selected in
-the screenshot. The active row should reflect the user's current destination
-(caller passes `currentRoute` or similar to the drawer widget).
+The active row (§4.2 active style) is the **last-visited drawer destination**.
+Maintainer decision 2026-12-21 (#494): the reopened drawer remembers the row the
+user last opened, as E2E SET-04 (#432) expects. The user drawer opens only from
+the root shell's app bar, so the highlight is always seen over a bottom-nav tab,
+never over the pushed destination itself.
+
+| Event | Active row afterwards |
+|---|---|
+| Fresh shell (app start, or the shell after onboarding / logout) | none |
+| A drawer row is tapped, or the brand-bar avatar opens Settings & Profile (DD-11) | that destination (avatar → פרופיל) |
+| The pushed destination is popped back to the tab | unchanged |
+| Another drawer destination is visited | the new destination |
+| The user re-selects the tab they are on | unchanged |
+| The user switches to a different bottom-nav tab | none |
+| App restart, or logout (D-2) | none (in-memory state, never persisted) |
+
+The Stitch screenshot shows "פרופיל" pre-selected; that is a static art state,
+not a default. A fresh shell has no active row. `MainContainer` owns the state
+(`_activeUserDestination`) and passes it to the drawer's `activeDestination`.
+Earlier wording ("the active row should reflect the user's current destination")
+is superseded.
 
 ### 5.4 Logout
 
@@ -238,7 +255,7 @@ enum DrawerDestination {
 | Display name ("משתמש") | `UserProfile.displayName` from SharedPreferences |
 | Avatar image | `UserProfile.avatarUrl` (nullable; fallback to icon) |
 | App version ("v1.0.0") | `PackageInfo.fromPlatform()` (`package_info_plus` package) |
-| Active destination | Passed in from `AppShell` / `MainContainer` based on current route |
+| Active destination | Passed in from `MainContainer`: the last-visited drawer destination (§5.3) |
 
 **No Supabase queries** are made directly by this drawer. Profile data is
 already loaded by `AppShell` and passed down.
