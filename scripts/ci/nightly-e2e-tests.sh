@@ -9,11 +9,13 @@
 #     block (kind "suite") or a failed platform has no summary.txt (kind "job").
 #   nightly-e2e-tests.sh file
 #     Per failure key (test id such as ADM-03; marker <!-- nightly-e2e-test:<key> -->
-#     in the issue body): comment on the open issue, reopen a closed one, or
-#     open a new one labelled agent-ready, nightly-e2e-failure, area:infra.
-#     Comments "passed" on open per-test issues whose test passed (never
-#     closes). Prints one markdown line per issue for the nightly tracker.
-#     Exits 1 if a gh write failed (the rest is still filed).
+#     on the FIRST line of the issue body): comment on the open issue, reopen a
+#     closed one, or open a new one labelled agent-ready, nightly-e2e-failure,
+#     area:infra. Comments "passed" on open per-test issues whose test passed
+#     (never closes). Every comment starts with <!-- nightly-e2e-run:<run id>:<key> -->,
+#     so a re-run of the report job skips what it already reported. Prints one
+#     markdown line per issue for the nightly tracker. Exits 1 if a gh write
+#     failed (the rest is still filed).
 #
 # Env for `file`: GH_REPO, E2E_RUN_ID, E2E_HEAD_SHA (required); E2E_ARTIFACTS_DIR,
 # E2E_SERVER_URL, E2E_FAILED_PLATFORMS ("web android"), E2E_RANGE_MD_FILE,
@@ -27,6 +29,19 @@ label="nightly-e2e-failure"
 tracker_title="[nightly-e2e] Nightly E2E run failed"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
+
+# A per-test issue's markers are its header: the leading lines of its body
+# that are a <!-- nightly-e2e-<kind>:<value> --> marker, the test marker first.
+# A marker quoted further down (a spec, a log excerpt) belongs to no issue.
+# shellcheck disable=SC2016 # jq source, expanded by jq
+jq_header='
+  def header:
+    (.body // "") | split("\n") | .[0:10] | map(sub("\\s+$"; "")) | . as $l
+    | $l[0:(first(range($l | length) | select($l[.] | test("^<!-- nightly-e2e-[a-z]+:[^ ]+ -->$") | not))
+            // ($l | length))];
+  def test_key: [header[0] // "" | capture("^<!-- nightly-e2e-test:(?<k>[^ ]+) -->$") | .k][0];
+  def suite_key: [header[] | capture("^<!-- nightly-e2e-suite:(?<s>[^ ]+) -->$") | .s][0];
+'
 
 usage() {
   echo "usage: nightly-e2e-tests.sh parse <artifacts dir> [failed platform ...] | file" >&2
@@ -132,20 +147,55 @@ list_issues() {
   done
 }
 
-# find_issue <key> <id or "">: "<number> <state>" of the issue for this key, or
-# nothing. The body marker wins (an open issue over a closed one, then the
-# newest); else an open issue without a marker whose title names the test id
-# (filed by hand before #586).
+# find_issue <key> <id or "">: "<number> <state> <reported>" of the issue for
+# this key, or nothing. The test marker on the first line of the body wins (an
+# open issue over a closed one, then the newest); else an open issue without a
+# test marker whose title names the test id (filed by hand before #586).
+# <reported> is true when the body's header already holds this run's marker
+# (the issue was opened by this run, e.g. before a re-run of the report job).
 find_issue() {
-  jq -r --arg m "<!-- nightly-e2e-test:$1 -->" --arg id "$2" --arg t "$tracker_title" '
-    ([.[] | select(.body | contains($m))]
+  jq -r --arg k "$1" --arg id "$2" --arg t "$tracker_title" --arg r "$(run_marker "$1")" "$jq_header"'
+    ([.[] | select(test_key == $k)]
       | (map(select(.state == "open")) | max_by(.number)) // max_by(.number))
     // (if $id == "" then null else
-         [.[] | select(.state == "open" and .title != $t
-                       and (.body | contains("<!-- nightly-e2e-test:") | not)
+         [.[] | select(.state == "open" and .title != $t and test_key == null
                        and (.title | test("(^|[^A-Za-z0-9-])" + $id + "([^A-Za-z0-9]|$)")))]
          | min_by(.number) end)
-    | if . == null then empty else "\(.number) \(.state)" end' "$tmp/issues.json"
+    | if . == null then empty else "\(.number) \(.state) \(header | any(.[]; . == $r))" end' "$tmp/issues.json"
+}
+
+# run_marker <key>: the first line of every comment this run posts for <key>,
+# and a header line of an issue it opens.
+run_marker() {
+  printf '<!-- nightly-e2e-run:%s:%s -->' "$run_id" "$1"
+}
+
+# reported <number> <key>: returns 0 if a comment of the issue starts with this
+# run's marker for <key> (the report job was re-run), 1 if none does, 2 if the
+# comments could not be read.
+reported() {
+  local page=1 n
+  while :; do
+    gh api "repos/$repo/issues/$1/comments?per_page=100&page=$page" >"$tmp/comments.json" 2>"$tmp/gh.err" || return 2
+    jq -e --arg r "$(run_marker "$2")" \
+      'any(.[]; (.body // "") | split("\n")[0] // "" | sub("\\s+$"; "") == $r)' \
+      "$tmp/comments.json" >/dev/null && return 0
+    n="$(jq 'length' "$tmp/comments.json")" || return 2
+    [ "$n" -ge 100 ] && [ "$page" -lt 30 ] || return 1
+    page=$((page + 1))
+  done
+}
+
+# already_reported <number> <key>: true if this run already commented on the
+# issue for <key>. If the comments cannot be read, says so and returns false:
+# a duplicate comment is better than a lost one.
+already_reported() {
+  local status=0
+  reported "$1" "$2" || status=$?
+  [ "$status" -eq 0 ] && return 0
+  [ "$status" -eq 1 ] ||
+    echo "nightly-e2e-tests: could not read the comments of #$1, commenting anyway: $(cat "$tmp/gh.err")" >&2
+  return 1
 }
 
 # gh_write <gh args...>: runs gh; on failure prints its error, marks the run
@@ -202,7 +252,7 @@ cmd_file() {
       artifacts: (map(.artifact | select(. != null)) | unique),
       records: .}' "$tmp/result.json" >"$tmp/groups.jsonl"
 
-  local group key id found number state platforms_csv url
+  local group key id found number state opened_here platforms_csv url
   while IFS= read -r -u 3 group; do
     printf '%s\n' "$group" >"$tmp/group.json"
     key="$(jq -r '.key' "$tmp/group.json")"
@@ -210,8 +260,12 @@ cmd_file() {
     platforms_csv="$(jq -r '.platforms | join(", ")' "$tmp/group.json")"
     found="$(find_issue "$key" "$id")"
     if [ -n "$found" ]; then
-      number="${found% *}"
-      state="${found#* }"
+      read -r number state opened_here <<<"$found"
+      # A re-run of the report job (same run id) reports each key once.
+      if [ "$opened_here" = true ] || already_reported "$number" "$key"; then
+        echo "- #$number \`$key\` ($platforms_csv): already reported for this run"
+        continue
+      fi
       if [ "$state" = closed ]; then
         render reopen "$tmp/group.json" >"$tmp/body.md"
         if gh_write issue reopen "$number" --repo "$repo" &&
@@ -253,13 +307,13 @@ cmd_file() {
   # Open per-test issues whose test passed: its key did not fail and its suite
   # produced a parsed result on some platform (a job key: the platform has a
   # summary.txt). Comment only; the fix PR closes the issue.
-  jq -r --slurpfile r "$tmp/result.json" '
+  jq -r --slurpfile r "$tmp/result.json" "$jq_header"'
     ($r[0].failures | map(.key)) as $failing
     | ($r[0].ran) as $ran
     | .[] | select(.state == "open")
-    | (.body | [capture("<!-- nightly-e2e-test:(?<k>[^ ]+) -->") | .k][0]) as $key
+    | test_key as $key
     | select($key != null and ($failing | index([$key]) | not))
-    | ((.body | [capture("<!-- nightly-e2e-suite:(?<s>[^ ]+) -->") | .s][0])
+    | (suite_key
         // (if ($key | startswith("suite:")) then $key | ltrimstr("suite:") else null end)) as $suite
     | (if ($key | startswith("job:")) then
          [$ran[] | select(.platform == ($key | ltrimstr("job:"))) | .platform]
@@ -270,8 +324,12 @@ cmd_file() {
 
   local pkey pon
   while IFS=$'\t' read -r -u 3 number pkey pon; do
-    printf '`%s` passed in nightly run %s (commit `%s`) on %s. Leaving this issue open: the fix PR closes it, and a flaky test can pass by itself.\n' \
-      "$pkey" "$run_url" "${head:0:7}" "$pon" >"$tmp/body.md"
+    if already_reported "$number" "$pkey"; then
+      echo "- #$number \`$pkey\` ($pon): already reported for this run"
+      continue
+    fi
+    printf '%s\n`%s` passed in nightly run %s (commit `%s`) on %s. Leaving this issue open: the fix PR closes it, and a flaky test can pass by itself.\n' \
+      "$(run_marker "$pkey")" "$pkey" "$run_url" "${head:0:7}" "$pon" >"$tmp/body.md"
     if gh_write issue comment "$number" --repo "$repo" --body-file "$tmp/body.md"; then
       echo "- #$number \`$pkey\` ($pon): passed in this run"
     else

@@ -78,7 +78,7 @@ The issue or comment lists:
 
 The test lists, the history and the commit list are best effort: a truncated `results.json` (e.g. a goldens job killed by its timeout) gets a "Could not parse" line, and a failed history or compare API call gets a note in its section. The issue or comment is still filed. Commit subjects and golden test names are rendered as code spans, so an `@name` in one notifies nobody.
 
-The tracker gets no label other than `nightly-e2e-failure`. The per-test issues are `agent-ready` (maintainer decision, 2026-12-22), so the pipeline picks them up. Failing goldens have no per-test issue: triage them on the tracker. Re-running a nightly reports again (one more comment on the tracker and on each per-test issue).
+The tracker gets no label other than `nightly-e2e-failure`. The per-test issues are `agent-ready` (maintainer decision, 2026-12-22), so the pipeline picks them up. Failing goldens have no per-test issue: triage them on the tracker. Re-running the report job of a nightly posts one more comment on the tracker; the per-test issues skip what that run already reported (see "Re-runs" below).
 
 **Permissions.** The workflow token stays `contents: read`. Only `report-nightly` gets `actions: read` (runs and jobs), `contents: read` (checkout, compare) and `issues: write` (issue, comment, and creating the label on first use). It has no `continue-on-error`, so a broken reporter turns the nightly run red.
 
@@ -103,22 +103,28 @@ The artifact log holds the job log's lines without their timestamp prefix (check
 
 Per failure, `scripts/ci/nightly-e2e-parse.jq` keeps the test id (the leading `ABC-01` of the description; a test without one is keyed `<suite>/<description slug>`), the description, platform, suite, artifact name, up to 8 exception lines, the first stack frame under `integration_test/` (the failing line) and the first frame in the suite file itself.
 
-**One issue per key.** Each body starts with `<!-- nightly-e2e-test:<key> -->` and `<!-- nightly-e2e-suite:<suite> -->`. The filer lists every issue labelled `nightly-e2e-failure`, open and closed (pull requests ignored), and then:
+**One issue per key.** Each body starts with a header of marker lines: `<!-- nightly-e2e-test:<key> -->` on the **first line**, then `<!-- nightly-e2e-suite:<suite> -->` and the run marker (below). A marker anywhere else in a body (an issue that quotes it, like the spec issue #586, or a log excerpt) does not count. The filer lists every issue labelled `nightly-e2e-failure`, open and closed (pull requests ignored), and then:
 
 | Issue for the key | Action |
 |---|---|
 | Open | Comments: run, commit, platforms, failing line, exception, artifacts, last green nightly |
 | Closed only | Reopens it, comments, re-adds `agent-ready` |
-| None, but an open issue without a marker whose title names the test id (filed by hand before #586) | Comments on that one |
+| None, but an open issue without a first-line test marker whose title names the test id (filed by hand before #586) | Comments on that one |
 | None | Opens `[nightly-e2e] <test description>` with the labels `agent-ready`, `nightly-e2e-failure`, `area:infra` |
 
 A test id that fails on web and Android, or in two tests with the same id, is one issue. A flaky test therefore gets comments, never a second issue. `needs-human-decision` is never added: a failure text does not state a product decision, so the implementing agent or the maintainer adds it when one is needed. At most 10 new issues are opened per run (`E2E_MAX_NEW_ISSUES`); the rest are listed on the tracker as not filed.
 
 A new issue has the run link, the commit, the platforms, the artifact names with the `gh run download` command, per platform the failing line, the exception and the first 40 lines of the failure, the last green nightly with the compare link and the commits since then, and the local repro on a throwaway stack (`SUPABASE_WORKDIR=/tmp/e2e-stack … scripts/e2e/run.sh <platform> integration_test/<suite>.dart` from the repository root, see [local-supabase-e2e.md](local-supabase-e2e.md#isolated-stack-leave-a-shared-stack-alone)), never the shared stack on port 54321.
 
+To hand a test to an issue filed by hand, put `<!-- nightly-e2e-test:<key> -->` (and `<!-- nightly-e2e-suite:<suite> -->` on the second line, so it also gets "passed" comments) at the top of its body and add the `nightly-e2e-failure` label. #587 (ADM-03) and #588 (ADD-05) carry them.
+
+**Size.** GitHub rejects a body over 65536 characters, and the same failure would then be rejected every night. Every log line, test description and commit line is cut at 300 characters, the failure details at 6000, the commit list at 15000, and a whole issue or comment body at 60000 characters, with a note pointing to the run's artifacts (an open code fence or `<details>` is closed first).
+
+**Re-runs.** Every comment starts with `<!-- nightly-e2e-run:<run id>:<key> -->`, and a new issue carries the same line in its header. Before commenting, the filer reads the issue's comments: if this run already reported that key there (the report job was re-run for the same nightly), it lists the issue as "already reported for this run" and posts nothing. If the comments cannot be read, it comments anyway and says so in the job log: a duplicate is better than a lost report.
+
 **Fallbacks.** A `FAIL` suite whose log is missing or has no `Failure in method:` block (a crash, a timeout, a build error) files one `suite:<suite>` issue with the last 20 lines of the log. A failed web or Android job without any `summary.txt` line (backend setup, emulator boot) files one `job:<platform>` issue.
 
-**Passed.** An open per-test issue whose key did not fail, while its suite produced a parsed result on some platform (for a `job:` key: that platform has a `summary.txt`), gets "`<key>` passed in nightly run …". It is never closed: the fix PR closes it. Hand-filed issues without the marker get no "passed" comment.
+**Passed.** An open per-test issue whose key did not fail, while its suite produced a parsed result on some platform (for a `job:` key: that platform has a `summary.txt`), gets "`<key>` passed in nightly run …". It is never closed: the fix PR closes it. Hand-filed issues without the first-line test marker and the suite marker get no "passed" comment.
 
 **Tracker lines and errors.** The filer prints one line per issue (``- #587 `ADM-03` (android, web): failed again, commented``); `nightly-report.sh` posts them under `### Per-test issues` on the tracker. A failed `gh` write is listed there, the rest is still filed, and the report job exits 1 after posting the tracker. If the issue list cannot be read, nothing is filed (no duplicates) and the job exits 1.
 

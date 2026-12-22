@@ -42,6 +42,9 @@ class FilerEnv {
 echo "gh $*" >> "$STUB_STATE/calls.log"
 if [ "$1" = api ]; then
   f="$STUB_FIXTURES/$(printf '%s' "$2" | tr -c 'A-Za-z0-9' '_').json"
+  # An issue without a comments fixture has no comments, unless the test
+  # makes the comments unreadable.
+  if [ ! -f "$f" ] && [ -z "${STUB_COMMENTS_FAIL:-}" ] && [[ "$2" == */comments\?* ]]; then echo '[]'; exit 0; fi
   if [ ! -f "$f" ]; then echo "stub gh: no fixture for $2" >&2; exit 1; fi
   cat "$f"
   exit 0
@@ -67,6 +70,10 @@ echo "https://github.com/o/r/issues/$((900 + n))"
       .writeAsStringSync(jsonEncode(json));
 
   void issues(List<Map<String, Object?>> list) => serve(issuesEndpoint, list);
+
+  /// Serves the first page of issue [number]'s comments.
+  void comments(int number, List<String> bodies) =>
+      serve('repos/o/r/issues/$number/comments?per_page=100&page=1', [for (final b in bodies) {'body': b}]);
 
   void writeArtifact(String path, String content) {
     final f = File('$artifacts/$path');
@@ -129,6 +136,14 @@ Map<String, Object?> issue(int number, String state, String body, {String title 
     {'number': number, 'state': state, 'title': title, 'body': body};
 
 String marker(String key) => '<!-- nightly-e2e-test:$key -->';
+
+String runMarker(String key) => '<!-- nightly-e2e-run:$runId:$key -->';
+
+/// #586's real body quotes the ADM-03 marker in its Wanted list.
+final String specBodyQuotingMarker = '## Summary\n\nThe nightly files one issue.\n\n## Wanted\n\n'
+    '- [ ] Deduplicate by test id: keep a hidden marker in the issue body such as `${marker('ADM-03')}` '
+    'and search for it before creating.\n'
+    '- [ ] Each body starts with ${marker('ADD-05')}\n<!-- nightly-e2e-suite:suite_c_test -->\n';
 
 void main() {
   late FilerEnv e;
@@ -270,7 +285,7 @@ void main() {
       expect(creates[1], contains('--title [nightly-e2e] ADM-03 admin brands: search filters, add brand, toggle verified '));
 
       final adm = e.body(2);
-      expect(adm, startsWith('${marker('ADM-03')}\n<!-- nightly-e2e-suite:suite_c_test -->\n'));
+      expect(adm, startsWith('${marker('ADM-03')}\n<!-- nightly-e2e-suite:suite_c_test -->\n${runMarker('ADM-03')}\n## '));
       expect(adm, contains('- Platforms: android, web'));
       expect(adm, contains('- Suite: `app/integration_test/suite_c_test.dart`'));
       expect(adm, contains('- Run: https://github.com/o/r/actions/runs/1000'));
@@ -300,7 +315,7 @@ void main() {
       expect(e.callLines('gh issue comment'),
           [startsWith('gh issue comment 588 --repo o/r --body-file '), startsWith('gh issue comment 587 --repo o/r --body-file ')]);
       final c = e.body(2);
-      expect(c, startsWith('<!-- nightly-e2e-run:1000 -->\n`ADM-03` failed again in nightly run https://github.com/o/r/actions/runs/1000 (commit `ccccccc`) on android, web.'));
+      expect(c, startsWith('${runMarker('ADM-03')}\n`ADM-03` failed again in nightly run https://github.com/o/r/actions/runs/1000 (commit `ccccccc`) on android, web.'));
       expect(c, contains('Range: https://github.com/o/r/compare/a...c'));
       expect(c, isNot(contains('<details>')));
       expect(r.stdout, contains('- #587 `ADM-03` (android, web): failed again, commented'));
@@ -352,6 +367,163 @@ void main() {
       expect(e.callLines('gh issue comment').map((l) => l.split(' ')[3]), ['588', '587']);
     });
 
+    test('a labelled issue quoting the marker mid-body never owns the key (the #586 collision)', () async {
+      e.realNightly();
+      e.issues([
+        issue(586, 'open', specBodyQuotingMarker,
+            title: '[ci] nightly E2E: file or update one agent-ready issue per failing test'),
+        issue(599, 'closed', 'Old spec.\n\n${marker('ADM-03')}\n'),
+        issue(587, 'open', '## Found by\n\nThe nightly.',
+            title: '[e2e] ADM-03 admin brands: add-brand never shows the toast'),
+        issue(588, 'open', '## Found by\n\nThe nightly.', title: "[e2e] ADD-05 offline: step-1 'continue' button not found"),
+      ]);
+      final r = await e.file();
+      expect(r.exitCode, 0, reason: '${r.stdout}${r.stderr}');
+      expect(e.callLines('gh issue create'), isEmpty);
+      expect(e.callLines('gh issue reopen'), isEmpty, reason: 'the closed issue only quotes the marker');
+      expect(e.callLines('gh issue comment').map((l) => l.split(' ')[3]), ['588', '587']);
+      expect(r.stdout, contains('- #587 `ADM-03` (android, web): failed again, commented'));
+    });
+
+    test('the first-line marker wins over an issue quoting it (the hand-filed #587 and #588 after the edit)', () async {
+      e.realNightly();
+      e.issues([
+        issue(586, 'open', specBodyQuotingMarker),
+        issue(587, 'open', '${marker('ADM-03')}\n<!-- nightly-e2e-suite:suite_c_test -->\n## Found by\n\nThe nightly.'),
+        issue(588, 'open', '${marker('ADD-05')}\r\n<!-- nightly-e2e-suite:suite_c_test -->\r\n## Found by'),
+      ]);
+      final r = await e.file();
+      expect(r.exitCode, 0, reason: '${r.stdout}${r.stderr}');
+      expect(e.callLines('gh issue create'), isEmpty);
+      expect(e.callLines('gh issue comment').map((l) => l.split(' ')[3]), ['588', '587']);
+    });
+
+    test('a marker quoted mid-body or inside a log excerpt gets no "passed" comment', () async {
+      e.writeArtifact('$webArtifact/20261222T092336Z/summary.txt', 'PASS web suite_b_test\nPASS web suite_c_test\n');
+      e.issues([
+        issue(586, 'open', specBodyQuotingMarker),
+        issue(601, 'open',
+            '${marker('ADM-03')}\n<!-- nightly-e2e-suite:suite_c_test -->\n## Failure\n\n```text\n'
+            '${marker('SRC-03')}\n<!-- nightly-e2e-suite:suite_b_test -->\n```\n'),
+      ]);
+      final r = await e.file();
+      expect(r.exitCode, 0, reason: '${r.stdout}${r.stderr}');
+      expect(e.callLines('gh issue comment'), [startsWith('gh issue comment 601 ')]);
+      expect(r.stdout, contains('- #601 `ADM-03` (web): passed in this run'));
+      expect(r.stdout, isNot(contains('SRC-03')));
+    });
+
+    test('a re-run of the report job skips a key this run already commented on', () async {
+      e.realNightly();
+      e.issues([issue(587, 'open', marker('ADM-03')), issue(588, 'open', marker('ADD-05'))]);
+      e.comments(587, ['older', '${runMarker('ADM-03')}\n`ADM-03` failed again in nightly run …']);
+      // A comment of an earlier run, and one that only quotes this run's marker.
+      e.comments(588, ['<!-- nightly-e2e-run:999:ADD-05 -->\nold', 'see ${runMarker('ADD-05')}']);
+      final r = await e.file();
+      expect(r.exitCode, 0, reason: '${r.stdout}${r.stderr}');
+      expect(e.callLines('gh issue comment'), [startsWith('gh issue comment 588 ')]);
+      expect(r.stdout, contains('- #587 `ADM-03` (android, web): already reported for this run'));
+    });
+
+    test('a re-run reads every page of comments', () async {
+      e.realNightly();
+      e.issues([issue(587, 'open', marker('ADM-03')), issue(588, 'open', marker('ADD-05'))]);
+      e.comments(587, List.filled(100, 'older'));
+      e.serve('repos/o/r/issues/587/comments?per_page=100&page=2', [
+        {'body': runMarker('ADM-03')},
+      ]);
+      final r = await e.file();
+      expect(r.exitCode, 0, reason: '${r.stdout}${r.stderr}');
+      expect(e.callLines('gh issue comment'), [startsWith('gh issue comment 588 ')]);
+    });
+
+    test('a re-run never comments on the issue this run opened', () async {
+      e.realNightly();
+      e.issues([
+        issue(901, 'open', '${marker('ADM-03')}\n<!-- nightly-e2e-suite:suite_c_test -->\n${runMarker('ADM-03')}\n## Nightly'),
+        issue(588, 'open', marker('ADD-05')),
+      ]);
+      final r = await e.file();
+      expect(r.exitCode, 0, reason: '${r.stdout}${r.stderr}');
+      expect(e.callLines('gh issue comment'), [startsWith('gh issue comment 588 ')]);
+      expect(e.callLines('gh issue create'), isEmpty);
+      expect(r.stdout, contains('- #901 `ADM-03` (android, web): already reported for this run'));
+    });
+
+    test('a re-run does not repeat a "passed" comment', () async {
+      e.writeArtifact('$webArtifact/20261222T092336Z/summary.txt', 'PASS web suite_c_test\n');
+      e.issues([issue(587, 'open', '${marker('ADM-03')}\n<!-- nightly-e2e-suite:suite_c_test -->')]);
+      e.comments(587, ['${runMarker('ADM-03')}\n`ADM-03` passed in nightly run …']);
+      final r = await e.file();
+      expect(r.exitCode, 0, reason: '${r.stdout}${r.stderr}');
+      expect(e.callLines('gh issue comment'), isEmpty);
+      expect(r.stdout, contains('- #587 `ADM-03` (web): already reported for this run'));
+    });
+
+    test('unreadable comments: comments anyway (a duplicate beats a lost report) and says so', () async {
+      e.realNightly();
+      e.issues([issue(587, 'open', marker('ADM-03')), issue(588, 'open', marker('ADD-05'))]);
+      final r = await e.file(env: {'STUB_COMMENTS_FAIL': '1'});
+      expect(r.exitCode, 0, reason: '${r.stdout}${r.stderr}');
+      expect(e.callLines('gh issue comment').map((l) => l.split(' ')[3]), ['588', '587']);
+      expect(r.stderr, contains('could not read the comments of #587, commenting anyway'));
+    });
+
+    test('an oversized log line and commit list are cut below the GitHub body limit', () async {
+      e.writeArtifact('$webArtifact/20261222T092336Z/summary.txt', 'FAIL web suite_x_test\n');
+      e.writeArtifact('$webArtifact/20261222T092336Z/web/suite_x_test/flutter_drive.log',
+          'Failure in method: XYZ-01 ${'d' * 5000}\n'
+          '══╡ EXCEPTION CAUGHT BY FLUTTER TEST FRAMEWORK ╞══\n'
+          'The following TestFailure was thrown running a test:\n'
+          'Found 0 widgets: [${'A' * 100000}]\n'
+          'end of failure 1\n');
+      final commits = File('${e.root.path}/commits.md')
+        ..writeAsStringSync([for (var n = 0; n < 3000; n++) '- ${'$n'.padLeft(7, '0')} `${'s' * 400}`'].join('\n'));
+      e.issues([]);
+      final r = await e.file(env: {'E2E_COMMITS_MD_FILE': commits.path});
+      expect(r.exitCode, 0, reason: '${r.stdout}${r.stderr}');
+      final body = e.body(1);
+      expect(body.length, lessThan(30000));
+      expect(body.split('\n').map((l) => l.length).reduce((a, b) => a > b ? a : b), lessThan(400));
+      expect(body, contains('Found 0 widgets: [AAAA'));
+      expect(body, contains('… (cut)'));
+      expect(body, contains('… (more commits; see the range link)'));
+      expect(body, contains('### Reproduce locally'), reason: 'the parts after the commit list are kept');
+    });
+
+    test('a body over the limit is truncated with its fences closed, for a new issue and a comment', () async {
+      e.writeArtifact('$webArtifact/20261222T092336Z/summary.txt', 'FAIL web suite_x_test\n');
+      final block = StringBuffer();
+      for (var t = 1; t <= 30; t++) {
+        block
+          ..writeln('Failure in method: XYZ-01 case $t')
+          ..writeln('══╡ EXCEPTION CAUGHT BY FLUTTER TEST FRAMEWORK ╞══');
+        for (var l = 0; l < 39; l++) {
+          block.writeln('line $l ${'x' * 1000}');
+        }
+        block.writeln('end of failure $t');
+      }
+      e.writeArtifact('$webArtifact/20261222T092336Z/web/suite_x_test/flutter_drive.log', block.toString());
+      e.issues([]);
+      var r = await e.file();
+      expect(r.exitCode, 0, reason: '${r.stdout}${r.stderr}');
+
+      e.issues([issue(700, 'open', marker('XYZ-01'))]);
+      r = await e.file();
+      expect(r.exitCode, 0, reason: '${r.stdout}${r.stderr}');
+      expect(e.callLines('gh issue comment 700'), hasLength(1));
+
+      for (final body in [e.body(1), e.body(2)]) {
+        expect(body.length, lessThanOrEqualTo(60300));
+        expect(body.length, greaterThan(55000));
+        expect(body.trimRight(), endsWith('_Truncated: this text is over the GitHub size limit. '
+            'The full logs are in the artifacts of https://github.com/o/r/actions/runs/1000._'));
+        final fences = body.split('\n').where((l) => l.startsWith('```')).length;
+        expect(fences.isEven, isTrue, reason: 'every fence is closed');
+        expect('<details>'.allMatches(body).length, '</details>'.allMatches(body).length);
+      }
+    });
+
     test('a pull request carrying the marker is never taken for the issue', () async {
       e.realNightly();
       e.issues([
@@ -378,7 +550,7 @@ void main() {
       final r = await e.file();
       expect(r.exitCode, 0, reason: '${r.stdout}${r.stderr}');
       expect(e.callLines('gh issue comment'), [startsWith('gh issue comment 587 --repo o/r --body-file ')]);
-      expect(e.body(1), startsWith('`ADM-03` passed in nightly run https://github.com/o/r/actions/runs/1000 (commit `ccccccc`) on web.'));
+      expect(e.body(1), startsWith('${runMarker('ADM-03')}\n`ADM-03` passed in nightly run https://github.com/o/r/actions/runs/1000 (commit `ccccccc`) on web.'));
       expect(e.calls, isNot(contains('close')));
       expect(r.stdout, contains('- #587 `ADM-03` (web): passed in this run'));
     });
