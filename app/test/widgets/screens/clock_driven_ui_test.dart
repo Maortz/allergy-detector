@@ -40,6 +40,12 @@ void main() {
     expect(find.text('ערב טוב!'), findsOneWidget);
   });
 
+  testWidgets('home greeting follows the injected clock (02:00 is evening)',
+      (tester) async {
+    await tester.pumpWidget(scoped(DateTime.utc(2026, 1, 15, 2), home()));
+    expect(find.text('ערב טוב!'), findsOneWidget);
+  });
+
   testWidgets('scan history relative time follows the injected clock',
       (tester) async {
     SharedPreferences.setMockInitialValues({});

@@ -18,8 +18,10 @@ abstract final class HomeGreeting {
     return 'שלום, $name';
   }
 
-  /// Time-of-day headline: 00-11 morning, 12-16 afternoon, 17-23 evening.
+  /// Time-of-day headline: 05-11 morning, 12-16 afternoon, 17-04 evening
+  /// (the resolved §7.2 bands; the evening band wraps past midnight).
   static String timeOfDay(int hour) {
+    if (hour < 5) return 'ערב טוב!';
     if (hour < 12) return 'בוקר טוב!';
     if (hour < 17) return 'צהריים טובים!';
     return 'ערב טוב!';

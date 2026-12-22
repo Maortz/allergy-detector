@@ -19,17 +19,29 @@ void main() {
   });
 
   group('HomeGreeting.timeOfDay (§7.2 bands)', () {
-    test('00-11 morning', () {
-      expect(HomeGreeting.timeOfDay(0), 'בוקר טוב!');
+    test('05-11 morning', () {
+      expect(HomeGreeting.timeOfDay(5), 'בוקר טוב!');
       expect(HomeGreeting.timeOfDay(11), 'בוקר טוב!');
     });
     test('12-16 afternoon', () {
       expect(HomeGreeting.timeOfDay(12), 'צהריים טובים!');
       expect(HomeGreeting.timeOfDay(16), 'צהריים טובים!');
     });
-    test('17-23 evening', () {
+    test('17-04 evening, wrapping past midnight', () {
       expect(HomeGreeting.timeOfDay(17), 'ערב טוב!');
       expect(HomeGreeting.timeOfDay(23), 'ערב טוב!');
+      expect(HomeGreeting.timeOfDay(0), 'ערב טוב!');
+      expect(HomeGreeting.timeOfDay(4), 'ערב טוב!');
+    });
+    test('every hour maps to exactly the band it falls in', () {
+      for (var hour = 0; hour < 24; hour++) {
+        final expected = hour >= 5 && hour <= 11
+            ? 'בוקר טוב!'
+            : hour >= 12 && hour <= 16
+                ? 'צהריים טובים!'
+                : 'ערב טוב!';
+        expect(HomeGreeting.timeOfDay(hour), expected, reason: 'hour $hour');
+      }
     });
   });
 

@@ -17,21 +17,36 @@ Canvas: 780 × 2192 px @2× (390 pt wide logical). Background: `#F8F9FA` (off-wh
 - See [_components-glossary.md#app-bar](_components-glossary.md#app-bar).
 
 ### Greeting (above the hero card, below app bar)
-- Right-aligned two-line text block, **outside** the hero card. Hierarchy follows the Stitch art and the code (corrected by #472).
-- Line 1: "שלום, דניאל" — `AppTypography.bodyLg`, `colorScheme.onSurfaceVariant`. Fallback when the display name is null or blank: "שלום, משתמש" (same as the drawer header). Built by `HomeGreeting.hello` (§7.1).
-- Line 2: "בוקר טוב!" — `AppTypography.h1`, `colorScheme.onSurface`. Time-of-day per §7.2 (`HomeGreeting.timeOfDay`).
+- Right-aligned two-line text block, **outside** the hero card. Hierarchy follows the Stitch art and the code (corrected by #472; see "Art check" below).
+- Line 1 (small, muted): "שלום, דניאל" — `AppTypography.bodyLg`, `colorScheme.onSurfaceVariant`. Fallback when the display name is null or blank: "שלום, משתמש" (same as the drawer header). Built by `HomeGreeting.hello` (§7.1).
+- Line 2 (headline): "בוקר טוב!" — `AppTypography.h1`, `colorScheme.onSurface`. Time-of-day per §7.2 (`HomeGreeting.timeOfDay`).
+
+#### Art check (2026-12-22, #472 review)
+
+Read from the Stitch screen's own HTML export (file `daeb59c59c1e4b139cc54fc88320b5d7`, fetched with the Stitch MCP `download_file`) and its screenshot (file `0d109dc6547b4868a858dfd140e91fce`, 780 × 2192). Content area only; chrome is resolved through the glossary and DDs.
+
+| Element | Art markup | Code | Agree? |
+|---|---|---|---|
+| Hello line | `<p class="text-label-sm font-label-sm text-tertiary">שלום, דניאל</p>`, first | `bodyLg`, `onSurfaceVariant`, first | Hierarchy yes (small muted line on top). Size/colour token differ slightly (art `label-sm` / `tertiary` `#404850`) |
+| Time line | `<h2 class="text-h1 font-h1 text-primary">בוקר טוב!</h2>`, second | `h1`, `onSurface`, second | Hierarchy yes (h1 headline below). Colour differs: art `primary` `#00478D`, code `onSurface` |
+| Status row | `verified_user` (filled) + "הפרופיל שלך פעיל", both `text-secondary` `#006B5B` | `verified_user` + text, `safeText` (light `#137333`) | Green "active" signal yes; art token is `secondary` (teal-green), code `safeText` |
+| Quick-scan band | `bg-primary-container text-on-primary-container`, `photo_camera` (white, on a `bg-white/20` tile), `chevron_left` | `primaryContainer` bg, `onPrimaryContainer` text, `photo_camera` on a `primary` tile, `chevron_right` mirrored by RTL (DD-18) | Solid primary-container band yes; the chevron renders pointing left in both |
+
+Why the earlier spec read the opposite: the screen's embedded Tailwind config defines no `fontSize` for `text-label-sm` / `text-h1` and no `primary-container` colour, so the screenshot renders both greeting lines at the default size (neither bold) and the band with no fill (pale `on-primary-container` text on the page background). The markup, not the rendered pixels, carries the intended hierarchy and band colour. The pre-#472 description ("שלום, דניאל" bold 20 pt, `#EBF4FF` band, `primary` status) matched neither.
+
+The token-level differences above (hello `label-sm`/`tertiary`, time line `primary`, status `secondary`) are left as they are in the code: under the 2026-12-21 maintainer rule the code is kept unless the spec and the art agree against it, and the pre-#472 spec agreed with the art on none of them. They are open deltas for a maintainer call, not verified matches.
 
 ### Hero card
 - Full-width card: `colorScheme.surfaceContainerLowest` (white), radius 12, 1 pt `colorScheme.outlineVariant` border, shadow `colorScheme.shadow` @ 6% / blur 8 / offset (0,2), padding 16 (`AppSpacing.md`).
 - Contents, top to bottom:
-  - **Profile status row:** `verified_user` icon + "הפרופיל שלך פעיל" — `AppTypography.h3`, `context.colors.safeText` (green "active" signal; code and art agree).
+  - **Profile status row:** `verified_user` icon + "הפרופיל שלך פעיל" — `AppTypography.h3`, `context.colors.safeText` (green "active" signal; the art uses `secondary` `#006B5B`, see Art check).
   - **Allergen count label:** "ניטור פעיל של {N} אלרגנים" — `AppTypography.labelBold`, `colorScheme.onSurface`. Singular: "ניטור פעיל של אלרגן אחד". N = the chips rendered (catalog-resolved selected allergens). Hidden when nothing is selected; "לא נבחרו אלרגנים" is shown instead.
   - **Allergen chip `Wrap`** (RTL), e.g. בוטנים, חלב, ביצים, אגוזים, שומשום. See [_components-glossary.md#allergen-chip](_components-glossary.md#allergen-chip).
 - Loading: the shimmer skeleton renders inside the same card (no layout jump); the greeting stays visible.
 
 ### Quick-scan CTA band
 - Horizontal band below the hero card, 16 pt top margin.
-- Background: `colorScheme.primaryContainer` (solid Medical Blue, as in the Stitch art). The earlier `#EBF4FF` value is dropped (#472).
+- Background: `colorScheme.primaryContainer` (solid Medical Blue; the art markup is `bg-primary-container text-on-primary-container`, see Art check). The earlier `#EBF4FF` value is dropped (#472).
 - Border-radius 16 pt, padding 16 pt.
 - **Right (RTL leading):** tile in `colorScheme.primary` holding `photo_camera` (`colorScheme.onPrimary`, 32 pt).
 - **Center:** "סריקה מהירה" (`AppTypography.h3`) and the sub-label "בדוק מוצר חדש עכשיו" (`AppTypography.bodyMd`), both `colorScheme.onPrimaryContainer`.
@@ -134,7 +149,7 @@ section is therefore the last block above the bottom nav.
 ## 7. Open questions / design-vs-app deltas
 
 1. **Named greeting — resolved.** Add a `displayName` field to `UserProfile` (persisted via SharedPreferences key `display_name`). Greeting renders `"שלום, ${profile.displayName}"`, built by `HomeGreeting.hello`; fallback to `"שלום, משתמש"` if `displayName` is null/blank (consistent with the drawer header and Settings; corrected by #472). Name capture: onboarding step 2 (notifications/permissions screen) collects it, and Settings → "ערוך פרופיל" can edit it.
-2. **Time-of-day greeting — resolved.** Derived locally from the injected clock's hour via `HomeGreeting.timeOfDay`: 00–11 → "בוקר טוב!", 12–16 → "צהריים טובים!", 17–23 → "ערב טוב!". Pinned by `clock_driven_ui_test.dart` (#430) and `home_greeting_test.dart` (corrected by #472).
+2. **Time-of-day greeting — resolved.** Derived locally from the injected clock's hour via `HomeGreeting.timeOfDay`: 05–11 → "בוקר טוב!", 12–16 → "צהריים טובים!", 17–04 → "ערב טוב!" (the evening band wraps past midnight). These are the bands of the original resolved decision; #472 at first moved 00–04 to "בוקר טוב!" (the pre-#472 code did that) and then restored the 5-hour boundary after review. Pinned by `home_greeting_test.dart` (band edges 0, 4, 5, 11, 12, 16, 17, 23, plus every hour 0–23) and, through the `AppServices` clock seam, by `clock_driven_ui_test.dart` (hours 2, 8 and 20, #430). The art shows only "בוקר טוב!" and does not define the bands.
 3. **Utility cards ("טיפים לעזרה ראשונה" / "מסעדות בטוחות") — dropped from MVP.** No corresponding routes or data sources exist; treated as design aspirations beyond MVP. Remove these cards from the implementation — the Recent Activity section becomes the last block above the bottom nav.
 4. **Bottom nav tab set — resolved per DD-2 + DD-4.** Canonical 4-tab nav is בית / סריקה / קהילה / מועדפים. Visual confirms 4 tabs; the HTML extraction's "5 tabs" hint was an extraction artifact. The app's current "Settings" tab is a delta to realign to "מועדפים" — Settings reached via drawer (DD-11).
 5. **Quick-scan band replaces the FAB — resolved.** Implement the band as specced in §2 ("Quick-scan CTA band") and remove the Home FAB. Tapping the band navigates to `SearchScanScreen` (same target as the FAB had).

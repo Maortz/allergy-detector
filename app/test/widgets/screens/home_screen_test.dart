@@ -74,7 +74,9 @@ void main() {
 
       final hour = DateTime.now().hour;
       String expectedGreeting;
-      if (hour < 12) {
+      if (hour < 5) {
+        expectedGreeting = 'ערב טוב';
+      } else if (hour < 12) {
         expectedGreeting = 'בוקר טוב';
       } else if (hour < 17) {
         expectedGreeting = 'צהריים טובים';
