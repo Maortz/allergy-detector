@@ -282,5 +282,17 @@ void main() {
       expect(script, contains('label="nightly-e2e-failure"'));
       expect(script, isNot(contains('agent-ready')));
     });
+
+    test('the per-test filer (#586) labels its issues for the pipeline, never needs-human-decision', () {
+      const path = '../scripts/ci/nightly-e2e-tests.sh';
+      final filer = File(path).readAsStringSync();
+      expect(filer, contains('label="nightly-e2e-failure"'));
+      expect(filer, contains(r'--label agent-ready --label "$label" --label area:infra'));
+      expect(filer, isNot(contains('needs-human-decision')));
+      expect(Process.runSync('test', ['-x', path]).exitCode, 0);
+      // nightly-report.sh finds it next to itself: scripts/e2e/../ci/.
+      expect(File('../scripts/e2e/nightly-report.sh').readAsStringSync(),
+          contains(r'/../ci" && pwd)/nightly-e2e-tests.sh'));
+    });
   });
 }

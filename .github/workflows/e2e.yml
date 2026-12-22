@@ -4,8 +4,9 @@ name: E2E
 # one-command runner (scripts/e2e/run.sh, #431) on a throwaway runner. Every
 # job is continue-on-error and none is a required check; promoting them to
 # blocking is a separate maintainer decision after >= 2 weeks of green
-# nightlies. After a nightly run, report-nightly files or updates a
-# nightly-e2e-failure issue when a job failed (#529). Docs: docs/testing/e2e-ci.md
+# nightlies. After a nightly run, report-nightly files or updates one
+# agent-ready issue per failing test (#586) and the nightly-e2e-failure
+# tracker issue (#529). Docs: docs/testing/e2e-ci.md
 
 on:
   workflow_dispatch:
@@ -251,7 +252,10 @@ jobs:
   # Nightly only (#529): `always()` so it runs when the jobs above fail. With
   # job-level continue-on-error neither the run conclusion nor
   # needs.<job>.result shows a failure, so the script reads each job's
-  # conclusion from the Jobs API. The only job allowed to write issues.
+  # conclusion from the Jobs API. The failing tests come from each suite's
+  # flutter_drive.log in the downloaded artifacts (scripts/ci/nightly-e2e-tests.sh,
+  # #586): one file per platform and suite, the job log's lines without its
+  # timestamps. The only job allowed to write issues.
   report-nightly:
     name: Nightly E2E report
     needs: [goldens, e2e-web, e2e-android]
@@ -266,7 +270,8 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      # summary.txt (FAIL lines) and goldens/results.json of this attempt.
+      # summary.txt (FAIL lines), each suite's flutter_drive.log (per-test
+      # failures, #586) and goldens/results.json of this attempt.
       - name: Download artifacts
         uses: actions/download-artifact@v4
         continue-on-error: true
@@ -274,7 +279,7 @@ jobs:
           pattern: '*-${{ github.run_id }}-${{ github.run_attempt }}'
           path: nightly-artifacts
 
-      - name: File or update the nightly-failure issue
+      - name: File or update the per-test and nightly-failure issues
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
