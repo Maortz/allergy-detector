@@ -18,6 +18,12 @@ final class GalleryScanCancelled extends GalleryScanResult {
   const GalleryScanCancelled();
 }
 
+/// The picker itself failed (e.g. photo access denied), so the user must be
+/// told rather than left with a button that does nothing.
+final class GalleryScanFailed extends GalleryScanResult {
+  const GalleryScanFailed();
+}
+
 /// The picked image holds no readable barcode, or this device cannot analyse
 /// images (e.g. the iOS Simulator).
 final class GalleryScanNoBarcode extends GalleryScanResult {
@@ -120,7 +126,7 @@ class ScannerService implements CameraSessionClient {
 
   /// Lets the user pick a gallery photo and reads a barcode from it
   /// (search-scan.md §2 gallery button, SS4). Never throws: picker and
-  /// analysis failures map to [GalleryScanCancelled] / [GalleryScanNoBarcode].
+  /// analysis failures map to [GalleryScanFailed] / [GalleryScanNoBarcode].
   Future<GalleryScanResult> scanFromGallery() async {
     final controller = _controller;
     if (controller == null) return const GalleryScanCancelled();
@@ -129,7 +135,7 @@ class ScannerService implements CameraSessionClient {
       path = await _pickGalleryImage();
     } on PlatformException catch (e) {
       debugPrint('ScannerService: gallery pick failed: $e');
-      return const GalleryScanCancelled();
+      return const GalleryScanFailed();
     }
     if (path == null) return const GalleryScanCancelled();
     try {

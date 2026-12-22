@@ -328,6 +328,10 @@ class SearchScanScreenState extends State<SearchScanScreen>
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('לא נמצא ברקוד בתמונה')),
         );
+      case GalleryScanFailed():
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('לא ניתן לפתוח את הגלריה')),
+        );
       case GalleryScanCancelled():
         break;
     }

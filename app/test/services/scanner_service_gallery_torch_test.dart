@@ -1,5 +1,6 @@
 import 'package:app/services/camera_session_coordinator.dart';
 import 'package:app/services/scanner_service.dart';
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
@@ -91,6 +92,26 @@ void main() {
       final service = serviceWith(pick: () async => 'gallery/barcode.jpg');
       await service.initialize();
       expect(await service.scanFromGallery(), isA<GalleryScanNoBarcode>());
+    });
+
+    test('a picker PlatformException is GalleryScanFailed, not a crash',
+        () async {
+      final service = serviceWith(
+        pick: () async =>
+            throw PlatformException(code: 'photo_access_denied'),
+      );
+      await service.initialize();
+      expect(await service.scanFromGallery(), isA<GalleryScanFailed>());
+      expect(controller.analyzedPath, isNull);
+    });
+
+    test('a failed barcode analysis is GalleryScanNoBarcode, not a crash',
+        () async {
+      controller.analyzeError = const MobileScannerBarcodeException('x');
+      final service = serviceWith(pick: () async => 'gallery/barcode.jpg');
+      await service.initialize();
+      expect(await service.scanFromGallery(), isA<GalleryScanNoBarcode>());
+      expect(controller.analyzedPath, 'gallery/barcode.jpg');
     });
   });
 }

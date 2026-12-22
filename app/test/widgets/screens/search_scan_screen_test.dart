@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -299,12 +300,12 @@ void main() {
 
       late FakeScannerController controller;
 
-      ScannerService controlsService() {
+      ScannerService controlsService({Future<String?> Function()? pick}) {
         controller = FakeScannerController();
         return ScannerService(
           coordinator: CameraSessionCoordinator(),
           controllerFactory: () => controller,
-          pickGalleryImage: () async => 'gallery/barcode.jpg',
+          pickGalleryImage: pick ?? () async => 'gallery/barcode.jpg',
         );
       }
 
@@ -383,6 +384,36 @@ void main() {
         await tester.pump(const Duration(milliseconds: 100));
 
         expect(find.text('לא נמצא ברקוד בתמונה'), findsOneWidget);
+      });
+
+      testWidgets('a failed gallery picker shows a toast (SS4)',
+          (tester) async {
+        await tester.pumpWidget(createWidgetUnderTest(
+          scannerService: controlsService(
+            pick: () async =>
+                throw PlatformException(code: 'photo_access_denied'),
+          ),
+        ));
+
+        await tester.tap(find.byTooltip('סריקה מתמונה'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 100));
+
+        expect(find.text('לא ניתן לפתוח את הגלריה'), findsOneWidget);
+        expect(controller.analyzedPath, isNull);
+      });
+
+      testWidgets('a cancelled gallery pick shows no toast (SS4)',
+          (tester) async {
+        await tester.pumpWidget(createWidgetUnderTest(
+          scannerService: controlsService(pick: () async => null),
+        ));
+
+        await tester.tap(find.byTooltip('סריקה מתמונה'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 100));
+
+        expect(find.byType(SnackBar), findsNothing);
       });
     });
 
