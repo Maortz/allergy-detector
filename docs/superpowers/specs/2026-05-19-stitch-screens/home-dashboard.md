@@ -16,26 +16,27 @@ Canvas: 780 × 2192 px @2× (390 pt wide logical). Background: `#F8F9FA` (off-wh
 - **Left side (RTL trailing):** hamburger / menu icon (`menu`, Material), `#374151`; avatar circle ~36 pt diameter, light blue-grey fill, initials or photo (shows a person silhouette in the screenshot).
 - See [_components-glossary.md#app-bar](_components-glossary.md#app-bar).
 
-### Hero greeting card (below app bar)
-- White card, full-width, ~16 pt horizontal padding, ~16 pt vertical padding, border-radius 12 pt, subtle drop-shadow (0 2 8 rgba(0,0,0,0.06)).
-- **Right-aligned text block:**
-  - "שלום, דניאל" — Public Sans Bold ~20 pt, `#1F2937`.
-  - "בוקר טוב!" — Public Sans Regular ~14 pt, `#6B7280`.
-- **Profile status row** (below greeting, RTL): `verified_user` shield icon (`#00478D`) + "הפרופיל שלך פעיל" — Inter Regular 13 pt, `#374151`.
-- **Allergen monitoring summary** (below status row):
-  - Label: "ניטור פעיל של 5 אלרגנים" — Inter SemiBold 14 pt, `#1F2937`.
-  - Allergen chip row (horizontal scroll, RTL): five chips — בוטנים, חלב, ביצים, אגוזים, שומשום.
-  - See [_components-glossary.md#allergen-chip](_components-glossary.md#allergen-chip).
+### Greeting (above the hero card, below app bar)
+- Right-aligned two-line text block, **outside** the hero card. Hierarchy follows the Stitch art and the code (corrected by #472).
+- Line 1: "שלום, דניאל" — `AppTypography.bodyLg`, `colorScheme.onSurfaceVariant`. Fallback when the display name is null or blank: "שלום, משתמש" (same as the drawer header). Built by `HomeGreeting.hello` (§7.1).
+- Line 2: "בוקר טוב!" — `AppTypography.h1`, `colorScheme.onSurface`. Time-of-day per §7.2 (`HomeGreeting.timeOfDay`).
+
+### Hero card
+- Full-width card: `colorScheme.surfaceContainerLowest` (white), radius 12, 1 pt `colorScheme.outlineVariant` border, shadow `colorScheme.shadow` @ 6% / blur 8 / offset (0,2), padding 16 (`AppSpacing.md`).
+- Contents, top to bottom:
+  - **Profile status row:** `verified_user` icon + "הפרופיל שלך פעיל" — `AppTypography.h3`, `context.colors.safeText` (green "active" signal; code and art agree).
+  - **Allergen count label:** "ניטור פעיל של {N} אלרגנים" — `AppTypography.labelBold`, `colorScheme.onSurface`. Singular: "ניטור פעיל של אלרגן אחד". N = the chips rendered (catalog-resolved selected allergens). Hidden when nothing is selected; "לא נבחרו אלרגנים" is shown instead.
+  - **Allergen chip `Wrap`** (RTL), e.g. בוטנים, חלב, ביצים, אגוזים, שומשום. See [_components-glossary.md#allergen-chip](_components-glossary.md#allergen-chip).
+- Loading: the shimmer skeleton renders inside the same card (no layout jump); the greeting stays visible.
 
 ### Quick-scan CTA band
-- Horizontal band below the hero card, ~12 pt top margin.
-- Background: `#EBF4FF` (light Medical-Blue tint, token TBD).
-- Height: ~64 pt, border-radius 12 pt, horizontal padding 16 pt.
-- **Right (RTL):** `photo_camera` icon `#00478D`, 24 pt.
-- **Center:** "סריקה מהירה" — Inter SemiBold 14 pt, `#00478D`.
-- **Left (RTL trailing):** `chevron_left` icon `#00478D`, 20 pt (RTL flip → points right toward action).
+- Horizontal band below the hero card, 16 pt top margin.
+- Background: `colorScheme.primaryContainer` (solid Medical Blue, as in the Stitch art). The earlier `#EBF4FF` value is dropped (#472).
+- Border-radius 16 pt, padding 16 pt.
+- **Right (RTL leading):** tile in `colorScheme.primary` holding `photo_camera` (`colorScheme.onPrimary`, 32 pt).
+- **Center:** "סריקה מהירה" (`AppTypography.h3`) and the sub-label "בדוק מוצר חדש עכשיו" (`AppTypography.bodyMd`), both `colorScheme.onPrimaryContainer`.
+- **Left (RTL trailing):** forward chevron `Icons.chevron_right` (`onPrimaryContainer`, 20 pt). Per DD-18 it mirrors under RTL and points left = forward.
 - Tappable; entire band is the touch target; no visible border.
-- Sub-label below main label: "בדוק מוצר חדש עכשיו" — Inter Regular 12 pt, `#6B7280`.
 
 ### "פעילות אחרונה" (Recent Activity) section
 - Section header: "פעילות אחרונה" — Public Sans SemiBold 16 pt, `#1F2937`. Right-aligned. ~16 pt top margin, ~16 pt horizontal margin.
@@ -66,12 +67,13 @@ section is therefore the last block above the bottom nav.
 | Element | Design-system token | Font | Icon name | Exact Hebrew copy | Notes |
 |---|---|---|---|---|---|
 | App bar | see glossary | — | `menu`, avatar | "בטוח לאכול" | see _components-glossary.md#app-bar |
-| Greeting name | `AppColors.onSurface` `#1F2937` | Public Sans Bold 20 pt | — | "שלום, דניאל" | Personalised from `UserProfile.name` |
-| Time greeting | `AppColors.onSurfaceVariant` `#6B7280` | Public Sans Regular 14 pt | — | "בוקר טוב!" | Time-of-day conditional |
-| Profile status | `AppColors.primary` `#00478D` | Inter Regular 13 pt | `verified_user` | "הפרופיל שלך פעיל" | — |
-| Allergen count label | `#1F2937` | Inter SemiBold 14 pt | — | "ניטור פעיל של 5 אלרגנים" | Count from `userProfile.selectedAllergenIds.length` |
+| Hello line | `colorScheme.onSurfaceVariant` | `AppTypography.bodyLg` | — | "שלום, דניאל" | From `UserProfile.displayName`; fallback name "משתמש" ("שלום, משתמש"). Above the hero card |
+| Time greeting | `colorScheme.onSurface` | `AppTypography.h1` | — | "בוקר טוב!" | Time-of-day conditional (§7.2) |
+| Hero card | `colorScheme.surfaceContainerLowest` bg, `outlineVariant` border | — | — | — | Radius 12, soft shadow; holds status row, count label, chips |
+| Profile status | `context.colors.safeText` | `AppTypography.h3` | `verified_user` | "הפרופיל שלך פעיל" | Inside the hero card |
+| Allergen count label | `colorScheme.onSurface` | `AppTypography.labelBold` | — | "ניטור פעיל של 5 אלרגנים" / "ניטור פעיל של אלרגן אחד" | N = chips rendered (catalog-resolved selected allergens); hidden when none selected |
 | Allergen chips | see glossary | — | — | בוטנים, חלב, ביצים, אגוזים, שומשום | see _components-glossary.md#allergen-chip |
-| Quick-scan band | `#EBF4FF` bg | Inter SemiBold 14 pt | `photo_camera`, `chevron_left` | "סריקה מהירה" / "בדוק מוצר חדש עכשיו" | Navigates to SearchScanScreen |
+| Quick-scan band | `colorScheme.primaryContainer` bg | `AppTypography.h3` / `bodyMd` | `photo_camera`, `chevron_right` (DD-18) | "סריקה מהירה" / "בדוק מוצר חדש עכשיו" | Navigates to SearchScanScreen |
 | Section header | `#1F2937` | Public Sans SemiBold 16 pt | — | "פעילות אחרונה" | — |
 | Product card — name | `#1F2937` | Inter SemiBold 14 pt | — | e.g. "יוגורט יווני טבעי" | — |
 | Product card — timestamp | `#9CA3AF` | Inter Regular 12 pt | — | "לפני שעה" / "אתמול" / "לפני יומיים" | — |
@@ -80,14 +82,16 @@ section is therefore the last block above the bottom nav.
 
 ## 4. Sub-components / element design
 
-### Hero greeting card
-- Container: `BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12), boxShadow: [BoxShadow(color: Color(0x0F000000), blurRadius: 8, offset: Offset(0,2))])`.
-- Padding: `EdgeInsets.all(16)` — 4px grid × 4.
-- Profile status row uses a `Row` with `MainAxisAlignment.end` (RTL) and 6 pt gap between icon and text.
-- Allergen chip row: horizontal `Wrap` or `SingleChildScrollView(scrollDirection: Axis.horizontal)`, chips spaced 8 pt apart (AppSpacing.sm × 2), right-to-left order matching allergen selection order.
+### Hero card
+- The greeting is not part of the card (it sits above it, §2).
+- Container: `BoxDecoration(color: colorScheme.surfaceContainerLowest, borderRadius: BorderRadius.circular(12), border: Border.all(color: colorScheme.outlineVariant), boxShadow: [BoxShadow(color: colorScheme.shadow.withValues(alpha: 0.06), blurRadius: 8, offset: Offset(0, 2))])`.
+- Padding: `EdgeInsets.all(AppSpacing.md)` (16).
+- Profile status row: `Row` (RTL), `AppSpacing.sm` gap between icon and text.
+- Count label, then `AppSpacing.sm`, then the allergen chip `Wrap`, chips spaced `AppSpacing.sm` apart, in catalog order.
+- Implemented as the private `_HeroCard` shell in `home_screen.dart`, shared by the loaded content and the loading skeleton.
 
 ### Quick-scan CTA band
-- `InkWell`-wrapped `Container`, `BorderRadius.circular(12)`, background `#EBF4FF`.
+- `InkWell`-wrapped `Container`, `BorderRadius.circular(16)`, background `colorScheme.primaryContainer`.
 - Internal layout: `Row` with `MainAxisAlignment.spaceBetween`, icon on right, text column in center, chevron on left.
 - Entire band margin: `EdgeInsets.symmetric(horizontal: 16, vertical: 8)`.
 
@@ -102,7 +106,7 @@ section is therefore the last block above the bottom nav.
 | State | Trigger | Visual change |
 |---|---|---|
 | Default (loaded) | Profile exists, activity fetched | Full layout as described |
-| Loading | App startup, data fetch in progress | Shimmer skeletons replace hero card and activity list |
+| Loading | App startup, data fetch in progress | Shimmer skeletons replace the hero card content (inside the same card) and the activity list; the greeting stays visible |
 | Empty activity | No scans yet | "פעילות אחרונה" section shows empty-state illustration + "טרם סרקת מוצרים" label |
 | Tap quick-scan band | User taps the band | Navigates to `SearchScanScreen` (tab 1 or pushed route) |
 | Tap product card | User taps any activity card | Navigates to `ProductDetails` for that product |
@@ -116,10 +120,10 @@ section is therefore the last block above the bottom nav.
 - `List<ScannedProduct> recentActivity` — last N scanned products, ordered newest-first.
 
 **Computed locally:**
-- Active allergen count: `profile.selectedAllergenIds.length`.
+- Active allergen count: number of catalog-resolved selected allergens (the chips shown).
 - Allergen chip labels: resolved from `allergenCatalog` by ID.
 - Product status per card: `ProductCard.status` (contains/mayContain intersection with `selectedAllergenIds`).
-- Time-of-day greeting: derived from `DateTime.now()` — "בוקר טוב" / "צהריים טובים" / "ערב טוב".
+- Time-of-day greeting: "בוקר טוב!" / "צהריים טובים!" / "ערב טוב!" via `HomeGreeting.timeOfDay` (`app/lib/utils/home_greeting.dart`), fed by the injected `AppServices` clock.
 
 **Callbacks:**
 - `onScanTap` → navigates to SearchScanScreen.
@@ -129,8 +133,8 @@ section is therefore the last block above the bottom nav.
 
 ## 7. Open questions / design-vs-app deltas
 
-1. **Named greeting — resolved.** Add a `displayName` field to `UserProfile` (persisted via SharedPreferences key `display_name`). Greeting renders `"שלום, ${profile.displayName}"`; fallback to `"שלום!"` if `displayName` is null/empty. Name capture: onboarding step 2 (notifications/permissions screen) collects it, and Settings → "ערוך פרופיל" can edit it.
-2. **Time-of-day greeting — resolved.** Derived locally from `DateTime.now().hour`: 5–11 → "בוקר טוב", 12–16 → "צהריים טובים", 17–4 → "ערב טוב". No data dep; implement inline in `home_screen.dart`.
+1. **Named greeting — resolved.** Add a `displayName` field to `UserProfile` (persisted via SharedPreferences key `display_name`). Greeting renders `"שלום, ${profile.displayName}"`, built by `HomeGreeting.hello`; fallback to `"שלום, משתמש"` if `displayName` is null/blank (consistent with the drawer header and Settings; corrected by #472). Name capture: onboarding step 2 (notifications/permissions screen) collects it, and Settings → "ערוך פרופיל" can edit it.
+2. **Time-of-day greeting — resolved.** Derived locally from the injected clock's hour via `HomeGreeting.timeOfDay`: 00–11 → "בוקר טוב!", 12–16 → "צהריים טובים!", 17–23 → "ערב טוב!". Pinned by `clock_driven_ui_test.dart` (#430) and `home_greeting_test.dart` (corrected by #472).
 3. **Utility cards ("טיפים לעזרה ראשונה" / "מסעדות בטוחות") — dropped from MVP.** No corresponding routes or data sources exist; treated as design aspirations beyond MVP. Remove these cards from the implementation — the Recent Activity section becomes the last block above the bottom nav.
 4. **Bottom nav tab set — resolved per DD-2 + DD-4.** Canonical 4-tab nav is בית / סריקה / קהילה / מועדפים. Visual confirms 4 tabs; the HTML extraction's "5 tabs" hint was an extraction artifact. The app's current "Settings" tab is a delta to realign to "מועדפים" — Settings reached via drawer (DD-11).
 5. **Quick-scan band replaces the FAB — resolved.** Implement the band as specced in §2 ("Quick-scan CTA band") and remove the Home FAB. Tapping the band navigates to `SearchScanScreen` (same target as the FAB had).
@@ -139,18 +143,18 @@ section is therefore the last block above the bottom nav.
 ### Implementation deltas — verification pass 2026-05-24 <!-- DIVERGED -->
 
 Spec-parity check of `app/lib/screens/home_screen.dart`.
-**Result: diverged.** Verified = ⚠. No code change this pass (documented only).
+**Result: aligned for HD1-HD7 (#472, 2026-12-22); HD8 not re-checked.**
 App-bar + bottom-nav are provided by `MainContainer` (this widget is a tab body).
 
 | # | Spec requirement | Current code |
 |---|---|---|
-| HD1 | Greeting "שלום, {displayName}" + time line; fallback "שלום!" (§7.1) | name **hardcoded `'משתמש'`**; no "שלום," prefix; reads time line only |
-| HD2 | White hero greeting card (radius 12, shadow) wrapping greeting + profile-status + allergen summary | greeting is bare `Text` widgets, no card wrapper |
-| HD3 | Profile-status row inside the white hero card | rendered in a **separate green card** (`safeBackground`) |
-| HD4 | Allergen count label "ניטור פעיל של {N} אלרגנים" above the chip row | absent — jumps straight to chips / "לא נבחרו אלרגנים" |
-| HD5 | Quick-scan band: bg `#EBF4FF`, `photo_camera` icon, `chevron_left` trailing | bg `primaryFixed` `#D6E3FF`, `qr_code_scanner` icon, `arrow_forward_ios` trailing |
+| HD1 | Greeting "שלום, {displayName}" + time line; fallback "שלום!" (§7.1) | ✅ FIXED 2026-12-22 (#472) — "שלום, {name}" + time-of-day headline; fallback name "משתמש" (doc corrected) |
+| HD2 | White hero greeting card (radius 12, shadow) wrapping greeting + profile-status + allergen summary | ✅ FIXED 2026-12-22 (#472) — white hero card; greeting stays above it per the art (doc corrected) |
+| HD3 | Profile-status row inside the white hero card | ✅ FIXED 2026-12-22 (#472) — status row inside the hero card, safeText green kept (doc corrected) |
+| HD4 | Allergen count label "ניטור פעיל של {N} אלרגנים" above the chip row | ✅ FIXED 2026-12-22 (#472) — "ניטור פעיל של {N} אלרגנים" above the chips |
+| HD5 | Quick-scan band: bg `#EBF4FF`, `photo_camera` icon, `chevron_left` trailing | ✅ FIXED 2026-12-22 (#472) — photo_camera + forward chevron (chevron_right, DD-18); solid primaryContainer band kept per the art, #EBF4FF dropped (doc corrected) |
 | HD6 | Recent activity from `recentActivity` (AppShell); product-row 40 pt thumb + status-pill + timestamp | ✅ **FIXED 2026-06-09** — `MainContainer` passes `recentActivity: const []`; empty state "טרם סרקת מוצרים" shown per spec §5. Real data pending ScanHistory wiring (ROADMAP #5) |
 | HD7 | (none — utility cards dropped per §7.3; Recent Activity is the last block) | ✅ **FIXED 2026-06-09** — `_buildBentoGrid()` removed; Recent Activity is now the last block |
 | HD8 | Allergen chips = glossary `allergen-chip` Variant A (display) | `AllergenChip(isSelected: true)` — verify it renders Variant A styling separately |
 
-**Remaining:** HD1 (hardcoded "משתמש"), HD2/HD3/HD4 (white hero card structure), HD5 (quick-scan band colors), HD8 (chip variant). HD6/HD7 resolved 2026-06-09.
+**Remaining:** HD8 (chip variant) only.
