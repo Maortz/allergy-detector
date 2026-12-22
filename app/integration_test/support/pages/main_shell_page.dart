@@ -91,7 +91,11 @@ final class MainShellPage {
   Finder drawerRow(DrawerDestination d) =>
       find.byKey(ValueKey<String>(AppKeys.userDrawerRow(d.name)));
 
-  Finder drawerGreeting(String name) => find.text('שלום, $name');
+  /// Scoped to the drawer: Home shows "שלום, {name}" too (#472).
+  Finder drawerGreeting(String name) => find.descendant(
+        of: find.byType(DrawerUserScreen),
+        matching: find.text('שלום, $name'),
+      );
 
   bool isDrawerRowHighlighted(DrawerDestination d) => tester
       .widget<ListTile>(

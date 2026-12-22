@@ -4,7 +4,9 @@ import 'package:app/screens/home_screen.dart';
 import 'package:app/models/allergen.dart';
 import 'package:app/models/user_profile.dart';
 import 'package:app/widgets/skeleton_box.dart';
+import 'package:app/theme/app_colors.dart';
 import 'package:app/theme/app_theme.dart';
+import 'package:app/widgets/allergen_chip.dart';
 import '../../helpers/test_fixtures.dart';
 
 // Explicit sample feed for the filter tests (the mock fallback was removed in
@@ -80,13 +82,92 @@ void main() {
         expectedGreeting = 'ערב טוב';
       }
 
-      expect(find.text('$expectedGreeting,'), findsOneWidget);
+      expect(find.text('$expectedGreeting!'), findsOneWidget);
     });
 
-    testWidgets('displays user name', (tester) async {
+    testWidgets('greets "שלום, משתמש" when no display name is set (HD1)',
+        (tester) async {
       await tester.pumpWidget(createWidgetUnderTest());
 
-      expect(find.text('משתמש'), findsOneWidget);
+      expect(find.text('שלום, משתמש'), findsOneWidget);
+    });
+
+    testWidgets('greets the display name with "שלום," (HD1)', (tester) async {
+      await tester.pumpWidget(createWidgetUnderTest(
+        profile: testProfile.copyWith(displayName: 'דניאל'),
+      ));
+      expect(find.text('שלום, דניאל'), findsOneWidget);
+      expect(find.text('דניאל'), findsNothing);
+    });
+
+    testWidgets(
+        'status, count label and chips sit in the white hero card (HD2-HD4)',
+        (tester) async {
+      await tester.pumpWidget(createWidgetUnderTest(theme: buildAppTheme()));
+      final card = find.byKey(HomeScreen.heroCardKey);
+      expect(card, findsOneWidget);
+      for (final text in [
+        'הפרופיל שלך פעיל',
+        'ניטור פעיל של 2 אלרגנים',
+        'גלוטן',
+        'חלב',
+      ]) {
+        expect(find.descendant(of: card, matching: find.text(text)),
+            findsOneWidget);
+      }
+      // The greeting stays above the card (code + art).
+      expect(find.descendant(of: card, matching: find.text('שלום, משתמש')),
+          findsNothing);
+
+      final deco = tester.widget<Container>(card).decoration! as BoxDecoration;
+      final theme = buildAppTheme();
+      expect(deco.color, theme.colorScheme.surfaceContainerLowest);
+      expect(deco.color, isNot(AppColorsExt.light().safeBackground));
+      expect(deco.borderRadius, BorderRadius.circular(12));
+      expect(deco.border, isNotNull);
+      expect(deco.boxShadow, isNotEmpty);
+    });
+
+    testWidgets('count label counts rendered chips, not unknown ids (HD4)',
+        (tester) async {
+      await tester.pumpWidget(createWidgetUnderTest(
+        profile: testProfile.copyWith(selectedAllergenIds: {'1', '2', 'missing'}),
+      ));
+      expect(find.byType(AllergenChip), findsNWidgets(2));
+      expect(find.text('ניטור פעיל של 2 אלרגנים'), findsOneWidget);
+    });
+
+    testWidgets('single allergen reads "אלרגן אחד" (HD4)', (tester) async {
+      await tester.pumpWidget(createWidgetUnderTest(
+        profile: testProfile.copyWith(selectedAllergenIds: {'1'}),
+      ));
+      expect(find.text('ניטור פעיל של אלרגן אחד'), findsOneWidget);
+    });
+
+    testWidgets('no allergens: no count label, empty copy instead (HD4)',
+        (tester) async {
+      await tester.pumpWidget(createWidgetUnderTest(
+        profile: testProfile.copyWith(selectedAllergenIds: <String>{}),
+      ));
+      expect(find.textContaining('ניטור פעיל'), findsNothing);
+      expect(find.text('לא נבחרו אלרגנים'), findsOneWidget);
+    });
+
+    testWidgets(
+        'quick-scan band: primaryContainer, photo_camera, forward chevron (HD5)',
+        (tester) async {
+      await tester.pumpWidget(createWidgetUnderTest(theme: buildAppTheme()));
+      final band = find.byKey(HomeScreen.quickScanBandKey);
+      expect(
+          find.descendant(of: band, matching: find.byIcon(Icons.photo_camera)),
+          findsOneWidget);
+      expect(
+          find.descendant(of: band, matching: find.byIcon(Icons.chevron_right)),
+          findsOneWidget);
+      expect(find.byIcon(Icons.qr_code_scanner), findsNothing);
+      expect(find.byIcon(Icons.arrow_forward_ios), findsNothing);
+      final deco = tester.widget<Container>(band).decoration! as BoxDecoration;
+      expect(deco.color, buildAppTheme().colorScheme.primaryContainer);
     });
 
     testWidgets('displays safety status card with Hebrew text', (tester) async {
@@ -230,6 +311,13 @@ void main() {
         // Loading masks both the safety card and the activity rows.
         expect(find.text('הפרופיל שלך פעיל'), findsNothing);
         expect(find.text('חלב שולו 5%'), findsNothing);
+        expect(find.byKey(HomeScreen.heroCardKey), findsOneWidget);
+        expect(
+            find.descendant(
+                of: find.byKey(HomeScreen.heroCardKey),
+                matching: find.byType(SkeletonBox)),
+            findsAtLeastNWidgets(1));
+        expect(find.text('שלום, משתמש'), findsOneWidget); // greeting stays visible
       });
 
       testWidgets(

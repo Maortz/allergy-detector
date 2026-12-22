@@ -31,13 +31,13 @@ void main() {
   testWidgets('home greeting follows the injected clock (morning)',
       (tester) async {
     await tester.pumpWidget(scoped(DateTime.utc(2026, 1, 15, 8), home()));
-    expect(find.text('בוקר טוב,'), findsOneWidget);
+    expect(find.text('בוקר טוב!'), findsOneWidget);
   });
 
   testWidgets('home greeting follows the injected clock (evening)',
       (tester) async {
     await tester.pumpWidget(scoped(DateTime.utc(2026, 1, 15, 20), home()));
-    expect(find.text('ערב טוב,'), findsOneWidget);
+    expect(find.text('ערב טוב!'), findsOneWidget);
   });
 
   testWidgets('scan history relative time follows the injected clock',

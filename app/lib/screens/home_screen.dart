@@ -5,6 +5,7 @@ import '../models/user_profile.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_typography.dart';
 import '../theme/app_spacing.dart';
+import '../utils/home_greeting.dart';
 import '../widgets/status_badge.dart';
 import '../widgets/allergen_chip.dart';
 import '../widgets/skeleton_box.dart';
@@ -49,6 +50,15 @@ class HomeScreen extends StatefulWidget {
   /// Spec ref: `home-dashboard.md §5` ("Loading").
   final bool isLoading;
 
+  /// The white hero card holding the status row, count label and chips
+  /// (HD2-HD4, issue #472). Test-only; not part of the E2E `AppKeys` API.
+  @visibleForTesting
+  static const heroCardKey = ValueKey<String>('home.heroCard');
+
+  /// The solid quick-scan CTA band (HD5, issue #472). Test-only.
+  @visibleForTesting
+  static const quickScanBandKey = ValueKey<String>('home.quickScanBand');
+
   const HomeScreen({
     super.key,
     required this.userProfile,
@@ -67,14 +77,8 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  String get _greeting {
-    final hour = AppServicesScope.of(context).clock.now().hour;
-    if (hour < 12) return 'בוקר טוב';
-    if (hour < 17) return 'צהריים טובים';
-    return 'ערב טוב';
-  }
-
-  String get _userName => widget.userProfile.displayName ?? 'משתמש';
+  String get _greeting =>
+      HomeGreeting.timeOfDay(AppServicesScope.of(context).clock.now().hour);
 
   List<Allergen> _selectedAllergens() {
     return widget.allergens
@@ -106,10 +110,11 @@ class _HomeScreenState extends State<HomeScreen> {
           children: [
             _buildWelcomeSection(),
             const SizedBox(height: AppSpacing.lg),
-            if (widget.isLoading)
-              const _SafetyStatusSkeleton()
-            else
-              _buildSafetyStatusCard(),
+            _HeroCard(
+              child: widget.isLoading
+                  ? const _SafetyStatusSkeleton()
+                  : _buildSafetyStatusContent(),
+            ),
             const SizedBox(height: AppSpacing.md),
             _buildQuickScanCard(),
             const SizedBox(height: AppSpacing.lg),
@@ -127,65 +132,67 @@ class _HomeScreenState extends State<HomeScreen> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          '$_greeting,',
+          HomeGreeting.hello(widget.userProfile.displayName),
           style:
               AppTypography.bodyLg.copyWith(color: colorScheme.onSurfaceVariant),
         ),
         Text(
-          _userName,
+          _greeting,
           style: AppTypography.h1.copyWith(color: colorScheme.onSurface),
         ),
       ],
     );
   }
 
-  Widget _buildSafetyStatusCard() {
+  /// Status row, monitored-allergen count label and chips, laid out inside
+  /// [_HeroCard] (HD2-HD4).
+  Widget _buildSafetyStatusContent() {
     final colorScheme = Theme.of(context).colorScheme;
     final appColors = context.colors;
     final selected = _selectedAllergens();
-    return Container(
-      padding: const EdgeInsets.all(AppSpacing.md),
-      decoration: BoxDecoration(
-        color: appColors.safeBackground,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: appColors.safeText.withValues(alpha: 0.3)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(Icons.verified_user, color: appColors.safeText),
-              const SizedBox(width: AppSpacing.sm),
-              Flexible(
-                child: Text(
-                  'הפרופיל שלך פעיל',
-                  style: AppTypography.h3.copyWith(color: appColors.safeText),
-                ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Icon(Icons.verified_user, color: appColors.safeText),
+            const SizedBox(width: AppSpacing.sm),
+            Flexible(
+              child: Text(
+                'הפרופיל שלך פעיל',
+                style: AppTypography.h3.copyWith(color: appColors.safeText),
               ),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.md),
-          if (selected.isEmpty)
-            Text(
-              'לא נבחרו אלרגנים',
-              style: AppTypography.bodyMd.copyWith(
-                color: colorScheme.onSurfaceVariant,
-              ),
-            )
-          else
-            Wrap(
-              spacing: AppSpacing.sm,
-              runSpacing: AppSpacing.sm,
-              children: selected
-                  .map((a) => AllergenChip(
-                        label: a.nameHe,
-                        isSelected: true,
-                      ))
-                  .toList(),
             ),
+          ],
+        ),
+        const SizedBox(height: AppSpacing.md),
+        if (selected.isEmpty)
+          Text(
+            'לא נבחרו אלרגנים',
+            style: AppTypography.bodyMd.copyWith(
+              color: colorScheme.onSurfaceVariant,
+            ),
+          )
+        else ...[
+          Text(
+            HomeGreeting.monitoredAllergens(selected.length),
+            style: AppTypography.labelBold.copyWith(
+              color: colorScheme.onSurface,
+            ),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          Wrap(
+            spacing: AppSpacing.sm,
+            runSpacing: AppSpacing.sm,
+            children: selected
+                .map((a) => AllergenChip(
+                      label: a.nameHe,
+                      isSelected: true,
+                    ))
+                .toList(),
+          ),
         ],
-      ),
+      ],
     );
   }
 
@@ -195,6 +202,7 @@ class _HomeScreenState extends State<HomeScreen> {
       onTap: widget.onScanTap,
       borderRadius: BorderRadius.circular(16),
       child: Container(
+        key: HomeScreen.quickScanBandKey,
         padding: const EdgeInsets.all(AppSpacing.md),
         decoration: BoxDecoration(
           color: colorScheme.primaryContainer,
@@ -209,7 +217,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 borderRadius: BorderRadius.circular(12),
               ),
               child: Icon(
-                Icons.qr_code_scanner,
+                Icons.photo_camera,
                 color: colorScheme.onPrimary,
                 size: 32,
               ),
@@ -235,8 +243,9 @@ class _HomeScreenState extends State<HomeScreen> {
                 ],
               ),
             ),
+            // DD-18: chevron_right mirrors under RTL to point left = forward.
             Icon(
-              Icons.arrow_forward_ios,
+              Icons.chevron_right,
               color: colorScheme.onPrimaryContainer,
               size: 20,
             ),
@@ -431,34 +440,63 @@ class _RecentActivityFilteredEmpty extends StatelessWidget {
   }
 }
 
-/// Shimmer skeleton for the hero/safety card on initial load.
+/// White hero card shell (HD2, issue #472): `surfaceContainerLowest`,
+/// radius 12, `outlineVariant` border and a soft shadow. Shared by the loaded
+/// content and the loading skeleton so the layout does not jump.
+/// Spec ref: `home-dashboard.md §2` ("Hero card").
+class _HeroCard extends StatelessWidget {
+  final Widget child;
+
+  const _HeroCard({required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    return Container(
+      key: HomeScreen.heroCardKey,
+      width: double.infinity,
+      padding: const EdgeInsets.all(AppSpacing.md),
+      decoration: BoxDecoration(
+        color: colorScheme.surfaceContainerLowest,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: colorScheme.outlineVariant),
+        boxShadow: [
+          BoxShadow(
+            color: colorScheme.shadow.withValues(alpha: 0.06),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: child,
+    );
+  }
+}
+
+/// Shimmer skeleton for the hero card content on initial load. Rendered
+/// inside [_HeroCard].
 class _SafetyStatusSkeleton extends StatelessWidget {
   const _SafetyStatusSkeleton();
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(AppSpacing.md),
-      decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(16),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: const [
-          SkeletonBox(width: 180, height: 18),
-          SizedBox(height: AppSpacing.md),
-          Row(
-            children: [
-              SkeletonBox(width: 64, height: 28, borderRadius: 14),
-              SizedBox(width: AppSpacing.sm),
-              SkeletonBox(width: 64, height: 28, borderRadius: 14),
-              SizedBox(width: AppSpacing.sm),
-              SkeletonBox(width: 64, height: 28, borderRadius: 14),
-            ],
-          ),
-        ],
-      ),
+    return const Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SkeletonBox(width: 180, height: 18),
+        SizedBox(height: AppSpacing.md),
+        SkeletonBox(width: 140, height: 14),
+        SizedBox(height: AppSpacing.sm),
+        Row(
+          children: [
+            SkeletonBox(width: 64, height: 28, borderRadius: 14),
+            SizedBox(width: AppSpacing.sm),
+            SkeletonBox(width: 64, height: 28, borderRadius: 14),
+            SizedBox(width: AppSpacing.sm),
+            SkeletonBox(width: 64, height: 28, borderRadius: 14),
+          ],
+        ),
+      ],
     );
   }
 }
