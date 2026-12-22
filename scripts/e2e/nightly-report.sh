@@ -89,12 +89,14 @@ for name in "${watched[@]}"; do
   fi
 done
 
-# The tracker is the open labelled issue with the tracker title (or marker).
-# Per-test issues carry the same label, and the issues endpoint also lists
-# pull requests: neither is the tracker.
+# The tracker is the open labelled issue with the tracker title (or the marker
+# as the first line of its body: a body that merely quotes the marker further
+# down, like a spec, is not the tracker). Per-test issues carry the same label,
+# and the issues endpoint also lists pull requests: neither is the tracker.
 open_issue="$(gh api "repos/$repo/issues?labels=$label&state=open&per_page=100" |
   jq -r --arg t "$title" --arg m "$tracker_marker" \
-    '[.[] | select((has("pull_request") | not) and (.title == $t or ((.body // "") | contains($m))))]
+    '[.[] | select((has("pull_request") | not)
+        and (.title == $t or ((.body // "") | split("\n")[0] | sub("\\s+$"; "")) == $m))]
      | min_by(.number) | .number // empty')"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT

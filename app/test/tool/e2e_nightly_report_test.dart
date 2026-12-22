@@ -310,6 +310,39 @@ void main() {
     expect(e.callLines('gh issue comment'), [startsWith('gh issue comment 545 ')]);
   });
 
+  test('the tracker marker counts only as the first line of the body', () async {
+    e.serve(jobsEndpoint(runId), jobsJson(webFails));
+    e.serveHistory();
+    e.serve(issuesEndpoint, [
+      {
+        'number': 586,
+        'title': 'Spec: per-test issues',
+        'body': 'The tracker carries `<!-- nightly-e2e-tracker -->` on its first line.',
+      },
+      {'number': 600, 'title': 'renamed tracker', 'body': '<!-- nightly-e2e-tracker -->\r\n## Nightly E2E failed'},
+    ]);
+    final r = await e.run();
+    expect(r.exitCode, 0, reason: '${r.stdout}${r.stderr}');
+    expect(e.callLines('gh issue comment'), [startsWith('gh issue comment 600 ')]);
+    expect(e.callLines('gh issue create'), isEmpty);
+  });
+
+  test('a labelled issue only quoting the tracker marker is not the tracker: opens a new one', () async {
+    e.serve(jobsEndpoint(runId), jobsJson(webFails));
+    e.serveHistory();
+    e.serve(issuesEndpoint, [
+      {
+        'number': 586,
+        'title': 'Spec: per-test issues',
+        'body': 'Intro\n<!-- nightly-e2e-tracker -->\nmore',
+      },
+    ]);
+    final r = await e.run();
+    expect(r.exitCode, 0, reason: '${r.stdout}${r.stderr}');
+    expect(e.callLines('gh issue comment'), isEmpty);
+    expect(e.callLines('gh issue create'), hasLength(1));
+  });
+
   test('only per-test issues open: opens a new tracker', () async {
     e.serve(jobsEndpoint(runId), jobsJson(webFails));
     e.serveHistory();
