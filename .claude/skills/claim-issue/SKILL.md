@@ -43,9 +43,12 @@ gh pr list --repo Maortz/allergy-detector --state open --search "issue-<N>"
 ```
 
 **Priority order** (same as issue-implementer):
+0. **CI issues first** (maintainer, 2026-12-22): an issue labeled `nightly-e2e-failure`, or whose title starts with `[ci]` or `[e2e]` or names a failing master or nightly CI job, ranks above every other issue. Among CI issues, `[ci]` titles (failure-filing automation, workflow and master-CI fixes) come before failing-test issues; then the order below.
 1. `phase:2-fix` > `phase:3-build` > `phase:4-verify`
 2. `effort:S` > `effort:M` > `effort:L`
 3. Tiebreak: lowest issue number
+
+The rank never overrides the filters above: a CI issue still needs `agent-ready`, no `agent-in-progress`/`blocked`/`needs-human-decision` and no open PR. The `nightly-e2e-failure` label alone makes nothing claimable (the nightly tracker issue carries it without `agent-ready`).
 
 Nothing qualifies → output `NONE` and stop.
 

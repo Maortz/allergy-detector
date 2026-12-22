@@ -46,6 +46,8 @@ Maintain an `attempted` set (issue numbers already tried this pass — PRs opene
 
 Use the **claim-issue** skill to pick and atomically label one issue. Pass the `attempted` set so the skill skips already-tried issues.
 
+**CI issues first.** claim-issue ranks CI and E2E failure issues (label `nightly-e2e-failure`, or a title starting `[ci]`/`[e2e]` or naming a failing master or nightly CI job) above every feature or visual issue, so a pass drains them before anything else. The usual skips still apply: a claimed (`agent-in-progress`), `blocked` or `needs-human-decision` issue, or one with an open PR, is never picked, whatever its rank.
+
 - Skill returns `CLAIMED <N> <url>` → proceed with that issue number N
 - Skill returns `NONE` → **STOP** (nothing left this pass)
 

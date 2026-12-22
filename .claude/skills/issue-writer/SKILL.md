@@ -83,6 +83,8 @@ Prioritize by impact: missing steps-to-reproduce > missing platform > missing fr
 
 Run `gh label list` before assigning labels. Use only labels that exist in the repo. Never invent labels.
 
+**CI, E2E-test and infra failures found by an agent are filed `agent-ready` by default** (maintainer, 2026-12-22). Add `needs-human-decision` instead only when fixing it genuinely needs a product, security or schema decision from the maintainer. Start the title with `[ci]` (workflow, pipeline or master-CI failure) or `[e2e]` (a failing E2E test) so claim-issue ranks it before feature work. When an agent files such an issue unattended, the failing run (job, log excerpt, run URL) stands in for the clarifying questions of Step 3.
+
 ## Step 5: Write the Issue
 
 ### Bug template

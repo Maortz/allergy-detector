@@ -74,6 +74,8 @@ make pipeline-log      # tail /tmp/agent-pipeline.log
 
 The pipeline auto-merges at most one `agent/` PR per cycle after it has stayed READY for a 60-minute quiet window (see `.claude/skills/merge-verdict/SKILL.md`, Phase D). `touch /tmp/automerge-off` stops merging only; the pause file stops everything.
 
+The implementer picks CI work first (maintainer, 2026-12-22): (1) automation that files failed E2E tests, (2) making E2E green, (3) other CI bug fixes, then features. Issues labeled `nightly-e2e-failure` or titled `[ci]`/`[e2e]` rank above all others (`.claude/skills/claim-issue/SKILL.md`, C2), and a red master CI always triggers stage 1. Agent-filed CI, E2E and infra failures are `agent-ready` unless they need a product, security or schema decision.
+
 **Remote SSH access:** container exposes port 2222. Set `SSH_PUBKEY` in `.env` — entrypoint seeds it into `~/.ssh/authorized_keys`. Connect with: `ssh -p 2222 dev@localhost`.
 
 **Web E2E inside the container (two steps, #489):** the container has no Docker socket, so the Supabase backend runs on the host.

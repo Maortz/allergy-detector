@@ -36,6 +36,8 @@ loop forever:
 
 **Skip stages with nothing to do.** Before dispatching stages 1–4, take one cheap look: open PRs (`gh pr list --json number,headRefOid,mergeable,isDraft`) and open `agent-ready` issues. Dispatch stage 1 only if an `agent-ready` issue without `needs-human-decision` has no open PR; stages 2–4 only if a non-draft PR is open. Dispatching an agent that finds nothing costs a full agent start-up.
 
+**CI first.** In the same look, check for CI work: an open `agent-ready` CI issue (as ranked in claim-issue C2: `nightly-e2e-failure`, or a `[ci]`/`[e2e]` title) with no open PR and no `agent-in-progress`, or a red master CI (`gh run list --repo Maortz/allergy-detector --branch master --workflow ci.yml --limit 1 --json conclusion` reports `failure`). When either exists, always dispatch stage 1, whatever work stages 2–4 have. A red master CI with no open issue tracking it (check the open `[ci]` issues and open PRs first; a `cancelled` run is a flake, not red): file one `agent-ready` `[ci]` issue naming the failing job and run URL (issue-writer default for CI failures), so the implementer picks it before any feature issue.
+
 ### Stage 0 — Unblock issues
 
 Run `scripts/pipeline/promote-unblocked.sh` (one command, no agent). It swaps `blocked` for `agent-ready` on every open issue whose `Blocked by #…` line lists only done blockers (issues closed as completed, merged PRs), and comments which blockers closed. It never touches `needs-human-decision` issues or issues without a `Blocked by` line, and it reports — does not promote — an issue whose blocker was closed as not planned. Copy any `NEEDS HUMAN` line into the cycle summary.
@@ -43,6 +45,8 @@ Run `scripts/pipeline/promote-unblocked.sh` (one command, no agent). It swaps `b
 The maintainer approved this rule (2026-12-10): a `blocked` epic sub-issue whose blockers are all done may be made `agent-ready` without asking.
 
 ### Stage 1 — Implement issues
+
+The implementer drains CI and E2E failure issues before feature and visual issues (claim-issue C2, rank 0). Maintainer order (2026-12-22): (1) automation that files failed E2E tests, (2) make E2E green again, (3) CI bug fixes, then features.
 
 Dispatch a **fresh general-purpose (opus) agent** with this brief:
 > You are running the `issue-implementer` skill in Maortz/allergy-detector. Read `.claude/skills/issue-implementer/SKILL.md`. Execute it in **single-pass mode**: run the orchestrator loop (O1→O4) picking and implementing issues one at a time until O2 finds nothing qualifying. Then STOP — do NOT loop back. The outer pipeline handles cycling. Return exactly: `DONE` (nothing left), `STOPPED <reason>`, or `FAILED <reason>` as your last line.
