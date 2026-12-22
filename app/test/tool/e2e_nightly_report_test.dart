@@ -1,7 +1,9 @@
-// Tests for scripts/e2e/nightly-report.sh (issue #529). They run the REAL
-// script with a stub `gh` first on PATH that serves canned API responses
+// Tests for scripts/e2e/nightly-report.sh (issues #529, #586). They run the
+// REAL script with a stub `gh` first on PATH that serves canned API responses
 // (fixtures keyed by endpoint), so GitHub is never called and no issue,
-// comment or label is ever created.
+// comment or label is ever created. The per-test filer
+// (scripts/ci/nightly-e2e-tests.sh, tested in nightly_e2e_tests_test.dart) is
+// replaced by a stub through E2E_TEST_FILER.
 import 'dart:convert';
 import 'dart:io';
 
@@ -21,6 +23,7 @@ const String issuesEndpoint = 'repos/o/r/issues?labels=nightly-e2e-failure&state
 const String runsEndpoint =
     'repos/o/r/actions/workflows/e2e.yml/runs?event=schedule&status=completed&per_page=30';
 const String compareEndpoint = 'repos/o/r/compare/$passSha...$headSha';
+const String trackerTitle = '[nightly-e2e] Nightly E2E run failed';
 
 const Map<String, String> allPass = {goldens: 'success', web: 'success', android: 'success'};
 const Map<String, String> webFails = {goldens: 'success', web: 'failure', android: 'success'};
@@ -83,6 +86,15 @@ done
 echo "https://github.com/o/r/issues/99"
 ''');
     Process.runSync('chmod', ['+x', gh.path]);
+    final filer = File('${env.stubs}/filer');
+    filer.writeAsStringSync(r'''#!/bin/bash
+echo "filer $* platforms=[$E2E_FAILED_PLATFORMS]" >> "$STUB_STATE/calls.log"
+cp "$E2E_RANGE_MD_FILE" "$STUB_STATE/range.md"
+cp "$E2E_COMMITS_MD_FILE" "$STUB_STATE/commits.md"
+printf '%s' "${STUB_FILER_OUT:-}"
+exit "${STUB_FILER_EXIT:-0}"
+''');
+    Process.runSync('chmod', ['+x', filer.path]);
     return env;
   }
 
@@ -104,8 +116,8 @@ echo "https://github.com/o/r/issues/99"
     });
   }
 
-  void openIssue(int? number) =>
-      serve(issuesEndpoint, number == null ? <Object>[] : [{'number': number}]);
+  void openIssue(int? number) => serve(
+      issuesEndpoint, number == null ? <Object>[] : [{'number': number, 'title': trackerTitle}]);
 
   void writeArtifact(String path, String content) {
     final f = File('$artifacts/$path');
@@ -123,6 +135,10 @@ echo "https://github.com/o/r/issues/99"
 
   String get body => File('$state/body.md').readAsStringSync();
 
+  /// What the stub filer received: E2E_RANGE_MD_FILE and E2E_COMMITS_MD_FILE.
+  String get range => File('$state/range.md').readAsStringSync();
+  String get commits => File('$state/commits.md').readAsStringSync();
+
   Future<ProcessResult> run({Map<String, String> env = const {}, Set<String> unset = const {}}) {
     final environment = <String, String>{
       'PATH': '$stubs:/usr/bin:/bin',
@@ -133,6 +149,7 @@ echo "https://github.com/o/r/issues/99"
       'E2E_RUN_ID': runId,
       'E2E_HEAD_SHA': headSha,
       'E2E_ARTIFACTS_DIR': artifacts,
+      'E2E_TEST_FILER': '$stubs/filer',
       ...env,
     }..removeWhere((k, _) => unset.contains(k));
     return Process.run('/bin/bash', [scriptPath],
@@ -177,8 +194,19 @@ void main() {
     expect(comments.single, startsWith('gh issue comment 77 --repo o/r --body-file '));
     expect(e.body, contains('passed every job'));
     expect(e.body, contains('https://github.com/o/r/actions/runs/1000'));
+    expect(e.body, isNot(contains('Per-test issues')));
     expect(e.calls, isNot(contains('close')));
     expect(e.callLines('gh issue create'), isEmpty);
+  });
+
+  test('every job passed: the filer still runs, and its passed lines go on the open tracker', () async {
+    e.serve(jobsEndpoint(runId), jobsJson(allPass));
+    e.openIssue(77);
+    final r = await e.run(env: {'STUB_FILER_OUT': '- #587 `ADM-03` (android, web): passed in this run\n'});
+    expect(r.exitCode, 0, reason: '${r.stdout}${r.stderr}');
+    expect(e.callLines('filer'), ['filer file platforms=[]']);
+    expect(e.range, isEmpty);
+    expect(e.body, contains('### Per-test issues\n\n- #587 `ADM-03` (android, web): passed in this run'));
   });
 
   test('a failed job with no open issue opens one with jobs, suites, run, commit and range', () async {
@@ -196,7 +224,7 @@ void main() {
     expect(creates.single,
         startsWith('gh issue create --repo o/r --title [nightly-e2e] Nightly E2E run failed --label nightly-e2e-failure --body-file '));
     final b = e.body;
-    expect(b, contains('## Nightly E2E failed'));
+    expect(b, startsWith('<!-- nightly-e2e-tracker -->\n## Nightly E2E failed\n'));
     expect(b, contains('Run: https://github.com/o/r/actions/runs/1000'));
     expect(b, contains('Commit: https://github.com/o/r/commit/$headSha'));
     expect(b, contains('- $web (failure; failed step: E2E web)'));
@@ -207,12 +235,91 @@ void main() {
     // 999 failed the web job too, so the base is 998.
     expect(b, contains('Last nightly where these jobs passed: https://github.com/o/r/actions/runs/998 (commit aaaaaaa).'));
     expect(b, contains('Range: https://github.com/o/r/compare/$passSha...$headSha'));
-    expect(b, contains('- 1234567 `fix: something`'));
-    expect(b, isNot(contains('details')));
+    // The commit list goes to the per-test issues, not the tracker (#586).
+    expect(b, isNot(contains('- 1234567')));
+    expect(b, contains('### Per-test issues\n\nNone filed'));
+    expect(e.callLines('filer'), ['filer file platforms=[web]']);
+    expect(e.range, contains('Range: https://github.com/o/r/compare/$passSha...$headSha'));
+    expect(e.range, isNot(contains('- 1234567')));
+    expect(e.commits, contains('Range: https://github.com/o/r/compare/$passSha...$headSha'));
+    expect(e.commits, contains('- 1234567 `fix: something`'));
+    expect(e.commits, isNot(contains('details')));
     expect(e.callLines('gh api ${jobsEndpoint(runId)}'), hasLength(1),
         reason: 'the current run is never used as its own base');
     expect(e.calls, isNot(contains('agent-ready')));
     expect(e.callLines('gh issue comment'), isEmpty);
+  });
+
+  test("the tracker lists the filer's per-test issue lines", () async {
+    e.serve(jobsEndpoint(runId), jobsJson({goldens: 'success', web: 'failure', android: 'failure'}));
+    e.openIssue(545);
+    e.serveHistory();
+    e.serve('repos/o/r/compare/$prevFailSha...$headSha', {'commits': <Object>[]});
+    final r = await e.run(env: {
+      'STUB_FILER_OUT': '- #587 `ADM-03` (android, web): failed again, commented\n- #901 `ADD-05` (web): new issue\n',
+    });
+    expect(r.exitCode, 0, reason: '${r.stdout}${r.stderr}');
+    expect(e.callLines('filer'), ['filer file platforms=[web android]']);
+    expect(e.callLines('gh issue comment'), [startsWith('gh issue comment 545 ')]);
+    expect(e.body, isNot(contains('<!-- nightly-e2e-tracker -->')), reason: 'only a new tracker gets the marker');
+    expect(e.body, contains('### Per-test issues\n\n- #587 `ADM-03` (android, web): failed again, commented\n- #901 `ADD-05` (web): new issue\n'));
+  });
+
+  test('with the real per-test filer: files each failing test and links it from the tracker', () async {
+    e.serve(jobsEndpoint(runId), jobsJson({goldens: 'success', web: 'failure', android: 'failure'}));
+    e.openIssue(545);
+    e.serveHistory();
+    e.serve('repos/o/r/compare/$prevFailSha...$headSha', {'commits': <Object>[]});
+    e.serve('repos/o/r/issues?labels=nightly-e2e-failure&state=all&per_page=100&page=1',
+        [{'number': 545, 'state': 'open', 'title': trackerTitle, 'body': '## Nightly E2E failed'}]);
+    e.writeArtifact('e2e-web-1000-1/20261222T092336Z/summary.txt', 'FAIL web suite_c_test\n');
+    e.writeArtifact('e2e-web-1000-1/20261222T092336Z/web/suite_c_test/flutter_drive.log',
+        File('test/tool/fixtures/nightly_e2e/web_suite_c_test_flutter_drive.txt').readAsStringSync());
+    final r = await e.run(unset: {'E2E_TEST_FILER'});
+    expect(r.exitCode, 0, reason: '${r.stdout}${r.stderr}');
+    expect(e.callLines('gh issue create'), hasLength(3), reason: 'ADD-05, ADM-03 and job:android');
+    expect(e.callLines('gh issue create').first,
+        contains('--label agent-ready --label nightly-e2e-failure --label area:infra'));
+    expect(e.callLines('gh issue comment'), [startsWith('gh issue comment 545 ')]);
+    expect(e.body, contains('- #99 `ADD-05` (web): new issue'));
+    expect(e.body, contains('- #99 `ADM-03` (web): new issue'));
+    expect(e.body, contains('- #99 `job:android` (android): new issue'));
+  });
+
+  test('a failing filer still files the tracker, then exits 1', () async {
+    e.serve(jobsEndpoint(runId), jobsJson(webFails));
+    e.openIssue(545);
+    e.serveHistory();
+    final r = await e.run(env: {'STUB_FILER_EXIT': '1', 'STUB_FILER_OUT': '- `ADD-05` (web): could not open the issue; see the report job log\n'});
+    expect(r.exitCode, 1);
+    expect(r.stderr, contains('the per-test filer failed (exit 1)'));
+    expect(e.callLines('gh issue comment'), [startsWith('gh issue comment 545 ')]);
+    expect(e.body, contains('- `ADD-05` (web): could not open the issue'));
+    expect(e.body, contains('The per-test filer failed (exit 1); see the report job log.'));
+  });
+
+  test('a per-test issue with the label is never taken for the tracker', () async {
+    e.serve(jobsEndpoint(runId), jobsJson(webFails));
+    e.serveHistory();
+    e.serve(issuesEndpoint, [
+      {'number': 588, 'title': '[nightly-e2e] ADD-05 step-1 lookup offline', 'body': '<!-- nightly-e2e-test:ADD-05 -->'},
+      {'number': 545, 'title': trackerTitle, 'body': '## Nightly E2E failed'},
+    ]);
+    final r = await e.run();
+    expect(r.exitCode, 0, reason: '${r.stdout}${r.stderr}');
+    expect(e.callLines('gh issue comment'), [startsWith('gh issue comment 545 ')]);
+  });
+
+  test('only per-test issues open: opens a new tracker', () async {
+    e.serve(jobsEndpoint(runId), jobsJson(webFails));
+    e.serveHistory();
+    e.serve(issuesEndpoint, [
+      {'number': 588, 'title': '[nightly-e2e] ADD-05 step-1 lookup offline', 'body': '<!-- nightly-e2e-test:ADD-05 -->'},
+    ]);
+    final r = await e.run();
+    expect(r.exitCode, 0, reason: '${r.stdout}${r.stderr}');
+    expect(e.callLines('gh issue comment'), isEmpty);
+    expect(e.callLines('gh issue create'), hasLength(1));
   });
 
   test('a failed job with the issue open comments on it and opens no other', () async {
@@ -321,8 +428,8 @@ void main() {
     e.serve(jobsEndpoint(runId), jobsJson(webFails));
     e.serveHistory();
     e.serve(issuesEndpoint, [
-      {'number': 555, 'pull_request': {'url': 'https://api.github.com/repos/o/r/pulls/555'}},
-      {'number': 77},
+      {'number': 555, 'title': trackerTitle, 'pull_request': {'url': 'https://api.github.com/repos/o/r/pulls/555'}},
+      {'number': 77, 'title': trackerTitle},
     ]);
     final r = await e.run();
     expect(r.exitCode, 0, reason: '${r.stdout}${r.stderr}');
@@ -334,7 +441,7 @@ void main() {
     e.serve(jobsEndpoint(runId), jobsJson(webFails));
     e.serveHistory();
     e.serve(issuesEndpoint, [
-      {'number': 555, 'pull_request': {'url': 'https://api.github.com/repos/o/r/pulls/555'}},
+      {'number': 555, 'title': trackerTitle, 'pull_request': {'url': 'https://api.github.com/repos/o/r/pulls/555'}},
     ]);
     final r = await e.run();
     expect(r.exitCode, 0, reason: '${r.stdout}${r.stderr}');
@@ -366,7 +473,7 @@ void main() {
     expect(e.callLines('gh api $compareEndpoint'), hasLength(1));
     expect(e.callLines('gh issue create'), hasLength(1));
     expect(e.body, contains('Range: https://github.com/o/r/compare/$passSha...$headSha'));
-    expect(e.body, contains('Commit list unavailable; see the range link.'));
+    expect(e.commits, contains('Commit list unavailable; see the range link.'));
   });
 
   test('a failing history lookup still files the report', () async {
@@ -406,10 +513,10 @@ void main() {
     });
     final r = await e.run();
     expect(r.exitCode, 0, reason: '${r.stdout}${r.stderr}');
-    expect(e.body, contains('- 1234567 `fix: real one`'));
-    expect(e.body, contains('- abcdef1 (no commit message)'));
-    expect(e.body, contains('- 7654321 (no commit message)'));
-    expect(e.body, isNot(contains('Commit list unavailable')));
+    expect(e.commits, contains('- 1234567 `fix: real one`'));
+    expect(e.commits, contains('- abcdef1 (no commit message)'));
+    expect(e.commits, contains('- 7654321 (no commit message)'));
+    expect(e.commits, isNot(contains('Commit list unavailable')));
   });
 
   test('commit subjects and golden test names cannot mention anyone', () async {
@@ -430,7 +537,7 @@ void main() {
         ].map(jsonEncode).join('\n'));
     final r = await e.run();
     expect(r.exitCode, 0, reason: '${r.stdout}${r.stderr}');
-    expect(e.body, contains('- 1234567 `bump @types/node`'));
+    expect(e.commits, contains('- 1234567 `bump @types/node`'));
     expect(e.body, contains('- FAIL goldens `golden for @someone`'));
   });
 }
