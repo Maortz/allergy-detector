@@ -30,11 +30,30 @@ Read from the Stitch screen's own HTML export (file `daeb59c59c1e4b139cc54fc8832
 | Hello line | `<p class="text-label-sm font-label-sm text-tertiary">שלום, דניאל</p>`, first | `bodyLg`, `onSurfaceVariant`, first | Hierarchy yes (small muted line on top). Size/colour token differ slightly (art `label-sm` / `tertiary` `#404850`) |
 | Time line | `<h2 class="text-h1 font-h1 text-primary">בוקר טוב!</h2>`, second | `h1`, `onSurface`, second | Hierarchy yes (h1 headline below). Colour differs: art `primary` `#00478D`, code `onSurface` |
 | Status row | `verified_user` (filled) + "הפרופיל שלך פעיל", both `text-secondary` `#006B5B` | `verified_user` + text, `safeText` (light `#137333`) | Green "active" signal yes; art token is `secondary` (teal-green), code `safeText` |
-| Quick-scan band | `bg-primary-container text-on-primary-container`, `photo_camera` (white, on a `bg-white/20` tile), `chevron_left` | `primaryContainer` bg, `onPrimaryContainer` text, `photo_camera` on a `primary` tile, `chevron_right` mirrored by RTL (DD-18) | Solid primary-container band yes; the chevron renders pointing left in both |
+| Quick-scan band | `bg-primary-container text-on-primary-container`, `photo_camera` (white, on a `bg-white/20` tile), `chevron_left` | `primaryContainer` bg, `onPrimaryContainer` text, `photo_camera` on a `primary` tile, `chevron_right` mirrored by RTL (DD-18) | Solid primary-container band yes; the chevron renders pointing left in both. Icon tile differs, see the next rows |
+| Hero card shell | `bg-surface-container-lowest border border-blue-100 rounded-xl p-lg`, shadow `0 2px 8px rgba(0,0,0,.05)` | `surfaceContainerLowest`, `outlineVariant` border, radius 12, padding 16 (`AppSpacing.md`), shadow 6% | Fill, radius and shadow yes. Border differs (art `blue-100` `#DBEAFE`, code `outlineVariant`) and padding differs (art `p-lg` 24, code 16) |
+| Count line | `<p class="text-body-lg font-body-lg text-on-surface">ניטור פעיל של <span class="font-bold text-primary">5 אלרגנים</span></p>` | `labelBold`, `onSurface`, one weight and colour | Text yes. Style differs: art is `body-lg` with only the number phrase bold and `primary`; code is `labelBold` throughout |
+| Quick-scan icon tile | `bg-white/20 p-2 rounded-lg`, white `photo_camera` (default size) | solid `colorScheme.primary` tile, padding 16, radius 12, `onPrimary` icon 32 pt | No. Art is a translucent white tile (8 pt padding, radius 8); code is a solid `primary` tile |
+| Quick-scan band shell and text | `rounded-xl p-md shadow-md`; title `text-label-bold`; sub-label `text-label-sm opacity-90` | radius 16, padding 16, no shadow; title `h3`; sub-label `bodyMd` | Padding yes. Radius (art 12, code 16), shadow (art `shadow-md`, code none), title (art `label-bold`, code `h3`) and sub-label (art `label-sm` at 90%, code `bodyMd`) differ |
+| Recent-activity header | `<h3 class="text-h3 font-h3 text-on-surface">פעילות אחרונה</h3>` plus a `הכל` text button | `h3`, `onSurface`; no `הכל` button | Title yes. The `הכל` link is absent in code |
+| Recent-activity card | `bg-white rounded-xl border border-outline-variant p-md shadow-sm`; 64 px thumbnail (`rounded-lg`); name + time in the text column, status pill at the trailing end | `surfaceContainerLow` fill, radius 12, no border, no shadow; 48 px thumbnail; name + brand in the text column, pill with the time under it at the trailing end | Radius, padding and thumbnail radius yes. Fill, border, shadow, thumbnail size and the placement of the timestamp (art under the name, code under the pill; art has no brand line) differ |
 
 Why the earlier spec read the opposite: the screen's embedded Tailwind config defines no `fontSize` for `text-label-sm` / `text-h1` and no `primary-container` colour, so the screenshot renders both greeting lines at the default size (neither bold) and the band with no fill (pale `on-primary-container` text on the page background). The markup, not the rendered pixels, carries the intended hierarchy and band colour. The pre-#472 description ("שלום, דניאל" bold 20 pt, `#EBF4FF` band, `primary` status) matched neither.
 
-The token-level differences above (hello `label-sm`/`tertiary`, time line `primary`, status `secondary`) are left as they are in the code: under the 2026-12-21 maintainer rule the code is kept unless the spec and the art agree against it, and the pre-#472 spec agreed with the art on none of them. They are open deltas for a maintainer call, not verified matches.
+What was verified as matching the art: the greeting hierarchy (small muted hello line above the h1 time-of-day line), the green "active" status row (same signal, different token) and the solid `primary-container` band fill. The rest of the screen is **not** a verified match: the element-by-element differences in the table above are open deltas.
+
+Open deltas, all left as they are in the code (under the 2026-12-21 maintainer rule the code is kept unless the spec and the art agree against it, and the pre-#472 spec agreed with the art on none of them); tracked for a maintainer call in #591:
+
+1. Time line: art `primary`, code `onSurface`.
+2. Hello line: art `label-sm` / `tertiary`, code `bodyLg` / `onSurfaceVariant`.
+3. Status row: art `secondary` `#006B5B`, code `safeText`.
+4. Count line: art `body-lg`, only "N אלרגנים" bold and `primary`; code `labelBold` throughout.
+5. Hero card: art `border-blue-100` and `p-lg` (24); code `outlineVariant` and 16.
+6. Quick-scan icon tile: art `bg-white/20`; code solid `primary`.
+7. Quick-scan band shell and text: art radius 12, `shadow-md`, title `label-bold`, sub-label `label-sm`; code radius 16, no shadow, `h3` / `bodyMd`.
+8. Recent-activity cards: art white with an `outline-variant` border, shadow, 64 px thumbnail, time under the name; code `surfaceContainerLow`, no border, 48 px thumbnail, time under the pill. The art's `הכל` link is not in code.
+
+The recent-activity rows in §2 below (40 pt thumbnail, `#1F2937` / `#9CA3AF` text) were written from the screenshot and were not re-checked against the markup; they are also unverified.
 
 ### Hero card
 - Full-width card: `colorScheme.surfaceContainerLowest` (white), radius 12, 1 pt `colorScheme.outlineVariant` border, shadow `colorScheme.shadow` @ 6% / blur 8 / offset (0,2), padding 16 (`AppSpacing.md`).
