@@ -5,6 +5,9 @@ import 'package:app/screens/onboarding_step_2_screen.dart';
 import 'package:app/models/allergen.dart';
 import 'package:app/models/user_profile.dart';
 import 'package:app/theme/app_typography.dart';
+import 'package:app/theme/app_colors.dart';
+import 'package:app/theme/app_gradients.dart';
+import 'package:app/theme/app_theme.dart';
 import 'package:app/widgets/allergen_card.dart';
 import '../../helpers/test_fixtures.dart';
 
@@ -163,14 +166,15 @@ void main() {
       expect(find.byType(LinearProgressIndicator), findsOneWidget);
     });
 
-    testWidgets('displays hero banner image', (tester) async {
+    testWidgets('hero banner is a full-bleed 192 pt band (§4.4)',
+        (tester) async {
       useTallSurface(tester);
       await tester.pumpWidget(createWidgetUnderTest());
 
-      final image = tester.widget<Image>(find.byType(Image));
-      expect((image.image as AssetImage).assetName,
-          'assets/images/onboarding_hero.jpg');
-      expect(find.byIcon(Icons.shield_outlined), findsNothing);
+      final hero = find.byKey(kOnboardingHeroKey);
+      expect(hero, findsOneWidget);
+      // useTallSurface: 800 wide; the band spans the full width, no margin.
+      expect(tester.getSize(hero), const Size(800, 192));
     });
 
     group('intro placement by text scale (#454)', () {
@@ -262,18 +266,51 @@ void main() {
       expect(brandX, lessThan(closeX));
     });
 
-    testWidgets('OB2: renders the hero asset, not the shield placeholder', (tester) async {
-      useTallSurface(tester);
-      await tester.pumpWidget(buildSubject());
+    for (final (name, buildTheme, base, primary)
+        in <(String, ThemeData Function(), Color, Color)>[
+      ('light', buildAppTheme, AppColors.primaryContainer, AppColors.primary),
+      (
+        'dark',
+        buildDarkAppTheme,
+        AppDarkColors.primaryContainer,
+        AppDarkColors.primary,
+      ),
+    ]) {
+      testWidgets(
+          'OB2: hero is the brand gradient band, no image asset '
+          '($name, #468)', (tester) async {
+        useTallSurface(tester);
+        final theme = buildTheme();
+        await tester.pumpWidget(MaterialApp(
+          theme: theme,
+          home: OnboardingScreen(
+            allergens: allergens,
+            userProfile: const UserProfile(),
+            onProfileUpdated: (_) {},
+          ),
+        ));
 
-      final imageFinder = find.byType(Image);
-      expect(imageFinder, findsOneWidget);
-      final image = tester.widget<Image>(imageFinder);
-      final provider = image.image as AssetImage;
-      expect(provider.assetName, 'assets/images/onboarding_hero.jpg');
-      expect(image.fit, BoxFit.cover);
-      expect(find.byIcon(Icons.shield_outlined), findsNothing);
-    });
+        final hero = find.byKey(kOnboardingHeroKey);
+        expect(hero, findsOneWidget);
+
+        final fill = tester.widget<ColoredBox>(
+          find.descendant(of: hero, matching: find.byType(ColoredBox)),
+        );
+        expect(fill.color, base);
+
+        final band = tester.widget<DecoratedBox>(
+          find.descendant(of: hero, matching: find.byType(DecoratedBox)),
+        );
+        final gradient = (band.decoration as BoxDecoration).gradient;
+        expect(gradient, isA<LinearGradient>());
+        expect(gradient, AppGradients.heroScrim(theme.colorScheme));
+        expect(gradient!.colors.last, primary);
+
+        // No photo, no placeholder icon (the 1x1 asset is gone).
+        expect(find.byType(Image), findsNothing);
+        expect(find.byIcon(Icons.shield_outlined), findsNothing);
+      });
+    }
 
     testWidgets('OB3: shows the consent-on-tap disclaimer copy', (tester) async {
       useTallSurface(tester);

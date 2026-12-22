@@ -40,7 +40,7 @@ Layout is a vertical `Column` inside a `SafeArea`, top-to-bottom:
 | **Headline block** | Fixed, auto | Large title + step counter row + subtitle body copy |
 | **Progress row** | Fixed, ~24 pt | "שלב 1 מתוך 2" label (RTL start) · "בחרו אלרגנים (N נבחרו)" counter (RTL end) |
 | **Linear progress bar** | Fixed, 6 pt tall | 50 % fill at step 1 of 2 |
-| **Hero banner** | Fixed, ~192 pt | Food/allergy-themed image (nuts, milk in a bowl) on a light surface background |
+| **Hero banner** | Fixed, ~192 pt | Brand gradient band, no image (§4.4, #468); a real food photo is tracked in #576 |
 | **Allergen grid** | `Expanded` / scrollable | 3-column grid of allergen selection cards |
 | **Disclaimer footer** | Fixed, auto | Small italic legal copy |
 | **Continue button** | Fixed, 52 pt | Full-width primary CTA "המשך ←" |
@@ -58,7 +58,7 @@ Layout is a vertical `Column` inside a `SafeArea`, top-to-bottom:
 | 2 | Headline "ברוכים הבאים ל-SafeBite" | Screen-specific text widget | Public Sans SemiBold, `AppColors.onSurface` |
 | 3 | Step counter row | Screen-specific | Two `Text` widgets in `Row(mainAxisAlignment: spaceBetween)` |
 | 4 | Linear progress bar | Shared — see `_components-glossary.md#wizard-chrome` (partial parallel) | 50 % fill; height 6 pt; clipped with `BorderRadius.circular(4)` |
-| 5 | Hero banner | Screen-specific image container | 192 pt tall, `AppColors.surfaceContainerLow` bg; fallback icon `shield_outlined` |
+| 5 | Hero banner | Screen-specific decorative band | 192 pt tall, full-bleed; `colorScheme.primaryContainer` fill under `AppGradients.heroScrim` (shared with community-hub §4.4); no image, no icon |
 | 6 | Allergen selection cards (×12–13) | Screen-specific (Variant C analog) — see §4 | 3-column grid, square-ish toggle cards |
 | 7 | Disclaimer text | Screen-specific `Text` | Inter Regular 11 pt, `AppColors.onSurfaceVariant`, centred |
 | 8 | Continue CTA | see `_components-glossary.md#primary-button` | "המשך" label; disabled until ≥1 allergen selected |
@@ -110,13 +110,26 @@ Vertical gap between title and body: `AppSpacing.sm` (8 pt).
 
 ### 4.4 Hero banner
 
-- Container: `width: double.infinity`, height 192 pt.
-- Background: `AppColors.surfaceContainerLow` ≈ `#F3F4F6`.
-- Content: a real photograph (nuts + milk bowl, allergen-themed) shipped as a
-  local asset `assets/images/onboarding_hero.jpg`, rendered with
-  `BoxFit.cover` (or `BoxFit.contain` if the asset is square; choose whichever
-  preserves both subjects). Register the asset in `pubspec.yaml`.
-- The current `Icons.shield_outlined` placeholder is removed (per §7.1 resolution).
+- Container: `width: double.infinity`, height 192 pt, full-bleed (no
+  horizontal margin, no corner radius), on phone and wide.
+- **Gradient-only (maintainer decision 2026-12-21, #468):** no photograph, no
+  image asset, no icon. Two layers:
+  1. base fill `colorScheme.primaryContainer` (light `AppColors.primaryContainer`
+     `#005EB8`, dark `AppDarkColors.primaryContainer` `#00468C`);
+  2. on top, the community hub hero scrim (community-hub §4.4):
+     `LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter,
+     colors: [Colors.transparent, primary.withValues(alpha: 0.60), primary])`,
+     shared in code as `AppGradients.heroScrim(colorScheme)`
+     (`lib/theme/app_gradients.dart`).
+  Light reads bright Medical Blue at the top deepening to `#00478D`; dark reads
+  deep blue at the top lightening to `#A9C7FF`.
+- Decorative only: no semantics label.
+- The former 1×1 placeholder `assets/images/onboarding_hero.jpg` (it rendered
+  as a solid black band) is deleted. The real food photograph (nuts + milk
+  bowl) will be supplied by the maintainer later and is tracked in #576; when
+  it lands it goes between the base fill and the scrim, as on the community
+  hub card.
+- The `Icons.shield_outlined` placeholder stays removed.
 
 ### 4.5 Allergen selection cards
 
@@ -324,11 +337,14 @@ Exact key names are in `AppShell` / `UserProfile` persistence layer
 
 ## 7. Open questions / design-vs-app deltas
 
-### 7.1 Hero banner — resolved
+### 7.1 Hero banner — resolved (gradient-only, #468)
 
-A real photograph is the canonical hero. Ship a local asset
-`assets/images/onboarding_hero.jpg` (AI-generated or commissioned) and register
-it in `pubspec.yaml`. The `Icons.shield_outlined` placeholder is removed.
+Maintainer decision 2026-12-21: no photograph for now. The hero is a gradient
+band in brand colours, the same scrim as the community hub hero card
+(community-hub §4.4), in light and dark, phone and wide (§4.4). The 1×1
+placeholder `assets/images/onboarding_hero.jpg` was removed. The real
+photograph is tracked in #576. The `Icons.shield_outlined` placeholder stays
+removed.
 
 ### 7.2 Disclaimer copy — resolved
 

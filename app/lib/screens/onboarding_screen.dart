@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../core/app_keys.dart';
 import '../models/allergen.dart';
 import '../models/user_profile.dart';
+import '../theme/app_gradients.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_typography.dart';
 import '../utils/grid_layout.dart';
@@ -17,6 +18,10 @@ import 'onboarding_step_2_screen.dart';
 /// pushed off-screen by large text (issue #454). 1.0x and 1.3x keep the spec
 /// layout.
 const double kOnboardingFixedIntroMaxTextScale = 1.35;
+
+/// Key of the decorative hero band (onboarding-allergen-selection §4.4):
+/// a brand gradient, no photo (#468; real photo tracked in #576).
+const Key kOnboardingHeroKey = ValueKey<String>('onboarding_hero');
 
 class OnboardingScreen extends StatefulWidget {
   final List<Allergen> allergens;
@@ -201,7 +206,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   }
 }
 
-/// Welcome copy, step progress and hero image above the allergen grid.
+/// Welcome copy, step progress and hero band above the allergen grid.
 class _OnboardingIntro extends StatelessWidget {
   const _OnboardingIntro({required this.selectedCount});
 
@@ -286,20 +291,17 @@ class _OnboardingIntro extends StatelessWidget {
         ),
         const SizedBox(height: AppSpacing.md),
         SizedBox(
+          key: kOnboardingHeroKey,
           width: double.infinity,
           height: 192,
-          child: Image.asset(
-            'assets/images/onboarding_hero.jpg',
-            fit: BoxFit.cover,
-            excludeFromSemantics: true,
-            errorBuilder: (_, _, _) => Container(
-              color: cs.surfaceContainerLow,
-              child: Center(
-                child: Icon(
-                  Icons.shield_outlined,
-                  size: 80,
-                  color: cs.primaryFixed,
-                ),
+          // §4.4 (#468): gradient-only hero, no photo. The community hub's
+          // hero scrim over a primaryContainer fill; the real photo (#576)
+          // will slot between the two layers, as on the community card.
+          child: ColoredBox(
+            color: cs.primaryContainer,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: AppGradients.heroScrim(cs),
               ),
             ),
           ),

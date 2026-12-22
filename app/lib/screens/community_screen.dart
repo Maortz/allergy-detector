@@ -7,6 +7,7 @@ import '../models/user_profile.dart';
 import '../services/community_review_controller.dart';
 import '../theme/app_breakpoints.dart';
 import '../theme/app_colors.dart';
+import '../theme/app_gradients.dart';
 import '../theme/app_typography.dart';
 import '../theme/app_spacing.dart';
 import '../utils/app_toast.dart';
@@ -593,15 +594,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
           Positioned.fill(
             child: DecoratedBox(
               decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [
-                    Colors.transparent,
-                    colorScheme.primary.withValues(alpha: 0.60),
-                    colorScheme.primary,
-                  ],
-                ),
+                gradient: AppGradients.heroScrim(colorScheme),
               ),
             ),
           ),
