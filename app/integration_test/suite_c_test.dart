@@ -503,8 +503,7 @@ void main() {
       await tester.enterText(find.widgetWithText(TextField, AdminPage.brandSearchHint), '');
       await tester.tap(find.text(AdminPage.addBrandButton));
       await settle(tester);
-      await tester.enterText(find.widgetWithText(TextField, 'הזן שם מותג'), added);
-      await tester.tap(find.text('שמור שינויים'));
+      await a.fillBrandNameAndSave(added);
       await pumpUntilFound(tester, find.text(AdminPage.brandSaved));
       expect(await suiteDb.brandTrustScore(added), isNotNull);
       await takeShot(tester, SuiteCShots.adm03Added);
