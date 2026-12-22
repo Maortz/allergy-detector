@@ -13,13 +13,13 @@ import 'support/golden_hosts.dart';
 /// recently-scanned empty), Stitch screen `b075f5753b7948a9bb115786f1b922ed`
 /// (camera denied: `a1c46da747004d06bbba53e509eda8f6`; recent empty:
 /// `bc36d27a550c4c799e77debf1c80e5d9`). Host: real `MainContainer`, Scan tab
-/// (index 1). The camera is off on host, so the viewfinder shows the
-/// inverse-surface placeholder with the frozen laser.
+/// (index 1). The camera is off on host, so the full-bleed 320 dp viewfinder
+/// shows the dark camera-surface placeholder, the frozen laser, the
+/// instruction pill and the gallery/torch buttons (#470).
 void main() {
   setUp(goldenAppSetUp);
 
   goldenCases('search_scan', <GoldenCase>[
-    // divergence: #470 viewfinder placeholder unpainted; wide viewfinder overflows; SS3-SS7.
     GoldenCase(
       'populated',
       () => goldenMainContainer(GoldenFixtures.activeUser),

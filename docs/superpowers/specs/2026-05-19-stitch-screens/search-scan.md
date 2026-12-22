@@ -193,10 +193,10 @@ Resolved per _design-decisions.md#dd-2. Canonical bottom-nav tab 4 = "מועדפ
 App must be realigned (replace current "הגדרות" tab with "מועדפים"; Settings
 reached via drawer per DD-11).
 
-### 7.3 Info-card tappability — resolved (tappable; destinations deferred)
-Both info cards ("טיפ בטיחות" + "סריקה מהירה") are tappable. On tap they push a
-`HelpTipsScreen` (new sub-screen, not specced in this batch — out of scope).
-Until that screen exists, the cards `onTap` shows a "בקרוב" `SnackBar` toast.
+### 7.3 Info-card tappability — resolved (tappable)
+Both info cards ("טיפ בטיחות" + "סריקה מהירה") are tappable. Since #470,
+"טיפ בטיחות" pushes `HelpTipsScreen` and "סריקה מהירה" pushes
+`ScanInstructionsScreen` (both built in #186). No "בקרוב" toast.
 
 ### 7.4 Recently-scanned empty state — resolved (superseded 2026-05-25 by #23)
 **Current:** when `SearchCache.lastScannedProduct == null`, render a `StateView`
@@ -230,13 +230,13 @@ so those are out of scope here.
 
 | # | Spec requirement | Current code |
 |---|---|---|
-| SS1 | Scan-frame corners `#1A8CF8` (blue) | `Colors.red` corners |
-| SS2 | Laser line blue `#1A8CF8` gradient | red bar + red glow |
-| SS3 | Instruction pill "יש ליישר את הברקוד בתוך המסגרת" on `rgba(0,0,0,0.55)` | centered plain text "הצמד את הברקוד למצלמה", no pill |
-| SS4 | Two in-viewfinder buttons: `photo_library` (gallery) + `flash_on` (torch) | both absent |
-| SS5 | Full-bleed viewfinder ~320 pt, no heading above it | 1:1 rounded black box with a "סריקת ברקוד" heading above |
-| SS6 | Recently-scanned: single row from `SearchCache.lastScannedProduct`, `history` icon, 2-line, `chevron_left`, hidden when empty (§7.4) | header **typo "נסרק לארכונה"** (should be "נסרק לאחרונה"), `archive_outlined` icon, **2 mock rows** (`_mockRecentScans`), no chevron, always shown |
-| SS7 | Two info cards side-by-side: "טיפ בטיחות" + "סריקה מהירה", tappable → "בקרוב" toast (§7.3/§7.5) | only "טיפ בטיחות" (full-width, rotating tip); "סריקה מהירה" card missing; not tappable |
+| SS1 | Scan-frame corners `#1A8CF8` (blue) | ✅ **FIXED** — corners use `context.colors.scanFrame` (`#1A8CF8` light / `#3B9EFF` dark); confirmed in code + goldens 2026-12-21 (#470) |
+| SS2 | Laser line blue `#1A8CF8` gradient | ✅ **FIXED** — laser bar + glow use `context.colors.scanFrame`; confirmed 2026-12-21 (#470) |
+| SS3 | Instruction pill "יש ליישר את הברקוד בתוך המסגרת" on `rgba(0,0,0,0.55)` | ✅ **FIXED 2026-12-21 (#470)** — pill (`viewfinderScrim`, `bodyXs` in `onViewfinder`, 12×6 padding, radius 20) near the viewfinder bottom, over the live feed and the camera-off placeholder; the old "הצמד את הברקוד למצלמה" caption is gone |
+| SS4 | Two in-viewfinder buttons: `photo_library` (gallery) + `flash_on` (torch) | ✅ **FIXED 2026-12-21 (#470)** — `flash_on`/`flash_off` torch button (`ScannerService.toggleTorch`, icon follows `torchState`) and `photo_library` gallery button (`ScannerService.scanFromGallery` → `analyzeImage` → same lookup as a camera scan; "לא נמצא ברקוד בתמונה" toast when the photo has no barcode, "לא ניתן לפתוח את הגלריה" toast when the picker fails, e.g. photo access denied); 40 pt `viewfinderControl` circles below the pill |
+| SS5 | Full-bleed viewfinder ~320 pt, no heading above it | ✅ **FIXED 2026-12-21 (#470)** — full-bleed 320 dp viewfinder, no heading; the fixed height keeps "נסרק לאחרונה" in view on wide screens; with no camera it paints the dark `cameraSurfaceUnavailable` placeholder |
+| SS6 | Recently-scanned: single row from `SearchCache.lastScannedProduct`, `history` icon, 2-line, `chevron_left`, hidden when empty (§7.4) | ✅ **FIXED** — header "נסרק לאחרונה" with the `history` icon, real `ScanHistoryService` data (#322), §7.4 empty state instead of hiding; confirmed 2026-12-21 (#470) |
+| SS7 | Two info cards side-by-side: "טיפ בטיחות" + "סריקה מהירה", tappable → "בקרוב" toast (§7.3/§7.5) | ✅ **FIXED 2026-12-21 (#470)** — "טיפ בטיחות" (rotating tip) and "סריקה מהירה" ("החזק את הטלפון במרחק 15 ס״מ", `qr_code_scanner`) side by side, tappable per §7.3 |
 | SS8 | Search hint "חפש מוצר או מותג..."; passive tap-target → `ActiveSearchScreen` overlay (§7.6) | ✅ **FIXED 2026-06-09** — `SearchInput` now `readOnly: true` with `onTap` pushing `SearchScreenContent`; hint text diverges ("מרכיב" vs "מותג") — cosmetic only |
 
-**Remaining:** SS6 header typo "לארכונה"→"לאחרונה" (user-facing Hebrew bug), SS1/SS2 red→blue, SS4 (gallery + torch buttons missing), SS5 (viewfinder not full-bleed), SS7 ("סריקה מהירה" card missing). `onDetect` barcode → product lookup wired 2026-06-09 (SS spec §5 "Barcode detected" path now implemented).
+**Remaining (re-verified against code + goldens 2026-12-21, #470):** none. SS8's hint copy ("מרכיב" vs "מותג") stays a cosmetic delta. `onDetect` barcode → product lookup wired 2026-06-09 (SS spec §5 "Barcode detected" path implemented).
