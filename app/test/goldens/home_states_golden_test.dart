@@ -18,13 +18,11 @@ void main() {
   setUp(goldenAppSetUp);
 
   goldenCases('home', <GoldenCase>[
-    // divergence: #472 greeting, hero card, quick-scan band (HD1-HD5).
     GoldenCase(
       'empty_feed',
       () => goldenMainContainer(GoldenFixtures.activeUser),
       variants: GoldenVariant.phoneThemes,
     ),
-    // divergence: #472 greeting, hero card, quick-scan band (HD1-HD5).
     GoldenCase(
       'loading',
       () => Scaffold(
