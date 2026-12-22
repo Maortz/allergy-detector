@@ -1,0 +1,106 @@
+Screenshot not supported for Web Server.
+Launching integration_test/suite_c_test.dart on Web Server in debug mode...
+result {"result":"false","failureDetails":["{\"methodName\":\"ADD-05 step-1 lookup offline: submit still refuses a second product\",\"details\":\"══╡ EXCEPTION CAUGHT BY FLUTTER TEST FRAMEWORK ╞═════════════════\\nThe following StateError was thrown running a test:\\nBad state: No element\\n\\nWhen the exception was thrown, this was the stack:\\ndart-sdk/lib/_internal/js_dev_runtime/private/ddc_runtime/errors.dart 274:3       throw_\\ndart-sdk/lib/core/iterable.dart 694:25                                            get single\\npackage:flutter_test/src/controller.dart 888:18                                   element\\npackage:flutter_test/src/controller.dart 2389:32                                  ensureVisible\\nsupport/pages/add_product_page.dart 124:18                                        <fn>\\ndart-sdk/lib/_internal/js_dev_runtime/patch/async_patch.dart 618:19               <fn>\\ndart-sdk/lib/_internal/js_dev_runtime/patch/async_patch.dart 643:23               <fn>\\ndart-sdk/lib/_internal/js_dev_runtime/patch/async_patch.dart 537:3                _asyncStartSync\\nsupport/pages/add_product_page.dart 122:16                                        tapKey\\nsupport/pages/add_product_page.dart 131:11                                        <fn>\\ndart-sdk/lib/_internal/js_dev_runtime/patch/async_patch.dart 618:19               <fn>\\ndart-sdk/lib/_internal/js_dev_runtime/patch/async_patch.dart 643:23               <fn>\\ndart-sdk/lib/_internal/js_dev_runtime/patch/async_patch.dart 537:3                _asyncStartSync\\nsupport/pages/add_product_page.dart 130:16                                        continueTo\\nsuite_c_test.dart 248:14                                                          <fn>\\ndart-sdk/lib/_internal/js_dev_runtime/patch/async_patch.dart 618:19               <fn>\\ndart-sdk/lib/_internal/js_dev_runtime/patch/async_patch.dart 643:23               <fn>\\ndart-sdk/lib/_internal/js_dev_runtime/patch/async_patch.dart 589:19               <fn>\\ndart-sdk/lib/async/zone_root.dart 48:47                                           _rootRunUnary\\ndart-sdk/lib/_internal/js_dev_runtime/private/ddc_runtime/operations.dart 118:77  tear\\ndart-sdk/lib/async/zone.dart 816:35                                               runUnary\\ndart-sdk/lib/async/future_impl.dart 222:18                                        handleValue\\ndart-sdk/lib/async/future_impl.dart 948:44                                        handleValueCallback\\ndart-sdk/lib/async/future_impl.dart 977:13                                        _propagateToListeners\\ndart-sdk/lib/async/future_impl.dart 720:5                                         [_completeWithValue]\\ndart-sdk/lib/_internal/js_dev_runtime/patch/async_patch.dart 499:7                complete\\ndart-sdk/lib/_internal/js_dev_runtime/patch/async_patch.dart 566:12               _asyncReturn\\nsupport/pages/add_product_page.dart 103:3                                         <fn>\\ndart-sdk/lib/_internal/js_dev_runtime/patch/async_patch.dart 618:19               <fn>\\ndart-sdk/lib/_internal/js_dev_runtime/patch/async_patch.dart 643:23               <fn>\\ndart-sdk/lib/_internal/js_dev_runtime/patch/async_patch.dart 589:19               <fn>\\ndart-sdk/lib/async/zone_root.dart 48:47                                           _rootRunUnary\\ndart-sdk/lib/_internal/js_dev_runtime/private/ddc_runtime/operations.dart 118:77  tear\\ndart-sdk/lib/async/zone.dart 816:35                                               runUnary\\ndart-sdk/lib/async/future_impl.dart 222:18                                        handleValue\\ndart-sdk/lib/async/future_impl.dart 948:44                                        handleValueCallback\\ndart-sdk/lib/async/future_impl.dart 977:13                                        _propagateToListeners\\ndart-sdk/lib/async/future_impl.dart 720:5                                         [_completeWithValue]\\ndart-sdk/lib/async/future_impl.dart 804:7                                         <fn>\\ndart-sdk/lib/async/zone_root.dart 35:13                                           _rootRun\\ndart-sdk/lib/_internal/js_dev_runtime/private/ddc_runtime/operations.dart 118:77  tear\\ndart-sdk/lib/async/zone.dart 810:35                                               run\\ndart-sdk/lib/async/zone.dart 702:7                                                runGuarded\\ndart-sdk/lib/async/zone.dart 743:23                                               <fn>\\ndart-sdk/lib/async/schedule_microtask.dart 40:34                                  _microtaskLoop\\ndart-sdk/lib/async/schedule_microtask.dart 49:5                                   _startMicrotaskLoop\\ndart-sdk/lib/_internal/js_dev_runtime/private/ddc_runtime/operations.dart 118:77  tear\\ndart-sdk/lib/_internal/js_dev_runtime/patch/async_patch.dart 183:69               <fn>\\n\\nThe test description was:\\n  ADD-05 step-1 lookup offline: submit still refuses a second\\n  product\\n═════════════════════════════════════════════════════════════════\\n\"}","{\"methodName\":\"ADM-03 admin brands: search filters, add brand, toggle verified\",\"details\":\"══╡ EXCEPTION CAUGHT BY FLUTTER TEST FRAMEWORK ╞═════════════════\\nThe following TestFailure was thrown running a test:\\nTimed out after 0:00:45.000000 waiting for Found 0 widgets with\\ntext \\\"המותג נשמר\\\": []\\n\\nWhen the exception was thrown, this was the stack:\\ndart-sdk/lib/_internal/js_dev_runtime/private/ddc_runtime/errors.dart 274:3       throw_\\nsupport/harness/e2e_waits.dart 18:7                                               <fn>\\ndart-sdk/lib/_internal/js_dev_runtime/patch/async_patch.dart 618:19               <fn>\\ndart-sdk/lib/_internal/js_dev_runtime/patch/async_patch.dart 643:23               <fn>\\ndart-sdk/lib/_internal/js_dev_runtime/patch/async_patch.dart 589:19               <fn>\\ndart-sdk/lib/async/zone_root.dart 48:47                                           _rootRunUnary\\ndart-sdk/lib/_internal/js_dev_runtime/private/ddc_runtime/operations.dart 118:77  tear\\ndart-sdk/lib/async/zone.dart 816:35                                               runUnary\\ndart-sdk/lib/async/future_impl.dart 222:18                                        handleValue\\ndart-sdk/lib/async/future_impl.dart 948:44                                        handleValueCallback\\ndart-sdk/lib/async/future_impl.dart 977:13                                        _propagateToListeners\\ndart-sdk/lib/async/future_impl.dart 720:5                                         [_completeWithValue]\\ndart-sdk/lib/async/future_impl.dart 804:7                                         <fn>\\ndart-sdk/lib/async/zone_root.dart 35:13                                           _rootRun\\ndart-sdk/lib/_internal/js_dev_runtime/private/ddc_runtime/operations.dart 118:77  tear\\ndart-sdk/lib/async/zone.dart 810:35                                               run\\ndart-sdk/lib/async/zone.dart 702:7                                                runGuarded\\ndart-sdk/lib/async/zone.dart 743:23                                               <fn>\\ndart-sdk/lib/async/schedule_microtask.dart 40:34                                  _microtaskLoop\\ndart-sdk/lib/async/schedule_microtask.dart 49:5                                   _startMicrotaskLoop\\ndart-sdk/lib/_internal/js_dev_runtime/private/ddc_runtime/operations.dart 118:77  tear\\ndart-sdk/lib/_internal/js_dev_runtime/patch/async_patch.dart 183:69               <fn>\\n\\nThe test description was:\\n  ADM-03 admin brands: search filters, add brand, toggle verified\\n═════════════════════════════════════════════════════════════════\\n\"}"],"data":{"screenshots":[{"screenshotName":"ADD-01-step-1","bytes":[]},{"screenshotName":"ADD-01-step-4","bytes":[]},{"screenshotName":"ADD-01-success","bytes":[]},{"screenshotName":"ADD-02-pristine","bytes":[]},{"screenshotName":"ADD-02-errors","bytes":[]},{"screenshotName":"ADD-03-step-1-kept","bytes":[]},{"screenshotName":"ADD-03-step-4-kept","bytes":[]},{"screenshotName":"ADD-04-offline-error","bytes":[]},{"screenshotName":"ADD-04-retry-success","bytes":[]},{"screenshotName":"ADD-05-redirect","bytes":[]},{"screenshotName":"CMR-01-stats","bytes":[]},{"screenshotName":"CMR-02-review-first","bytes":[]},{"screenshotName":"CMR-02-review-next","bytes":[]},{"screenshotName":"CMR-02-all-clear","bytes":[]},{"screenshotName":"CMR-02-home","bytes":[]},{"screenshotName":"CMR-03-reason-required","bytes":[]},{"screenshotName":"CMR-03-rejected-next","bytes":[]},{"screenshotName":"CMR-04-single-session","bytes":[]},{"screenshotName":"CMR-05-error-toast","bytes":[]},{"screenshotName":"CMR-05-retry","bytes":[]},{"screenshotName":"CMR-06-community-narrow","bytes":[]},{"screenshotName":"CMR-06-community-wide","bytes":[]},{"screenshotName":"CMR-06-review-wide","bytes":[]},{"screenshotName":"CMR-06-review-narrow","bytes":[]},{"screenshotName":"ADM-01-user-drawer","bytes":[]},{"screenshotName":"ADM-01-settings","bytes":[]},{"screenshotName":"ADM-01-denied","bytes":[]},{"screenshotName":"ADM-02-admin-drawer","bytes":[]},{"screenshotName":"ADM-03-search","bytes":[]},{"screenshotName":"ADM-04-edit-rejected","bytes":[]}]}}
+Failure Details:
+Failure in method: ADD-05 step-1 lookup offline: submit still refuses a second product
+══╡ EXCEPTION CAUGHT BY FLUTTER TEST FRAMEWORK ╞═════════════════
+The following StateError was thrown running a test:
+Bad state: No element
+
+When the exception was thrown, this was the stack:
+dart-sdk/lib/_internal/js_dev_runtime/private/ddc_runtime/errors.dart 274:3       throw_
+dart-sdk/lib/core/iterable.dart 694:25                                            get single
+package:flutter_test/src/controller.dart 888:18                                   element
+package:flutter_test/src/controller.dart 2389:32                                  ensureVisible
+support/pages/add_product_page.dart 124:18                                        <fn>
+dart-sdk/lib/_internal/js_dev_runtime/patch/async_patch.dart 618:19               <fn>
+dart-sdk/lib/_internal/js_dev_runtime/patch/async_patch.dart 643:23               <fn>
+dart-sdk/lib/_internal/js_dev_runtime/patch/async_patch.dart 537:3                _asyncStartSync
+support/pages/add_product_page.dart 122:16                                        tapKey
+support/pages/add_product_page.dart 131:11                                        <fn>
+dart-sdk/lib/_internal/js_dev_runtime/patch/async_patch.dart 618:19               <fn>
+dart-sdk/lib/_internal/js_dev_runtime/patch/async_patch.dart 643:23               <fn>
+dart-sdk/lib/_internal/js_dev_runtime/patch/async_patch.dart 537:3                _asyncStartSync
+support/pages/add_product_page.dart 130:16                                        continueTo
+suite_c_test.dart 248:14                                                          <fn>
+dart-sdk/lib/_internal/js_dev_runtime/patch/async_patch.dart 618:19               <fn>
+dart-sdk/lib/_internal/js_dev_runtime/patch/async_patch.dart 643:23               <fn>
+dart-sdk/lib/_internal/js_dev_runtime/patch/async_patch.dart 589:19               <fn>
+dart-sdk/lib/async/zone_root.dart 48:47                                           _rootRunUnary
+dart-sdk/lib/_internal/js_dev_runtime/private/ddc_runtime/operations.dart 118:77  tear
+dart-sdk/lib/async/zone.dart 816:35                                               runUnary
+dart-sdk/lib/async/future_impl.dart 222:18                                        handleValue
+dart-sdk/lib/async/future_impl.dart 948:44                                        handleValueCallback
+dart-sdk/lib/async/future_impl.dart 977:13                                        _propagateToListeners
+dart-sdk/lib/async/future_impl.dart 720:5                                         [_completeWithValue]
+dart-sdk/lib/_internal/js_dev_runtime/patch/async_patch.dart 499:7                complete
+dart-sdk/lib/_internal/js_dev_runtime/patch/async_patch.dart 566:12               _asyncReturn
+support/pages/add_product_page.dart 103:3                                         <fn>
+dart-sdk/lib/_internal/js_dev_runtime/patch/async_patch.dart 618:19               <fn>
+dart-sdk/lib/_internal/js_dev_runtime/patch/async_patch.dart 643:23               <fn>
+dart-sdk/lib/_internal/js_dev_runtime/patch/async_patch.dart 589:19               <fn>
+dart-sdk/lib/async/zone_root.dart 48:47                                           _rootRunUnary
+dart-sdk/lib/_internal/js_dev_runtime/private/ddc_runtime/operations.dart 118:77  tear
+dart-sdk/lib/async/zone.dart 816:35                                               runUnary
+dart-sdk/lib/async/future_impl.dart 222:18                                        handleValue
+dart-sdk/lib/async/future_impl.dart 948:44                                        handleValueCallback
+dart-sdk/lib/async/future_impl.dart 977:13                                        _propagateToListeners
+dart-sdk/lib/async/future_impl.dart 720:5                                         [_completeWithValue]
+dart-sdk/lib/async/future_impl.dart 804:7                                         <fn>
+dart-sdk/lib/async/zone_root.dart 35:13                                           _rootRun
+dart-sdk/lib/_internal/js_dev_runtime/private/ddc_runtime/operations.dart 118:77  tear
+dart-sdk/lib/async/zone.dart 810:35                                               run
+dart-sdk/lib/async/zone.dart 702:7                                                runGuarded
+dart-sdk/lib/async/zone.dart 743:23                                               <fn>
+dart-sdk/lib/async/schedule_microtask.dart 40:34                                  _microtaskLoop
+dart-sdk/lib/async/schedule_microtask.dart 49:5                                   _startMicrotaskLoop
+dart-sdk/lib/_internal/js_dev_runtime/private/ddc_runtime/operations.dart 118:77  tear
+dart-sdk/lib/_internal/js_dev_runtime/patch/async_patch.dart 183:69               <fn>
+
+The test description was:
+  ADD-05 step-1 lookup offline: submit still refuses a second
+  product
+═════════════════════════════════════════════════════════════════
+
+end of failure 1
+
+
+Failure in method: ADM-03 admin brands: search filters, add brand, toggle verified
+══╡ EXCEPTION CAUGHT BY FLUTTER TEST FRAMEWORK ╞═════════════════
+The following TestFailure was thrown running a test:
+Timed out after 0:00:45.000000 waiting for Found 0 widgets with
+text "המותג נשמר": []
+
+When the exception was thrown, this was the stack:
+dart-sdk/lib/_internal/js_dev_runtime/private/ddc_runtime/errors.dart 274:3       throw_
+support/harness/e2e_waits.dart 18:7                                               <fn>
+dart-sdk/lib/_internal/js_dev_runtime/patch/async_patch.dart 618:19               <fn>
+dart-sdk/lib/_internal/js_dev_runtime/patch/async_patch.dart 643:23               <fn>
+dart-sdk/lib/_internal/js_dev_runtime/patch/async_patch.dart 589:19               <fn>
+dart-sdk/lib/async/zone_root.dart 48:47                                           _rootRunUnary
+dart-sdk/lib/_internal/js_dev_runtime/private/ddc_runtime/operations.dart 118:77  tear
+dart-sdk/lib/async/zone.dart 816:35                                               runUnary
+dart-sdk/lib/async/future_impl.dart 222:18                                        handleValue
+dart-sdk/lib/async/future_impl.dart 948:44                                        handleValueCallback
+dart-sdk/lib/async/future_impl.dart 977:13                                        _propagateToListeners
+dart-sdk/lib/async/future_impl.dart 720:5                                         [_completeWithValue]
+dart-sdk/lib/async/future_impl.dart 804:7                                         <fn>
+dart-sdk/lib/async/zone_root.dart 35:13                                           _rootRun
+dart-sdk/lib/_internal/js_dev_runtime/private/ddc_runtime/operations.dart 118:77  tear
+dart-sdk/lib/async/zone.dart 810:35                                               run
+dart-sdk/lib/async/zone.dart 702:7                                                runGuarded
+dart-sdk/lib/async/zone.dart 743:23                                               <fn>
+dart-sdk/lib/async/schedule_microtask.dart 40:34                                  _microtaskLoop
+dart-sdk/lib/async/schedule_microtask.dart 49:5                                   _startMicrotaskLoop
+dart-sdk/lib/_internal/js_dev_runtime/private/ddc_runtime/operations.dart 118:77  tear
+dart-sdk/lib/_internal/js_dev_runtime/patch/async_patch.dart 183:69               <fn>
+
+The test description was:
+  ADM-03 admin brands: search filters, add brand, toggle verified
+═════════════════════════════════════════════════════════════════
+
+end of failure 2
+
+
+
+Application finished.

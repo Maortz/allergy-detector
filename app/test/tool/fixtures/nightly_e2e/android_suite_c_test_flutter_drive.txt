@@ -1,0 +1,67 @@
+I/flutter ( 5977): 01:07 +16 ~4: Admin ADM-03 admin brands: search filters, add brand, toggle verified
+I/Surface ( 5977): Creating surface for consumer unnamed-5977-17 with slotExpansion=1 for 64 slots
+I/Surface ( 5977): Creating surface for consumer ImageReader-1080x2400f1m3-5977-15 with slotExpansion=1 for 64 slots
+I/flutter ( 5977): ══╡ EXCEPTION CAUGHT BY FLUTTER TEST FRAMEWORK ╞════════════════════════════════════════════════════
+I/flutter ( 5977): The following TestFailure was thrown running a test:
+I/flutter ( 5977): Timed out after 0:00:45.000000 waiting for Found 0 widgets with text "המותג נשמר": []
+I/flutter ( 5977): 
+I/flutter ( 5977): When the exception was thrown, this was the stack:
+I/flutter ( 5977): #0      pumpUntil (file:///home/runner/work/allergy-detector/allergy-detector/app/integration_test/support/harness/e2e_waits.dart:18:7)
+I/flutter ( 5977): <asynchronous suspension>
+I/flutter ( 5977): #1      main.<anonymous closure>.<anonymous closure> (file:///home/runner/work/allergy-detector/allergy-detector/app/integration_test/suite_c_test.dart:508:7)
+I/flutter ( 5977): <asynchronous suspension>
+I/flutter ( 5977): #2      testWidgets.<anonymous closure>.<anonymous closure> (package:flutter_test/src/widget_tester.dart:192:15)
+I/flutter ( 5977): <asynchronous suspension>
+I/flutter ( 5977): #3      TestWidgetsFlutterBinding._runTestBody (package:flutter_test/src/binding.dart:1953:5)
+I/flutter ( 5977): <asynchronous suspension>
+I/flutter ( 5977): #4      TestWidgetsFlutterBinding._createTestCompletionHandler.<anonymous closure> (package:flutter_test/src/binding.dart:1707:12)
+I/flutter ( 5977): <asynchronous suspension>
+I/flutter ( 5977): 
+I/flutter ( 5977): The test description was:
+I/flutter ( 5977):   ADM-03 admin brands: search filters, add brand, toggle verified
+I/flutter ( 5977): ════════════════════════════════════════════════════════════════════════════════════════════════════
+I/flutter ( 5977): 01:56 +16 ~4: Admin ADM-03 admin brands: search filters, add brand, toggle verified [E]
+I/flutter ( 5977):   Test failed. See exception logs above.
+I/flutter ( 5977):   The test description was: ADM-03 admin brands: search filters, add brand, toggle verified
+I/flutter ( 5977):   
+E/ConsumerBase( 5977): [ImageReader-1080x2400f1m3-5977-15] abandonLocked: ConsumerBase is abandoned!
+I/flutter ( 5977): 01:56 +16 ~4 -1: Admin ADM-04 brands RLS: writes follow is_admin(), including a mid-session demotion
+I/ImeTracker( 5977): com.example.app:823aa7e1: onRequestHide at ORIGIN_CLIENT reason HIDE_SOFT_INPUT fromUser false userId 0 displayId 0
+D/InsetsController( 5977): hide(ime())
+I/ImeTracker( 5977): com.example.app:823aa7e1: onCancelled at PHASE_CLIENT_ALREADY_HIDDEN
+D/CompatChangeReporter( 5977): Compat change id reported: 395521150; UID 10239; state: ENABLED
+I/flutter ( 5977): 01:57 +17 ~4 -1: Admin ADM-04 (UI) a demoted admin editing a brand sees an error, never false success
+I/Surface ( 5977): Creating surface for consumer unnamed-5977-18 with slotExpansion=1 for 64 slots
+I/Surface ( 5977): Creating surface for consumer ImageReader-1080x2400f1m3-5977-16 with slotExpansion=1 for 64 slots
+I/com.example.app( 5977): NativeAlloc concurrent mark compact GC freed 928KB AllocSpace bytes, 30(1872KB) LOS objects, 49% free, 3298KB/6597KB, paused 89us,3.952ms total 113.267ms
+E/ConsumerBase( 5977): [ImageReader-1080x2400f1m3-5977-16] abandonLocked: ConsumerBase is abandoned!
+I/flutter ( 5977): 02:00 +18 ~4 -1: (tearDownAll)
+I/flutter ( 5977): 02:00 +19 ~4 -1: Some tests failed.
+Failure Details:
+Failure in method: ADM-03 admin brands: search filters, add brand, toggle verified
+══╡ EXCEPTION CAUGHT BY FLUTTER TEST FRAMEWORK ╞═════════════════
+The following TestFailure was thrown running a test:
+Timed out after 0:00:45.000000 waiting for Found 0 widgets with
+text "המותג נשמר": []
+
+When the exception was thrown, this was the stack:
+#0      pumpUntil (file:///home/runner/work/allergy-detector/allergy-detector/app/integration_test/support/harness/e2e_waits.dart:18:7)
+<asynchronous suspension>
+#1      main.<anonymous closure>.<anonymous closure> (file:///home/runner/work/allergy-detector/allergy-detector/app/integration_test/suite_c_test.dart:508:7)
+<asynchronous suspension>
+#2      testWidgets.<anonymous closure>.<anonymous closure> (package:flutter_test/src/widget_tester.dart:192:15)
+<asynchronous suspension>
+#3      TestWidgetsFlutterBinding._runTestBody (package:flutter_test/src/binding.dart:1953:5)
+<asynchronous suspension>
+#4      TestWidgetsFlutterBinding._createTestCompletionHandler.<anonymous closure> (package:flutter_test/src/binding.dart:1707:12)
+<asynchronous suspension>
+
+The test description was:
+  ADM-03 admin brands: search filters, add brand, toggle verified
+═════════════════════════════════════════════════════════════════
+
+end of failure 1
+
+
+
+Screenshot written to /home/runner/work/allergy-detector/allergy-detector/build/e2e/20261222T092605Z/android/suite_c_test/failure_screenshots/drive_01.png
