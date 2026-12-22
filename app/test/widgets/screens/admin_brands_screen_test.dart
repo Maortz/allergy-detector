@@ -314,14 +314,16 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    // The admin chrome is part of the gated layout: no end drawer, no menu
+    // The admin chrome is part of the gated layout: no drawer, no menu
     // button that opens it, and no edge swipe into it, unless the gate is true.
     Scaffold scaffoldOf(WidgetTester tester) =>
         tester.widget<Scaffold>(find.byType(Scaffold).first);
 
     void expectNoAdminChrome(WidgetTester tester) {
+      expect(scaffoldOf(tester).drawer, isNull);
       expect(scaffoldOf(tester).endDrawer, isNull);
       expect(find.byIcon(Icons.menu), findsNothing);
+      expect(find.byType(DrawerButton), findsNothing);
       expect(find.byType(EndDrawerButton), findsNothing);
       expect(find.byType(AdminNavigationDrawer), findsNothing);
     }
@@ -348,10 +350,10 @@ void main() {
       expect(find.text(deniedText), findsOneWidget);
       expectNoAdminChrome(tester);
 
-      // An edge swipe from the end side opens nothing either.
+      // An edge swipe from the RTL start (right) edge opens nothing either.
       await tester.dragFrom(
-        tester.getTopLeft(find.byType(Scaffold).first) + const Offset(5, 300),
-        const Offset(300, 0),
+        tester.getTopRight(find.byType(Scaffold).first) + const Offset(-5, 300),
+        const Offset(-300, 0),
       );
       await tester.pump(const Duration(milliseconds: 500));
       expect(find.byType(AdminNavigationDrawer), findsNothing);
@@ -377,7 +379,8 @@ void main() {
       check.complete(true);
       await tester.pump();
       await tester.pump();
-      expect(scaffoldOf(tester).endDrawer, isA<AdminNavigationDrawer>());
+      expect(scaffoldOf(tester).drawer, isA<AdminNavigationDrawer>());
+      expect(scaffoldOf(tester).endDrawer, isNull);
 
       await tester.tap(find.byIcon(Icons.menu).first);
       await tester.pump(const Duration(milliseconds: 500));

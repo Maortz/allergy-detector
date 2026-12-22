@@ -70,14 +70,22 @@ void main() {
         lessThan(bar.center.dx));
   });
 
-  testWidgets('the single menu button opens the admin drawer',
-      (tester) async {
+  testWidgets(
+      'the single menu button opens the admin drawer from the RTL right '
+      'edge (#480)', (tester) async {
     await _pump(tester);
+    expect(find.byType(DrawerButton), findsNothing);
+    expect(find.byType(EndDrawerButton), findsNothing);
 
     await tester.tap(find.byIcon(Icons.menu));
     await tester.pumpAndSettle();
     final scaffold = tester.state<ScaffoldState>(find.byType(Scaffold).first);
-    expect(scaffold.isEndDrawerOpen, isTrue);
+    expect(scaffold.isDrawerOpen, isTrue);
+    expect(scaffold.hasEndDrawer, isFalse);
+    final screen = tester.getRect(find.byType(Scaffold).first);
+    final drawer = tester.getRect(find.byType(Drawer));
+    expect(drawer.right, moreOrLessEquals(screen.right));
+    expect(drawer.left, greaterThan(screen.left));
   });
 
   testWidgets('no menu button for a non-admin (gate, #504)', (tester) async {

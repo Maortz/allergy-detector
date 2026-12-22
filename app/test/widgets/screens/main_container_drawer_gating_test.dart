@@ -28,9 +28,12 @@ Future<void> _pumpHost(WidgetTester tester, {required bool isAdmin}) async {
 
 void main() {
   group('MainContainer drawer gating on isAdmin (Issue #21)', () {
-    testWidgets('admin: menu icon opens the end drawer (admin variant)',
+    testWidgets(
+        'admin: menu opens the admin drawer from the RTL right edge (#480)',
         (tester) async {
       await _pumpHost(tester, isAdmin: true);
+      expect(find.byType(DrawerButton), findsNothing);
+      expect(find.byType(EndDrawerButton), findsNothing);
 
       // BrandAppBar renders a single menu button (#469); .first is kept for robustness.
       await tester.tap(find.byIcon(Icons.menu).first);
@@ -39,10 +42,13 @@ void main() {
       }
 
       final state = tester.firstState<ScaffoldState>(find.byType(Scaffold));
-      expect(state.isEndDrawerOpen, isTrue);
-      expect(state.isDrawerOpen, isFalse);
+      expect(state.isDrawerOpen, isTrue);
+      expect(state.hasEndDrawer, isFalse);
       expect(find.byType(AdminNavigationDrawer), findsOneWidget);
       expect(find.byType(DrawerUserScreen), findsNothing);
+      final drawer = tester.getRect(find.byType(Drawer));
+      expect(drawer.right, moreOrLessEquals(440));
+      expect(drawer.left, greaterThan(0));
     });
 
     testWidgets('non-admin: menu icon opens the start drawer (user variant)',
@@ -60,6 +66,8 @@ void main() {
       expect(state.isEndDrawerOpen, isFalse);
       expect(find.byType(DrawerUserScreen), findsOneWidget);
       expect(find.byType(AdminNavigationDrawer), findsNothing);
+      // Same side as the admin drawer (nav-drawer-user.md §2).
+      expect(tester.getRect(find.byType(Drawer)).right, moreOrLessEquals(440));
     });
   });
 }

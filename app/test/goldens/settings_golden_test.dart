@@ -11,7 +11,8 @@ import 'support/golden_harness.dart';
 import 'support/golden_hosts.dart';
 
 /// Settings & profile — spec `settings-profile.md` (§5.7 loading), Stitch
-/// screen `3a2bc2f1aac1444886d44def38b72bc4`. Admin row per §4 (TB entry). The
+/// screen `3a2bc2f1aac1444886d44def38b72bc4`. Brand bar per §3 row 1 (#478).
+/// The isAdmin-gated admin row is kept per §4.3 (#184, #478). The
 /// appearance section renders because `onThemeModeChanged` is wired, as in
 /// production. Host: direct.
 void main() {
@@ -32,9 +33,8 @@ void main() {
       );
 
   goldenCases('settings', <GoldenCase>[
-    // divergence: #478 no brand bar, avatar badge, gap under name (ST1).
     GoldenCase('populated', () => settings(GoldenFixtures.activeUser)),
-    // divergence: #478 admin row "נהל מותגים" belongs in the admin drawer (ST8).
+    // Admin row "נהל מותגים" kept on Settings (§4.3, #184, #478).
     GoldenCase(
       'admin',
       () => settings(GoldenFixtures.adminUser),
