@@ -1,10 +1,41 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart' show PlatformException;
+import 'package:image_picker/image_picker.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:permission_handler/permission_handler.dart';
 
 import 'camera_session_coordinator.dart';
+
+/// Outcome of [ScannerService.scanFromGallery] (search-scan.md §2, SS4).
+sealed class GalleryScanResult {
+  const GalleryScanResult();
+}
+
+/// The user closed the picker, or there is no camera session.
+final class GalleryScanCancelled extends GalleryScanResult {
+  const GalleryScanCancelled();
+}
+
+/// The picker itself failed (e.g. photo access denied), so the user must be
+/// told rather than left with a button that does nothing.
+final class GalleryScanFailed extends GalleryScanResult {
+  const GalleryScanFailed();
+}
+
+/// The picked image holds no readable barcode, or this device cannot analyse
+/// images (e.g. the iOS Simulator).
+final class GalleryScanNoBarcode extends GalleryScanResult {
+  const GalleryScanNoBarcode();
+}
+
+/// A barcode was read from the picked image.
+final class GalleryScanFound extends GalleryScanResult {
+  const GalleryScanFound(this.barcode);
+
+  final String barcode;
+}
 
 /// Owns one [MobileScannerController] for a scanner screen and shares the
 /// single physical camera with other scanners via [CameraSessionCoordinator]
@@ -24,11 +55,20 @@ class ScannerService implements CameraSessionClient {
   ScannerService({
     CameraSessionCoordinator? coordinator,
     MobileScannerController Function()? controllerFactory,
+    Future<String?> Function()? pickGalleryImage,
   })  : _coordinator = coordinator ?? CameraSessionCoordinator.instance,
-        _controllerFactory = controllerFactory ?? _defaultControllerFactory;
+        _controllerFactory = controllerFactory ?? _defaultControllerFactory,
+        _pickGalleryImage = pickGalleryImage ?? _defaultPickGalleryImage;
 
   final CameraSessionCoordinator _coordinator;
   final MobileScannerController Function() _controllerFactory;
+
+  /// Returns the file path of a gallery photo, or null when cancelled.
+  /// Injectable so tests never open the platform picker.
+  final Future<String?> Function() _pickGalleryImage;
+
+  static Future<String?> _defaultPickGalleryImage() async =>
+      (await ImagePicker().pickImage(source: ImageSource.gallery))?.path;
   MobileScannerController? _controller;
 
   /// True while another scanner owns the camera.
@@ -70,6 +110,48 @@ class ScannerService implements CameraSessionClient {
   /// Opens the OS app-settings page so the user can grant camera access.
   /// Overridable in tests. Returns whether the settings page opened.
   Future<bool> openSettings() => openAppSettings();
+
+  /// Toggles the live camera's torch (search-scan.md §5 "Flash toggled on").
+  /// A no-op without a controller; controller errors (not attached yet,
+  /// disposed) are logged, never surfaced to the button.
+  Future<void> toggleTorch() async {
+    final controller = _controller;
+    if (controller == null) return;
+    try {
+      await controller.toggleTorch();
+    } on MobileScannerException catch (e) {
+      debugPrint('ScannerService: torch toggle failed: $e');
+    }
+  }
+
+  /// Lets the user pick a gallery photo and reads a barcode from it
+  /// (search-scan.md §2 gallery button, SS4). Never throws: picker and
+  /// analysis failures map to [GalleryScanFailed] / [GalleryScanNoBarcode].
+  Future<GalleryScanResult> scanFromGallery() async {
+    final controller = _controller;
+    if (controller == null) return const GalleryScanCancelled();
+    final String? path;
+    try {
+      path = await _pickGalleryImage();
+    } on PlatformException catch (e) {
+      debugPrint('ScannerService: gallery pick failed: $e');
+      return const GalleryScanFailed();
+    }
+    if (path == null) return const GalleryScanCancelled();
+    try {
+      final capture = await controller.analyzeImage(path);
+      final barcode = capture?.barcodes.firstOrNull?.rawValue;
+      return barcode == null
+          ? const GalleryScanNoBarcode()
+          : GalleryScanFound(barcode);
+    } on MobileScannerBarcodeException catch (e) {
+      debugPrint('ScannerService: gallery image analysis failed: $e');
+      return const GalleryScanNoBarcode();
+    } on UnsupportedError catch (e) {
+      debugPrint('ScannerService: gallery image analysis unsupported: $e');
+      return const GalleryScanNoBarcode();
+    }
+  }
 
   /// Initialises the [MobileScannerController] and claims the camera.
   ///

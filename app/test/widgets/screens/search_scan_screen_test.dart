@@ -1,19 +1,28 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:app/core/app_services.dart';
+import 'package:app/core/app_services_scope.dart';
+import 'package:app/e2e/e2e_app_services.dart';
+import 'package:app/screens/help_tips_screen.dart';
+import 'package:app/screens/scan_instructions_screen.dart';
 import 'package:app/screens/search_scan_screen.dart';
 import 'package:app/models/allergen.dart';
 import 'package:app/models/product.dart';
 import 'package:app/models/recent_scan.dart';
 import 'package:app/models/user_profile.dart';
+import 'package:app/services/camera_session_coordinator.dart';
 import 'package:app/services/product_service.dart';
 import 'package:app/services/scan_history_service.dart';
 import 'package:app/services/scanner_service.dart';
+import 'package:app/theme/app_colors.dart';
 import 'package:app/theme/app_theme.dart';
+import '../../helpers/fake_scanner_controller.dart';
 import '../../helpers/test_fixtures.dart';
 
 /// Test double resolving a scripted barcode → product (or null) without a real
@@ -83,8 +92,9 @@ void main() {
       ScannerService? scannerService,
       ProductService? productService,
       ThemeData? theme,
+      AppServices? services,
     }) {
-      return MaterialApp(
+      final app = MaterialApp(
         theme: theme,
         home: Scaffold(
           body: SearchScanScreen(
@@ -99,6 +109,11 @@ void main() {
           ),
         ),
       );
+      // E2EAppServices has no camera (controller == null → placeholder) and
+      // freezes the laser.
+      return services == null
+          ? app
+          : AppServicesScope(services: services, child: app);
     }
 
     testWidgets('displays search input with Hebrew hint', (tester) async {
@@ -107,15 +122,17 @@ void main() {
       expect(find.text('חפש מוצר או מרכיב...'), findsOneWidget);
     });
 
-    testWidgets('displays barcode scanning section with Hebrew text',
+    testWidgets('shows the full-bleed viewfinder without a heading (SS5)',
         (tester) async {
       await tester.pumpWidget(createWidgetUnderTest());
 
-      expect(find.text('סריקת ברקוד'), findsOneWidget);
-      // The instruction overlay only shows over the black placeholder
-      // (controller == null). With a live controller it is hidden so it
-      // isn't stamped over the viewfinder.
-      expect(find.text('הצמד את הברקוד למצלמה'), findsNothing);
+      expect(find.byKey(SearchScanScreen.viewfinderKey), findsOneWidget);
+      expect(find.text('סריקת ברקוד'), findsNothing);
+      // A live controller exists, so the camera-off placeholder is not drawn.
+      expect(
+        find.byKey(SearchScanScreen.viewfinderPlaceholderKey),
+        findsNothing,
+      );
     });
 
     testWidgets('displays recent scans section with Hebrew text',
@@ -161,7 +178,7 @@ void main() {
       expect(find.text('לחם מחמצת'), findsNothing);
 
       // Surrounding sections still render.
-      expect(find.text('סריקת ברקוד'), findsOneWidget);
+      expect(find.byKey(SearchScanScreen.viewfinderKey), findsOneWidget);
       expect(find.text('טיפ בטיחות'), findsOneWidget);
     });
 
@@ -192,6 +209,261 @@ void main() {
     });
 
     // -------------------------------------------------------------------
+    // Viewfinder layout (issue #470: items 1-2, SS5)
+    // -------------------------------------------------------------------
+
+    group('viewfinder layout (#470)', () {
+      testWidgets('camera-off placeholder fills and paints the viewfinder',
+          (tester) async {
+        await tester.pumpWidget(
+          createWidgetUnderTest(services: E2EAppServices()),
+        );
+
+        final viewfinder = find.byKey(SearchScanScreen.viewfinderKey);
+        final placeholder =
+            find.byKey(SearchScanScreen.viewfinderPlaceholderKey);
+        expect(placeholder, findsOneWidget);
+        // Before #470 the placeholder was a childless ColoredBox in a loose
+        // Stack: it laid out at 0x0 and never painted.
+        expect(tester.getSize(placeholder).isEmpty, isFalse);
+        expect(tester.getSize(placeholder), tester.getSize(viewfinder));
+      });
+
+      testWidgets('placeholder is the dark camera surface in the dark theme',
+          (tester) async {
+        await tester.pumpWidget(createWidgetUnderTest(
+          services: E2EAppServices(),
+          theme: buildDarkAppTheme(),
+        ));
+
+        final box = tester.widget<ColoredBox>(
+          find.byKey(SearchScanScreen.viewfinderPlaceholderKey),
+        );
+        expect(box.color, AppColorsExt.dark().cameraSurfaceUnavailable);
+      });
+
+      testWidgets('phone: full-bleed 320 dp viewfinder, no heading (SS5)',
+          (tester) async {
+        tester.view.physicalSize = const Size(390, 844);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        await tester.pumpWidget(
+          createWidgetUnderTest(services: E2EAppServices()),
+        );
+
+        expect(
+          tester.getSize(find.byKey(SearchScanScreen.viewfinderKey)),
+          const Size(390, SearchScanScreen.viewfinderHeight),
+        );
+        expect(find.text('סריקת ברקוד'), findsNothing);
+      });
+
+      testWidgets(
+          'wide: viewfinder stays 320 dp and the sections below stay in view',
+          (tester) async {
+        tester.view.physicalSize = const Size(1024, 768);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        await tester.pumpWidget(createWidgetUnderTest(
+          services: E2EAppServices(),
+          recentScans: const [],
+        ));
+
+        expect(tester.takeException(), isNull);
+        final size =
+            tester.getSize(find.byKey(SearchScanScreen.viewfinderKey));
+        expect(size.height, SearchScanScreen.viewfinderHeight);
+        expect(size.width, 1024);
+        // Before #470 the 1:1 viewfinder was ~990 dp tall here and pushed
+        // the recently-scanned section below the 768 dp fold.
+        expect(
+          tester.getBottomLeft(find.text('נסרק לאחרונה')).dy,
+          lessThan(768),
+        );
+        expect(
+          tester.getBottomLeft(find.text('אין סריקות אחרונות')).dy,
+          lessThan(768),
+        );
+      });
+    });
+
+    // -------------------------------------------------------------------
+    // Viewfinder controls (issue #470: SS3 pill, SS4 gallery + torch)
+    // -------------------------------------------------------------------
+
+    group('viewfinder controls (SS3/SS4)', () {
+      setUp(() => SharedPreferences.setMockInitialValues({}));
+
+      late FakeScannerController controller;
+
+      ScannerService controlsService({Future<String?> Function()? pick}) {
+        controller = FakeScannerController();
+        return ScannerService(
+          coordinator: CameraSessionCoordinator(),
+          controllerFactory: () => controller,
+          pickGalleryImage: pick ?? () async => 'gallery/barcode.jpg',
+        );
+      }
+
+      testWidgets('instruction pill sits inside the viewfinder (SS3)',
+          (tester) async {
+        await tester.pumpWidget(
+          createWidgetUnderTest(scannerService: controlsService()),
+        );
+
+        final pill = find.text('יש ליישר את הברקוד בתוך המסגרת');
+        expect(
+          find.descendant(
+            of: find.byKey(SearchScanScreen.viewfinderKey),
+            matching: pill,
+          ),
+          findsOneWidget,
+        );
+        expect(find.text('הצמד את הברקוד למצלמה'), findsNothing);
+      });
+
+      testWidgets('pill also shows over the camera-off placeholder',
+          (tester) async {
+        await tester.pumpWidget(
+          createWidgetUnderTest(services: E2EAppServices()),
+        );
+
+        expect(find.text('יש ליישר את הברקוד בתוך המסגרת'), findsOneWidget);
+      });
+
+      testWidgets('torch button toggles the torch and flips its icon (SS4)',
+          (tester) async {
+        await tester.pumpWidget(
+          createWidgetUnderTest(scannerService: controlsService()),
+        );
+
+        await tester.tap(find.byTooltip('הדלקת פנס'));
+        await tester.pump();
+        expect(controller.toggleTorchCalls, 1);
+
+        // The platform reports the torch on → the button offers "off".
+        controller.value =
+            controller.value.copyWith(torchState: TorchState.on);
+        await tester.pump();
+        expect(find.byTooltip('כיבוי פנס'), findsOneWidget);
+        expect(find.byIcon(Icons.flash_off), findsOneWidget);
+      });
+
+      testWidgets('a gallery barcode runs the scan lookup (SS4)',
+          (tester) async {
+        final productService = _FakeProductService(product: null);
+        await tester.pumpWidget(createWidgetUnderTest(
+          scannerService: controlsService(),
+          productService: productService,
+        ));
+        controller.analyzeResult = const BarcodeCapture(
+          barcodes: [Barcode(rawValue: '7290000000001')],
+        );
+
+        await tester.tap(find.byTooltip('סריקה מתמונה'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 100));
+
+        expect(controller.analyzedPath, 'gallery/barcode.jpg');
+        expect(productService.lastBarcode, '7290000000001');
+        expect(find.text('מוצר לא נמצא במאגר'), findsOneWidget);
+      });
+
+      testWidgets('a gallery image without a barcode shows a toast (SS4)',
+          (tester) async {
+        await tester.pumpWidget(
+          createWidgetUnderTest(scannerService: controlsService()),
+        );
+
+        await tester.tap(find.byTooltip('סריקה מתמונה'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 100));
+
+        expect(find.text('לא נמצא ברקוד בתמונה'), findsOneWidget);
+      });
+
+      testWidgets('a failed gallery picker shows a toast (SS4)',
+          (tester) async {
+        await tester.pumpWidget(createWidgetUnderTest(
+          scannerService: controlsService(
+            pick: () async =>
+                throw PlatformException(code: 'photo_access_denied'),
+          ),
+        ));
+
+        await tester.tap(find.byTooltip('סריקה מתמונה'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 100));
+
+        expect(find.text('לא ניתן לפתוח את הגלריה'), findsOneWidget);
+        expect(controller.analyzedPath, isNull);
+      });
+
+      testWidgets('a cancelled gallery pick shows no toast (SS4)',
+          (tester) async {
+        await tester.pumpWidget(createWidgetUnderTest(
+          scannerService: controlsService(pick: () async => null),
+        ));
+
+        await tester.tap(find.byTooltip('סריקה מתמונה'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 100));
+
+        expect(find.byType(SnackBar), findsNothing);
+      });
+    });
+
+    // -------------------------------------------------------------------
+    // Info cards (issue #470: SS7, spec §7.3/§7.5)
+    // -------------------------------------------------------------------
+
+    group('info cards (SS7)', () {
+      testWidgets('safety-tip and quick-scan cards sit side by side',
+          (tester) async {
+        await tester.pumpWidget(createWidgetUnderTest());
+
+        expect(find.text('טיפ בטיחות'), findsOneWidget);
+        expect(find.text('סריקה מהירה'), findsOneWidget);
+        expect(find.text('החזק את הטלפון במרחק 15 ס״מ'), findsOneWidget);
+        // One row; under RTL the safety tip is the right-hand card.
+        final tip = tester.getTopRight(find.text('טיפ בטיחות'));
+        final quick = tester.getTopRight(find.text('סריקה מהירה'));
+        expect(tip.dy, quick.dy);
+        expect(tip.dx, greaterThan(quick.dx));
+      });
+
+      testWidgets('safety-tip card opens HelpTipsScreen (§7.3)',
+          (tester) async {
+        await tester.pumpWidget(createWidgetUnderTest());
+
+        await tester.ensureVisible(find.text('טיפ בטיחות'));
+        await tester.pump();
+        await tester.tap(find.text('טיפ בטיחות'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 500));
+
+        expect(find.byType(HelpTipsScreen), findsOneWidget);
+      });
+
+      testWidgets('quick-scan card opens ScanInstructionsScreen (§7.3)',
+          (tester) async {
+        await tester.pumpWidget(createWidgetUnderTest());
+
+        await tester.ensureVisible(find.text('סריקה מהירה'));
+        await tester.pump();
+        await tester.tap(find.text('סריקה מהירה'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 500));
+
+        expect(find.byType(ScanInstructionsScreen), findsOneWidget);
+      });
+    });
+
+    // -------------------------------------------------------------------
     // Camera-permission-denied path (issue #52)
     // -------------------------------------------------------------------
 
@@ -201,7 +473,7 @@ void main() {
       await tester.pumpWidget(createWidgetUnderTest());
 
       // Verify normal scanner section is visible before the error.
-      expect(find.text('סריקת ברקוד'), findsOneWidget);
+      expect(find.byKey(SearchScanScreen.viewfinderKey), findsOneWidget);
       expect(find.text('גישה למצלמה נדחתה'), findsNothing);
 
       // Simulate the real denial path: obtain the state and call
@@ -224,7 +496,7 @@ void main() {
       expect(find.text('כדי לסרוק ברקודים יש לאפשר גישה למצלמה בהגדרות המכשיר.'),
           findsOneWidget);
       // Normal scanner heading is gone.
-      expect(find.text('סריקת ברקוד'), findsNothing);
+      expect(find.byKey(SearchScanScreen.viewfinderKey), findsNothing);
     });
 
     testWidgets('onScannerError with non-permission error keeps the viewfinder',
@@ -245,7 +517,7 @@ void main() {
       // Generic errors do not switch to the permission-denied screen.
       // The rendered UI is the ground truth (no internal-state read needed).
       expect(find.text('גישה למצלמה נדחתה'), findsNothing);
-      expect(find.text('סריקת ברקוד'), findsOneWidget);
+      expect(find.byKey(SearchScanScreen.viewfinderKey), findsOneWidget);
     });
 
     testWidgets('onScannerError is idempotent — calling twice stays denied',
@@ -292,7 +564,7 @@ void main() {
       await tester.pump();
 
       expect(find.text('גישה למצלמה נדחתה'), findsNothing);
-      expect(find.text('סריקת ברקוד'), findsOneWidget);
+      expect(find.byKey(SearchScanScreen.viewfinderKey), findsOneWidget);
     });
 
     // -------------------------------------------------------------------

@@ -11,6 +11,34 @@ class FakeScannerController extends MobileScannerController {
   int stopCalls = 0;
   bool disposed = false;
 
+  /// [toggleTorch] calls; [toggleTorchError] is thrown when set.
+  int toggleTorchCalls = 0;
+  Object? toggleTorchError;
+
+  /// [analyzeImage] records [analyzedPath], throws [analyzeError] when set,
+  /// else returns [analyzeResult].
+  String? analyzedPath;
+  BarcodeCapture? analyzeResult;
+  Object? analyzeError;
+
+  @override
+  Future<void> toggleTorch() async {
+    toggleTorchCalls++;
+    final error = toggleTorchError;
+    if (error != null) throw error;
+  }
+
+  @override
+  Future<BarcodeCapture?> analyzeImage(
+    String path, {
+    List<BarcodeFormat> formats = const <BarcodeFormat>[],
+  }) async {
+    analyzedPath = path;
+    final error = analyzeError;
+    if (error != null) throw error;
+    return analyzeResult;
+  }
+
   /// Simulates a start that is still waiting on the platform
   /// (`MobileScanner` autoStart in flight).
   void beginStart() => value = value.copyWith(isStarting: true);
