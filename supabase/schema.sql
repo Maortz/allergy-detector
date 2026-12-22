@@ -1,6 +1,9 @@
 create extension if not exists "uuid-ossp";
 
-create type feedback_type as enum ('allergen_missing', 'allergen_wrong', 'product_info_wrong', 'other');
+-- Product-report issue types: the report-issue.md §6.3 keys, mirrored by
+-- FeedbackType (app/lib/models/feedback_type.dart).
+-- Migration: supabase/migrations/20261221000000_replace_feedback_type_values.sql (issue #509).
+create type feedback_type as enum ('allergens_wrong', 'ingredients_wrong', 'image_mismatch', 'other');
 
 create table brands (
   id uuid primary key default uuid_generate_v4(),

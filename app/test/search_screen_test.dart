@@ -12,11 +12,14 @@ import 'package:app/e2e/e2e_app_services.dart';
 import 'package:app/e2e/manual_clock.dart';
 import 'package:app/models/product.dart';
 import 'package:app/models/user_profile.dart';
+import 'package:app/screens/feedback_screen.dart';
 import 'package:app/screens/search_screen.dart';
 import 'package:app/services/product_service.dart';
 import 'package:app/services/search_cache.dart';
 import 'package:app/widgets/scan_mode_badge.dart';
 import 'package:app/widgets/skeleton_box.dart';
+
+import 'helpers/recording_feedback_service.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -749,6 +752,95 @@ void main() {
 
       // Still only the cached rows, stored at their own save time.
       expect(await SearchCache.load('abc', now: savedAt), hasLength(20));
+    });
+  });
+
+  // #509 — a result card's "דווח בעיה" button stores the report through
+  // FeedbackService: success only after a stored row, error toast and stay on
+  // the form otherwise.
+  group('search-result report button (#509)', () {
+    setUp(() => SharedPreferences.setMockInitialValues({}));
+
+    const submitLabel = 'שלח דיווח לבדיקה';
+    const successHeadline = 'הדיווח נשלח בהצלחה!';
+    const errorToast = 'שגיאה בשליחת המשוב. נסה שנית.';
+
+    /// Shows one result row and opens its report form. No pumpAndSettle:
+    /// the focused search field's cursor blinks.
+    Future<void> openReport(
+      WidgetTester tester,
+      RecordingFeedbackService feedback,
+    ) async {
+      final service = _ControlledProductService();
+      await tester.pumpWidget(MaterialApp(
+        locale: const Locale('he'),
+        supportedLocales: const [Locale('he')],
+        localizationsDelegates: const [
+          GlobalMaterialLocalizations.delegate,
+          GlobalWidgetsLocalizations.delegate,
+          GlobalCupertinoLocalizations.delegate,
+        ],
+        home: SearchScreenContent(
+          userProfile: const UserProfile(),
+          allergens: const [],
+          onProfileUpdated: (_) {},
+          productService: service,
+          feedbackService: feedback,
+        ),
+      ));
+      await tester.pump();
+      service.answer('', [_product('במבה')]);
+      for (var i = 0; i < 5; i++) {
+        await tester.pump();
+      }
+      await tester.tap(find.text('דווח בעיה'));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.byType(FeedbackScreen), findsOneWidget);
+    }
+
+    Future<void> tapSubmit(WidgetTester tester) async {
+      await tester.ensureVisible(find.text(submitLabel));
+      await tester.tap(find.text(submitLabel));
+      await tester.pump();
+    }
+
+    testWidgets('submit stores one report for the tapped product',
+        (tester) async {
+      final feedback = RecordingFeedbackService();
+      await openReport(tester, feedback);
+
+      await tester.enterText(
+        find.descendant(
+          of: find.byType(FeedbackScreen),
+          matching: find.byType(TextField),
+        ),
+        'חסר רכיב',
+      );
+      await tapSubmit(tester);
+      await tester.pump(const Duration(seconds: 1));
+
+      expect(feedback.calls.single, (
+        productId: 'במבה',
+        type: 'allergens_wrong',
+        message: 'חסר רכיב',
+      ));
+      expect(find.text(successHeadline), findsOneWidget);
+      expect(find.byType(FeedbackScreen), findsNothing);
+    });
+
+    testWidgets('a failed insert shows the error toast and keeps the form',
+        (tester) async {
+      final feedback = RecordingFeedbackService()..error = Exception('offline');
+      await openReport(tester, feedback);
+
+      await tapSubmit(tester);
+      await tester.pump(const Duration(milliseconds: 100));
+
+      expect(feedback.calls, hasLength(1));
+      expect(find.text(errorToast), findsOneWidget);
+      expect(find.byType(FeedbackScreen), findsOneWidget);
+      expect(find.text(successHeadline), findsNothing);
     });
   });
 }

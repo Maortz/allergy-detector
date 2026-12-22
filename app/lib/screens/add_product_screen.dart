@@ -10,6 +10,7 @@ import '../models/allergen.dart';
 import '../models/product.dart';
 import '../models/user_profile.dart';
 import '../services/duplicate_barcode_checker.dart';
+import '../services/feedback_service.dart';
 import '../services/image_service.dart';
 import '../services/photo_upload_service.dart';
 import '../services/product_service.dart';
@@ -26,8 +27,8 @@ import '../utils/app_toast.dart';
 import '../utils/grid_layout.dart';
 import '../utils/text_scale.dart';
 import 'add_product_success_screen.dart';
-import 'feedback_screen.dart';
 import 'product_details.dart';
+import 'product_report_route.dart';
 
 /// Upper bound on the step-1 scanner card height. Without it the 16:9 viewport
 /// stretches to the full container width on wide (web/tablet) layouts and
@@ -64,6 +65,12 @@ class AddProductWizard extends StatefulWidget {
   /// and a fresh [ScannerService] is created in [State.initState].
   final ScannerService? scannerService;
 
+  /// Stores product reports from the duplicate-barcode redirect (§7.5): the
+  /// toast's "דווח על טעות" action and the details screen it opens. Injected
+  /// for tests; null uses a Supabase-backed [FeedbackService] (see
+  /// `productReportRoute`).
+  final FeedbackService? feedbackService;
+
   /// The signed-in user's profile, forwarded to [AddProductSuccessScreen] so
   /// its DD-8 brand-bar avatar shows the user's initial or photo (#550). Null
   /// keeps the person-icon fallback.
@@ -87,6 +94,7 @@ class AddProductWizard extends StatefulWidget {
     this.photoUploadService,
     this.onReturnToCommunity,
     this.scannerService,
+    this.feedbackService,
     this.profile,
     this.mobileScannerBuilder,
   });
@@ -405,26 +413,20 @@ class AddProductWizardState extends State<AddProductWizard> {
           product: product,
           userProfile: widget.profile ?? const UserProfile(),
           allergenCatalog: widget.allergens,
+          feedbackService: widget.feedbackService,
         ),
       ),
     );
+    final feedbackService = widget.feedbackService;
     AppToast.info(
       context,
       duplicateBarcodeToast,
       messenger: messenger,
       action: SnackBarAction(
         label: reportMistakeLabel,
+        // Same stored report as ProductDetailsScreen's report row (#509).
         onPressed: () => navigator.push(
-          MaterialPageRoute(
-            // No-op onSubmit, mirroring ProductDetailsScreen's report row.
-            builder: (_) => FeedbackScreen(
-              productId: product.id,
-              productName: product.nameHe,
-              productBarcode: product.barcode,
-              productImageUrl: product.imageUrl,
-              onSubmit: (type, message, image) async {},
-            ),
-          ),
+          productReportRoute(product, feedbackService: feedbackService),
         ),
       ),
     );

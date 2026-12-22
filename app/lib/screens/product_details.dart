@@ -1,11 +1,12 @@
 import 'package:flutter/material.dart';
-import 'feedback_screen.dart';
+import 'product_report_route.dart';
 import '../core/app_keys.dart';
 import '../core/app_services_scope.dart';
 import '../models/allergen.dart';
 import '../models/product.dart';
 import '../models/user_profile.dart';
 import '../services/favorites_service.dart';
+import '../services/feedback_service.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_typography.dart';
@@ -26,6 +27,10 @@ class ProductDetailsScreen extends StatefulWidget {
   final VoidCallback? onReport;
   final VoidCallback? onDeleted;
 
+  /// Stores the "דווח על טעות" report. Injected for tests; null uses a
+  /// Supabase-backed [FeedbackService] (see `productReportRoute`).
+  final FeedbackService? feedbackService;
+
   const ProductDetailsScreen({
     super.key,
     required this.product,
@@ -33,6 +38,7 @@ class ProductDetailsScreen extends StatefulWidget {
     this.allergenCatalog = const [],
     this.onReport,
     this.onDeleted,
+    this.feedbackService,
   });
 
   @override
@@ -579,20 +585,13 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
       child: E2ETarget(
         id: AppKeys.productReport,
         child: TextButton.icon(
-          onPressed: () {
-            Navigator.push(
-              context,
-              MaterialPageRoute(
-                builder: (context) => FeedbackScreen(
-                  productId: product.id,
-                  productName: product.nameHe,
-                  productBarcode: product.barcode,
-                  productImageUrl: product.imageUrl,
-                  onSubmit: (type, message, image) async {},
-                ),
-              ),
-            );
-          },
+          onPressed: () => Navigator.push(
+            context,
+            productReportRoute(
+              product,
+              feedbackService: widget.feedbackService,
+            ),
+          ),
           icon: const Icon(Icons.report_problem),
           label: const Text('דווח על טעות'),
           style: TextButton.styleFrom(foregroundColor: context.colors.avoid),

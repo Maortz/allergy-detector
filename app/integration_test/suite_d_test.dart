@@ -353,9 +353,8 @@ void main() {
       await _shot(tester, SuiteDShots.fdb01Report);
     });
 
-    // Skipped: spec divergence, see #509.
     _case('FDB-02 submitting an ingredients report shows success and stores '
-        'one feedback_reports row', skip: true, (tester) async {
+        'one feedback_reports row', (tester) async {
       final app = await E2eApp.launch(tester, persona: E2ePersona.peanutMilk);
       final report = ReportIssuePage(tester);
       final before = await SuiteDDb.feedbackRows(product.id);
@@ -395,7 +394,7 @@ void main() {
       final app = await E2eApp.launch(tester, persona: E2ePersona.peanutMilk);
       final report = ReportIssuePage(tester);
       // Positive control: the reader must see a stored row, or the "no row"
-      // check below could not fail (the report submit is a no-op, #509).
+      // check below could not fail.
       final control = (await SuiteDDb.feedbackRows(product.id)).length;
       await SuiteDDb.insertControlRow(
           product.id, SuiteDData.reportControlMessage);
@@ -414,9 +413,8 @@ void main() {
       expect(app.services.gitHub.issues, isEmpty);
     });
 
-    // Skipped: spec divergence, see #509.
     _case('FDB-04 with the backend stopped submit shows an error toast, stays '
-        'on the form, and a retry succeeds', skip: true, (tester) async {
+        'on the form, and a retry succeeds', (tester) async {
       final app = await E2eApp.launch(tester, persona: E2ePersona.peanutMilk);
       final report = ReportIssuePage(tester);
       final before = await SuiteDDb.feedbackRows(product.id);

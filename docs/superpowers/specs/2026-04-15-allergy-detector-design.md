@@ -31,7 +31,7 @@
 ### Allergen
 - id, name_he (unique), icon_url, created_at
 ### FeedbackReport
-- id, product_id (FK), type (enum: allergen_missing | allergen_wrong | product_info_wrong | other), message, submitted_at, resolved
+- id, product_id (FK), type (enum: allergens_wrong | ingredients_wrong | image_mismatch | other, since #509), message, submitted_at, resolved
 
 ## 5. UI Screens
 - **Search/Results Screen (see product-search-wireframe.md):**
