@@ -339,7 +339,7 @@ void main() {
     const product = E2eProducts.containsPeanut;
 
     // Only admins may read reports (#607), so the cases read feedback_reports
-    // with the service-role harness client. It needs the E2E_SERVICE_ROLE_KEY
+    // with the service-role harness client. It needs the service-role key
     // define that scripts/e2e/run.sh passes (docs/testing/e2e-runner.md).
     late E2eDb db;
     late SuiteDDb reports;
