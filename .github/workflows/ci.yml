@@ -126,8 +126,9 @@ jobs:
     # Hosted macOS runners are capacity-constrained. If GitHub cannot acquire
     # one, the job is CANCELLED ("The job was not acquired by Runner of type
     # hosted even after multiple attempts"). That is an infra flake, not a code
-    # failure: re-run CI (merge-verdict does this with an empty commit). It is
-    # never a pass.
+    # failure: re-run only this job once a runner is free (merge-verdict does
+    # this with `gh run rerun --job`; an empty commit is only its fallback). It
+    # is never a pass.
     timeout-minutes: 45
     defaults:
       run:
