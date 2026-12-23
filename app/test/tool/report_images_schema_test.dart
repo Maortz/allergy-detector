@@ -3,7 +3,9 @@
 // column grant and daily upload cap, and the app uploads to that bucket. The
 // schema parity check ignores storage.objects policies and grants (it compares
 // the public schema's objects only), so this test keeps the files in step and
-// checks what the storage.objects policies allow, whatever their names.
+// checks what the storage.objects policies allow, whatever their names: it
+// replays every create/alter/drop policy on storage.objects, in order, and
+// judges the policy set that results.
 import 'dart:io';
 
 import 'package:app/services/feedback_service.dart';
@@ -14,6 +16,11 @@ const _migrationsDir = '../supabase/migrations';
 const _migrationPath =
     '$_migrationsDir/20261223000000_add_report_images.sql';
 
+/// Names of storage.objects policies whose `using` / `with check` may contain
+/// an `or`. Every entry needs a comment saying why the `or` cannot widen the
+/// policy beyond its bucket. None today.
+const _orAllowedPolicies = <String>{};
+
 /// [sql] without `--` comments, with every whitespace run collapsed to one
 /// space, so formatting differences do not matter.
 String _normalized(String sql) => sql
@@ -21,49 +28,223 @@ String _normalized(String sql) => sql
     .replaceAll(RegExp(r'\s+'), ' ')
     .trim();
 
-/// One `create policy ... on storage.objects ...;` statement.
-class _StoragePolicy {
-  _StoragePolicy(this.source, this.sql) {
-    final m = RegExp(
-      r'^create policy ("[^"]*"|\w+) on storage\.objects'
-      r'(?: as (?:permissive|restrictive))?'
-      r'(?: for (all|select|insert|update|delete))?'
-      r'(?: to ([\w, ]+?))?(?= using| with check|;|$)',
-      caseSensitive: false,
-    ).firstMatch(sql);
-    if (m == null) throw FormatException('unparsed policy', sql);
-    name = m.group(1)!;
-    command = (m.group(2) ?? 'all').toLowerCase();
-    roles = (m.group(3) ?? 'public')
-        .split(',')
-        .map((r) => r.trim().toLowerCase())
-        .toSet();
-  }
+/// [sql] in the form the policy replay reads: no `--` or `/* */` comments,
+/// lower case, simple quoted identifiers unquoted (`"storage"."objects"` is
+/// `storage.objects`), whitespace collapsed and removed around `.`.
+String _canonical(String sql) => sql
+    .replaceAll(RegExp(r'/\*.*?\*/', dotAll: true), ' ')
+    .replaceAll(RegExp(r'--[^\n]*'), '')
+    .toLowerCase()
+    .replaceAllMapped(RegExp(r'"([a-z_][a-z0-9_$]*)"'), (m) => m[1]!)
+    .replaceAll(RegExp(r'\s+'), ' ')
+    .replaceAll(RegExp(r' ?\. ?'), '.')
+    .trim();
 
-  final String source;
-  final String sql;
-  late final String name;
+const _ident = r'(?:"[^"]*"|[a-z_][a-z0-9_$]*)';
+
+/// A storage.objects policy as the database would hold it.
+class _Policy {
+  _Policy(this.name, this.command, this.roles, this.using, this.withCheck,
+      this.source);
+
+  String name;
 
   /// `all` when the statement has no `for` clause (the Postgres default).
-  late final String command;
+  final String command;
 
   /// `{public}` when the statement has no `to` clause (the Postgres default).
-  late final Set<String> roles;
+  Set<String> roles;
+  String? using;
+  String? withCheck;
 
-  bool get coversReportImages => sql.contains("'report-images'");
-  bool get filtersBucket => RegExp(r'\bbucket_id\s*=').hasMatch(sql);
+  /// The file of the last statement that created or altered it.
+  String source;
+
+  Iterable<String> get _expressions => [using, withCheck].whereType<String>();
+
+  /// The buckets this policy is limited to, or null when it is not: when an
+  /// expression is missing, or is not a conjunction with a
+  /// `bucket_id = '<bucket>'` term at its top level.
+  Set<String>? get buckets {
+    if (_expressions.isEmpty) return null;
+    final result = <String>{};
+    for (final e in _expressions) {
+      final bucket = _bucketOf(e);
+      if (bucket == null) return null;
+      result.add(bucket);
+    }
+    return result;
+  }
+
+  bool get hasOr => _expressions.any(
+      (e) => RegExp(r'\bor\b').hasMatch(e.replaceAll(RegExp("'[^']*'"), "''")));
+
+  bool get coversReportImages => buckets?.contains('report-images') ?? true;
+
+  /// Everything that decides what the policy allows.
+  String get definition => '$name for $command to ${(roles.toList()..sort())} '
+      'using ($using) with check ($withCheck)';
 
   @override
-  String toString() => '$source: $sql';
+  String toString() => '$source: $definition';
 }
 
-List<_StoragePolicy> _storagePolicies(String source, String normalizedSql) => [
-      for (final m in RegExp(
-        r'create policy (?:"[^"]*"|\w+) on storage\.objects[^;]*;',
-        caseSensitive: false,
-      ).allMatches(normalizedSql))
-        _StoragePolicy(source, m.group(0)!),
-    ];
+/// [s] without parentheses that wrap all of it.
+String _unwrap(String s) {
+  var t = s.trim();
+  while (t.startsWith('(') && _closing(t, 0) == t.length - 1) {
+    t = t.substring(1, t.length - 1).trim();
+  }
+  return t;
+}
+
+/// The index of the `)` matching the `(` at [open] in [s], skipping string
+/// literals; -1 when there is none.
+int _closing(String s, int open) {
+  var depth = 0;
+  var inString = false;
+  for (var i = open; i < s.length; i++) {
+    final c = s[i];
+    if (c == "'") inString = !inString;
+    if (inString) continue;
+    if (c == '(') depth++;
+    if (c == ')' && --depth == 0) return i;
+  }
+  return -1;
+}
+
+/// The bucket [expression] is limited to by a top-level
+/// `bucket_id = '<bucket>'` conjunct, or null.
+String? _bucketOf(String expression) {
+  final e = _unwrap(expression);
+  final conjuncts = <String>[];
+  var depth = 0;
+  var inString = false;
+  var start = 0;
+  for (var i = 0; i < e.length; i++) {
+    final c = e[i];
+    if (c == "'") inString = !inString;
+    if (inString) continue;
+    if (c == '(') depth++;
+    if (c == ')') depth--;
+    if (depth == 0 && e.startsWith(' and ', i)) {
+      conjuncts.add(e.substring(start, i));
+      start = i + 5;
+    }
+  }
+  conjuncts.add(e.substring(start));
+  final buckets = {
+    for (final c in conjuncts)
+      RegExp(r"^(?:(?:storage\.)?objects\.)?bucket_id ?= ?'([^']*)'$")
+          .firstMatch(_unwrap(c))
+          ?.group(1),
+  }..remove(null);
+  return buckets.length == 1 ? buckets.single : null;
+}
+
+/// Reads one statement left to right.
+class _Cursor {
+  _Cursor(this.s);
+
+  final String s;
+  int i = 0;
+  Match? last;
+
+  bool take(String pattern) {
+    while (i < s.length && s[i] == ' ') {
+      i++;
+    }
+    last = RegExp(pattern).matchAsPrefix(s, i);
+    if (last == null) return false;
+    i = last!.end;
+    return true;
+  }
+
+  /// The text inside the parenthesized expression that starts here.
+  String parenthesized() {
+    while (i < s.length && s[i] == ' ') {
+      i++;
+    }
+    final close = i < s.length && s[i] == '(' ? _closing(s, i) : -1;
+    if (close < 0) throw FormatException('unbalanced expression', s, i);
+    final inner = s.substring(i + 1, close).trim();
+    i = close + 1;
+    return inner;
+  }
+
+  Set<String>? roles() => take('to ($_ident(?: ?, ?$_ident)*)')
+      ? last![1]!.split(',').map((r) => r.trim()).toSet()
+      : null;
+
+  void end() {
+    if (!take(r'(?:cascade|restrict)? ?;?$')) {
+      throw FormatException('unparsed policy clause', s, i);
+    }
+  }
+}
+
+/// Replays every create/alter/drop policy on storage.objects in [files]
+/// (name to canonical SQL, applied in the order given) and returns the
+/// resulting policies by name. Throws on a statement it cannot read, so a
+/// new spelling fails the test instead of being skipped.
+Map<String, _Policy> _replayStoragePolicies(Map<String, String> files) {
+  final policies = <String, _Policy>{};
+  for (final MapEntry(key: source, value: sql) in files.entries) {
+    for (final m in RegExp(r'\b(create|alter|drop) policy\b[^;]*;?')
+        .allMatches(sql)) {
+      final stmt = m.group(0)!;
+      final head = RegExp(
+        '^(create|alter|drop) policy (if exists )?($_ident) on '
+        '($_ident(?:\\.$_ident)?)',
+      ).firstMatch(stmt);
+      if (head == null) throw FormatException('unparsed policy', stmt);
+      final table = head[4]!;
+      if (table == 'objects') {
+        throw FormatException('unqualified policy table "objects"', stmt);
+      }
+      if (table != 'storage.objects') continue;
+      final name = head[3]!;
+      final c = _Cursor(stmt.substring(head.end));
+      switch (head[1]) {
+        case 'create':
+          if (policies.containsKey(name)) {
+            throw FormatException('policy $name already exists', stmt);
+          }
+          c.take('as (?:permissive|restrictive)');
+          final command = c.take('for (all|select|insert|update|delete)')
+              ? c.last![1]!
+              : 'all';
+          final roles = c.roles() ?? {'public'};
+          final using = c.take('using(?= ?\\()') ? c.parenthesized() : null;
+          final check =
+              c.take('with check(?= ?\\()') ? c.parenthesized() : null;
+          c.end();
+          policies[name] = _Policy(name, command, roles, using, check, source);
+        case 'alter':
+          final p = policies.remove(name) ??
+              (throw FormatException('policy $name does not exist', stmt));
+          p.source = source;
+          if (c.take('rename to ($_ident)')) {
+            p.name = c.last![1]!;
+          } else {
+            p.roles = c.roles() ?? p.roles;
+            if (c.take('using(?= ?\\()')) p.using = c.parenthesized();
+            if (c.take('with check(?= ?\\()')) {
+              p.withCheck = c.parenthesized();
+            }
+          }
+          c.end();
+          policies[p.name] = p;
+        case 'drop':
+          if (policies.remove(name) == null && head[2] == null) {
+            throw FormatException('policy $name does not exist', stmt);
+          }
+          c.end();
+      }
+    }
+  }
+  return policies;
+}
 
 /// The normalized `create or replace function public.<name>(...) ... $$;`
 /// statement in [sql].
@@ -133,51 +314,91 @@ void main() {
   });
 
   group('storage.objects policies, judged by what they allow', () {
-    late List<_StoragePolicy> all;
+    /// The policies of a database built from schema.sql, and of one built
+    /// from every migration in file-name order.
+    late Map<String, List<_Policy>> databases;
+    late Map<String, String> canonicalFiles;
 
     setUpAll(() {
-      all = [
-        ..._storagePolicies('schema.sql', schema),
-        for (final e in migrations.entries) ..._storagePolicies(e.key, e.value),
-      ];
-      expect(all, isNotEmpty);
+      final names = migrations.keys.toList()..sort();
+      canonicalFiles = {
+        'schema.sql': _canonical(File(_schemaPath).readAsStringSync()),
+        for (final n in names)
+          n: _canonical(File('$_migrationsDir/$n').readAsStringSync()),
+      };
+      databases = {
+        'schema.sql': _replayStoragePolicies(
+          {'schema.sql': canonicalFiles['schema.sql']!},
+        ).values.toList(),
+        'migrations': _replayStoragePolicies(
+          {for (final n in names) n: canonicalFiles[n]!},
+        ).values.toList(),
+      };
     });
 
-    test('every policy is limited to one bucket', () {
-      // A policy without a bucket_id filter covers report-images too.
-      expect(all.where((p) => !p.filtersBucket), isEmpty);
-    });
-
-    test('report-images has exactly the insert and admin-read policies', () {
-      for (final source in ['schema.sql', ...migrations.keys]) {
-        final policies =
-            all.where((p) => p.source == source && p.coversReportImages);
-        if (source == 'schema.sql' ||
-            source == _migrationPath.split('/').last) {
-          expect(policies.map((p) => p.sql), [_insertPolicy, _readPolicy],
-              reason: source);
-        } else {
-          expect(policies, isEmpty, reason: source);
+    test('every policy is a conjunction limited to one bucket, with no `or`',
+        () {
+      for (final MapEntry(key: db, value: policies) in databases.entries) {
+        expect(policies, isNotEmpty, reason: db);
+        for (final p in policies) {
+          // Without a top-level bucket_id filter a policy covers
+          // report-images too; an `or` can widen any filter.
+          expect(p.buckets, isNotNull, reason: '$db: $p');
+          if (!_orAllowedPolicies.contains(p.name)) {
+            expect(p.hasOr, isFalse, reason: '$db: $p');
+          }
         }
       }
     });
 
+    test('report-images has exactly the insert and admin-read policies', () {
+      final expected = _replayStoragePolicies({
+        'expected': _canonical('$_insertPolicy $_readPolicy'),
+      }).values.map((p) => p.definition).toList();
+      expect(expected, hasLength(2));
+      for (final MapEntry(key: db, value: policies) in databases.entries) {
+        expect(
+          policies.where((p) => p.coversReportImages).map((p) => p.definition),
+          unorderedEquals(expected),
+          reason: db,
+        );
+      }
+    });
+
     test('no policy lets a client update or delete report images', () {
-      expect(
-        all.where((p) =>
-            p.coversReportImages &&
-            const {'update', 'delete', 'all'}.contains(p.command)),
-        isEmpty,
-      );
+      for (final MapEntry(key: db, value: policies) in databases.entries) {
+        expect(
+          policies.where((p) =>
+              p.coversReportImages &&
+              const {'update', 'delete', 'all'}.contains(p.command)),
+          isEmpty,
+          reason: db,
+        );
+      }
     });
 
     test('report images are read by admins only', () {
-      final reads = all.where((p) =>
-          p.coversReportImages && const {'select', 'all'}.contains(p.command));
-      expect(reads, isNotEmpty);
-      for (final p in reads) {
-        expect(p.roles, {'authenticated'}, reason: '$p');
-        expect(p.sql, contains('public.is_admin()'), reason: '$p');
+      for (final MapEntry(key: db, value: policies) in databases.entries) {
+        final reads = policies.where((p) =>
+            p.coversReportImages &&
+            const {'select', 'all'}.contains(p.command));
+        expect(reads, isNotEmpty, reason: db);
+        for (final p in reads) {
+          expect(p.roles, {'authenticated'}, reason: '$db: $p');
+          expect(p.using, contains('public.is_admin()'), reason: '$db: $p');
+        }
+      }
+    });
+
+    test('no file alters the storage.objects table itself', () {
+      // `alter table storage.objects disable row level security` (or a
+      // `force`/`no force` change) would bypass every policy above.
+      for (final MapEntry(key: file, value: sql) in canonicalFiles.entries) {
+        expect(
+          sql,
+          isNot(matches(RegExp(r'\balter table [^;]*storage\.objects\b'))),
+          reason: file,
+        );
       }
     });
   });

@@ -11,7 +11,8 @@
 -- 3. The private `report-images` bucket: 5 MB per object, image types only.
 --    The app downscales the picked photo (at most 1600 px, quality 85) before
 --    upload, so a real report image is far below the limit.
--- 4. A per-user daily upload cap (report_images_daily_cap(), default 20).
+-- 4. A per-user daily upload cap (report_images_daily_cap(), default 20). It
+--    is a soft limit: parallel uploads can overshoot it (see below).
 -- 5. storage.objects policies:
 --    - any signed-in user (the app signs every install in anonymously, which is
 --      the `authenticated` role) may upload into its own `<auth.uid()>/` folder
@@ -148,7 +149,8 @@ on conflict (id) do update
       allowed_mime_types = excluded.allowed_mime_types;
 
 -- ---------------------------------------------------------------------------
--- DAILY UPLOAD CAP: the most report images one user may upload per UTC day.
+-- DAILY UPLOAD CAP: a soft limit on the report images one user may upload per
+-- UTC day (see report_image_uploads_today() for how far it can be passed).
 -- Default 20. To change it, `create or replace` this function with a new
 -- number in a new migration, and in supabase/schema.sql.
 create or replace function public.report_images_daily_cap()
@@ -162,8 +164,21 @@ $$;
 
 -- How many report images the calling user uploaded since 00:00 UTC today.
 -- SECURITY DEFINER: under RLS a non-admin cannot select storage.objects, so a
--- plain subquery in the policy would always count 0. Concurrent uploads can
--- each see the same count, so the cap can be passed by a few objects at most.
+-- plain subquery in the policy would always count 0.
+--
+-- The cap is a SOFT limit. Each upload is counted when its insert is checked,
+-- and uploads still in flight are not counted yet, so a burst of parallel
+-- uploads can pass the cap by a large factor before the count catches up: in a
+-- local test with the cap at 20, one user's 60 parallel uploads had 36 (and,
+-- on a second run, 29) accepted, and a per-user advisory lock taken in this
+-- function did not prevent it. Hosted Storage is slower, so the window there
+-- may be wider. What the cap does bound is sustained abuse: once the uploads
+-- of the UTC day are counted, every further upload that day is refused. The
+-- other limits are the bucket's 5 MB per object and image type allow-list
+-- (which checks the declared Content-Type, not the bytes), the per-IP rate
+-- limit Supabase Auth puts on anonymous sign-ins (each user is an anonymous
+-- session), and removing unwanted objects, which needs the service role (a
+-- cleanup job is tracked in #610).
 create or replace function public.report_image_uploads_today()
 returns bigint
 language sql

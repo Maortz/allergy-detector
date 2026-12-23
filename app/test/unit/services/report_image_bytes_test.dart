@@ -1,5 +1,6 @@
 // Review of #606: a report image's format comes from its magic bytes, and its
 // EXIF/GPS (and other metadata) is removed before upload.
+import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:app/services/report_image_bytes.dart';
@@ -193,6 +194,47 @@ void main() {
       expect(stripReportImageMetadata(input, ReportImageFormat.jpeg), input);
     });
 
+    // Re-review of #606: metadata after the first scan or after EOI used to be
+    // copied verbatim with the entropy-coded data.
+    test('removes EXIF and IPTC placed between the scans of a progressive JPEG',
+        () {
+      final scan1 = _segment(0xDA, [1, 1, 0, 0, 0, 0]);
+      final scan2 = _segment(0xDA, [1, 1, 0, 1, 63, 0]);
+      const data1 = [0x12, 0xFF, 0x00, 0x34, 0xFF, 0xD0, 0x56]; // FF00, RST0
+      const data2 = [0x78, 0xFF, 0x00, 0x9A];
+      final dht = _segment(0xC4, List.filled(17, 0));
+      final input = Uint8List.fromList([
+        0xFF, 0xD8, ..._app0, ..._dqt, //
+        ...scan1, ...data1,
+        ..._exifApp1(orientation: 6), ..._iptc, ..._xmp, ...dht,
+        ...scan2, ...data2,
+        0xFF, 0xD9,
+      ]);
+      expect(_contains(input, _secret.codeUnits), isTrue);
+
+      final out = stripReportImageMetadata(input, ReportImageFormat.jpeg);
+
+      expect(_contains(out, _secret.codeUnits), isFalse);
+      // Orientation is only taken from the header, as decoders do; the
+      // between-scans EXIF is dropped without being written back.
+      expect(out, [
+        0xFF, 0xD8, ..._app0, ..._dqt, //
+        ...scan1, ...data1, ...dht, ...scan2, ...data2,
+        0xFF, 0xD9,
+      ]);
+    });
+
+    test('drops everything after the end-of-image marker', () {
+      final trailer = [0xFF, 0xD8, ..._exifApp1(), 0xFF, 0xD9];
+      final input = Uint8List.fromList([..._jpeg([_app0, _dqt]), ...trailer]);
+      expect(_contains(input, _secret.codeUnits), isTrue);
+
+      final out = stripReportImageMetadata(input, ReportImageFormat.jpeg);
+
+      expect(out, _jpeg([_app0, _dqt]));
+      expect(_contains(out, _secret.codeUnits), isFalse);
+    });
+
     test('a truncated or malformed JPEG is unsupported, never uploaded as is',
         () {
       final full = _jpeg([_app0, _exifApp1(), _dqt]);
@@ -201,6 +243,14 @@ void main() {
         Uint8List.fromList([0xFF, 0xD8, 0xFF, 0xE1]), // no length
         Uint8List.fromList([0xFF, 0xD8, 0x00, 0x00, 0x00]), // not a marker
         Uint8List.fromList([0xFF, 0xD8, ..._app0]), // no scan
+        Uint8List.sublistView(full, 0, full.length - 2), // no EOI
+        // A metadata segment cut off after the first scan.
+        Uint8List.fromList([
+          0xFF, 0xD8, ..._dqt, ..._segment(0xDA, [1, 1, 0, 0, 63, 0]), 0x12,
+          ..._exifApp1().sublist(0, 20),
+        ]),
+        // A marker the stream cannot contain where a segment is expected.
+        Uint8List.fromList([0xFF, 0xD8, ..._dqt, 0xFF, 0xD8, ..._scan]),
       ]) {
         expect(
           () => stripReportImageMetadata(bytes, ReportImageFormat.jpeg),
@@ -268,6 +318,73 @@ void main() {
         ),
         throwsA(isA<UnsupportedReportImageException>()),
       );
+    });
+  });
+
+  group('stripReportImageMetadata robustness', () {
+    final ihdr = _pngChunk('IHDR', List.filled(13, 1));
+    final samples = <ReportImageFormat, Uint8List>{
+      ReportImageFormat.jpeg: Uint8List.fromList([
+        0xFF, 0xD8, ..._app0, ..._exifApp1(orientation: 6), ..._dqt,
+        ..._segment(0xDA, [1, 1, 0, 0, 0, 0]), 0x12, 0xFF, 0xD3, 0x34,
+        ..._iptc, ..._scan,
+      ]),
+      ReportImageFormat.png: Uint8List.fromList([
+        ..._pngSignature, ...ihdr,
+        ..._pngChunk('tEXt', _secret.codeUnits),
+        ..._pngChunk('IDAT', [9, 8, 7]), ..._pngChunk('IEND', []),
+      ]),
+      ReportImageFormat.webp: _riff([
+        _riffChunk('VP8X', [0x0C, 0, 0, 0, 1, 0, 0, 1, 0, 0]),
+        _riffChunk('VP8 ', [1, 2, 3, 4, 5]),
+        _riffChunk('EXIF', _exifApp1().sublist(10)),
+      ]),
+    };
+
+    for (final MapEntry(key: format, value: full) in samples.entries) {
+      test('every truncation of a ${format.name} is rejected', () {
+        expect(_contains(stripReportImageMetadata(full, format),
+            _secret.codeUnits), isFalse);
+        for (var n = 0; n < full.length; n++) {
+          expect(
+            () => stripReportImageMetadata(
+                Uint8List.sublistView(full, 0, n), format),
+            throwsA(isA<UnsupportedReportImageException>()),
+            reason: 'first $n of ${full.length} bytes',
+          );
+        }
+      });
+
+      test('random byte corruption of a ${format.name} never escapes as '
+          'another error', () {
+        final random = Random(606);
+        for (var round = 0; round < 2000; round++) {
+          final bytes = Uint8List.fromList(full);
+          for (var k = 1 + random.nextInt(3); k > 0; k--) {
+            bytes[random.nextInt(bytes.length)] = random.nextInt(256);
+          }
+          try {
+            stripReportImageMetadata(bytes, format);
+          } on UnsupportedReportImageException {
+            // rejected: fine
+          }
+        }
+      });
+    }
+
+    test('trailing bytes after a PNG IEND or a WebP RIFF size are dropped', () {
+      final png = samples[ReportImageFormat.png]!;
+      final webp = samples[ReportImageFormat.webp]!;
+      final trailer = [..._exifApp1()];
+      for (final (format, bytes) in [
+        (ReportImageFormat.png, png),
+        (ReportImageFormat.webp, webp),
+      ]) {
+        final input = Uint8List.fromList([...bytes, ...trailer]);
+        final out = stripReportImageMetadata(input, format);
+        expect(out, stripReportImageMetadata(bytes, format), reason: '$format');
+        expect(_contains(out, _secret.codeUnits), isFalse, reason: '$format');
+      }
     });
   });
 
