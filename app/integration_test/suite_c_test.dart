@@ -14,6 +14,7 @@
 // 4. Run: `scripts/e2e/run.sh web suite_c_test.dart` on a scratch
 //    `SUPABASE_WORKDIR` (see docs/testing/e2e-suite-c.md).
 import 'package:app/core/app_keys.dart';
+import 'package:app/core/prefs_keys.dart';
 import 'package:app/screens/add_product_screen.dart';
 import 'package:app/screens/admin_navigation_drawer.dart';
 import 'package:app/screens/community_review_screen.dart';
@@ -26,6 +27,7 @@ import 'package:app/screens/review_next_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'support/fixtures/e2e_fixtures.dart';
@@ -529,6 +531,26 @@ void main() {
           reason: '$added verified = ${!before} in brands');
       expect(find.text(AdminPage.brandToggleError), findsNothing);
       await takeShot(tester, SuiteCShots.adm03Toggled);
+    });
+
+    // #564: the production route (MainContainer._navigateToAdminBrands) must
+    // hand the signed-in profile to the brands screen's brand-bar avatar.
+    // Without it the avatar falls back to the person icon.
+    testWidgets('ADM-03 (avatar) the brands brand bar shows the signed-in admin initial', (tester) async {
+      final app = await E2eApp.launch(tester, persona: E2ePersona.peanutMilk);
+      // Stored after launch (which clears the store) and read by the relaunch.
+      await (await SharedPreferences.getInstance())
+          .setString(PrefsKeys.displayName, SuiteCData.adminDisplayName);
+      await db.setAdmin(await E2eDb.appUid(), isAdmin: true);
+      await app.relaunch();
+      final a = AdminPage(tester);
+      await a.openBrandsFromDrawer();
+      await pumpUntilFound(tester, find.text(E2eBrands.trusted.nameHe));
+      expect(a.brandsBarAvatar, findsOneWidget);
+      expect(find.descendant(of: a.brandsBarAvatar, matching: find.text(SuiteCData.adminDisplayInitial)),
+          findsOneWidget);
+      expect(find.descendant(of: a.brandsBarAvatar, matching: find.byIcon(Icons.person)), findsNothing);
+      await takeShot(tester, SuiteCShots.adm03Avatar);
     });
 
     testWidgets('ADM-04 brands RLS: writes follow is_admin(), including a mid-session demotion', (tester) async {

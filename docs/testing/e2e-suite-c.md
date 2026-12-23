@@ -36,7 +36,8 @@ Reserved for Suite C: barcodes `29904287xxxxx` and brand names `E2E-C …`. `app
 |---|---|---|
 | `E2eBackend.network` (`goDown()` / `comeBack()`) | ADD-04, CMR-05 | Same connection error as a stopped stack, without touching Docker. The harness `E2eDb` client does not go through it, so DB asserts still work while the app's backend is "down". |
 | `IntegrationTestWidgetsFlutterBinding.setSurfaceSize` | CMR-06 | Drives the 390 / 1024 px layouts on one device. The case resets it in `addTearDown` and asserts the restored width. On web the 1024 layout is scaled into the 412-wide window, so its screenshots are scaled. |
-| `E2eDb.setAdmin(uid, isAdmin:)` | ADM-02, ADM-03, ADM-04 | Promotes / demotes the app's own anonymous uid. The `guard_profiles_is_admin` trigger lets only `service_role` change the flag. Followed by `app.relaunch()` because `AppShell` reads `is_admin` at startup. |
+| `E2eDb.setAdmin(uid, isAdmin:)` | ADM-02, ADM-03, ADM-03 (avatar), ADM-04 | Promotes / demotes the app's own anonymous uid. The `guard_profiles_is_admin` trigger lets only `service_role` change the flag. Followed by `app.relaunch()` because `AppShell` reads `is_admin` at startup. |
+| `PrefsKeys.displayName` written between `E2eApp.launch` and `app.relaunch()` | ADM-03 (avatar) | Gives the admin a display name for this case only (#564): `launch` clears the store for every case and no persona stores a name, so other cases and their screenshots keep the person-icon avatar and `שלום, מנהל`. The relaunch re-reads the store, as an app restart would. |
 | The app's own `Supabase.instance.client` | ADM-04 (RLS) | RLS writes must come from the anon session, never the service role. |
 
 ## 5. Cases
@@ -63,6 +64,7 @@ Reserved for Suite C: barcodes `29904287xxxxx` and brand names `E2E-C …`. `app
 | ADM-01 (pushed screen) | The production admin brands screen shows the TB11 denied view to a non-admin | runs |
 | ADM-02 | Promoted uid after relaunch: admin drawer, `שלום, מנהל`, both section labels, all six rows | runs |
 | ADM-03 | Admin brands: search filters, add brand, toggle verified on the added `E2E-C adm03` brand; the toggle is polled in `brands.is_verified` (#503) | runs |
+| ADM-03 (avatar) | Admin brands opened from the drawer through `MainContainer._navigateToAdminBrands`: the `BrandAppBar` avatar of `AdminBrandsScreen` shows the stored name's initial (`ר`), no person icon, so dropping the route's `profile:` hand-off fails it (#564) | runs |
 | ADM-04 | `brands` RLS through the app's session: as non-admin, a verified insert is denied (`42501`), so is one that sets a server-owned column (`trust_score: 1.0`, `logo_url`, `notes`, `external_source_id`, a back-dated `created_at`), an unverified insert is allowed and cannot be verified by its author (#505); insert (any column, including a verified row) + update allowed as admin; after a mid-session demotion the update affects no row and a new verified insert is denied | runs |
 | ADM-04 (UI) | A demoted admin editing a brand sees an error, never a false success | runs |
 
