@@ -293,7 +293,7 @@ SizedBox(
 **On step completion:**
 - Step-1 data (`barcodeNumber`, `productName`, `brandId`) saved to wizard state.
 - Navigation → step 2 (ingredients screen, not yet specced).
-- On final submit (step 4): `ProductService.addProduct(...)` writes to Supabase `products` + `product_allergens`.
+- On final submit (step 4): `ProductService.addProduct(...)` calls the `add_product_with_allergens` RPC, which writes to Supabase `products` + `product_allergens` and, in the same transaction, queues the submission for community review: one `pending_reviews` row with `product_id` = the new product, `contributor_id = auth.uid()` (the session's own uid, set by the database, never sent by the client), `status = 'pending'` and `allergen_reports` = the contains picks (`status: 'contains'`) followed by the may-contain picks (`status: 'may_contain'`). The row puts the product in the review queue (`CommunityReviewController.fetchPending`) and in the contributor's My Reviews (`MyReviewsService`), and backs the success screen's "ממתין לאישור" badge. Maintainer decision on #506 (2026-12-21); migration `supabase/migrations/20261223220000_add_product_queues_pending_review.sql`.
 
 **Camera lifecycle:**
 - `MobileScannerController` must be started in `initState` and disposed in `dispose`.

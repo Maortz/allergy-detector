@@ -86,7 +86,9 @@ class ProductService {
     // product and all product_allergens rows commit together — no more
     // client-side "insert product, then delete it if the allergen insert fails"
     // rollback dance, and no orphaned-product window if the process dies
-    // mid-call.
+    // mid-call. The same call queues the product for community review: one
+    // `pending_reviews` row whose contributor_id is the session's auth.uid()
+    // and whose allergen_reports are these picks (#506).
     final rows = await _client.rpc(
       'add_product_with_allergens',
       params: {
