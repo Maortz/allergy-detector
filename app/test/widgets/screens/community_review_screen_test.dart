@@ -455,4 +455,74 @@ void main() {
       expect(find.text('מכיל בוודאות'), findsOneWidget);
     });
   });
+
+  group('large text on a 320 dp phone (#602)', () {
+    void setSmallPhone(WidgetTester tester, double textScale) {
+      tester.view.physicalSize = const Size(320, 640);
+      tester.view.devicePixelRatio = 1.0;
+      tester.platformDispatcher.textScaleFactorTestValue = textScale;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    }
+
+    for (final textScale in const [1.3, 2.0]) {
+      testWidgets('empty state at ${textScale}x text: no overflow',
+          (tester) async {
+        setSmallPhone(tester, textScale);
+        await tester.pumpWidget(
+          host(const CommunityReviewScreen(queue: <PendingReview>[])),
+        );
+
+        expect(tester.takeException(), isNull);
+        expect(find.text('אין מוצרים לסקירה כרגע'), findsOneWidget);
+      });
+
+      testWidgets('queue state at ${textScale}x text: no overflow',
+          (tester) async {
+        setSmallPhone(tester, textScale);
+        await tester.pumpWidget(host(CommunityReviewScreen(
+          queue: [review('a', 'משקה שיבולת שועל')],
+        )));
+
+        expect(tester.takeException(), isNull);
+        expect(find.text('משקה שיבולת שועל'), findsOneWidget);
+      });
+    }
+
+    testWidgets('empty state at 2.0x scrolls the return button into reach',
+        (tester) async {
+      setSmallPhone(tester, 2.0);
+      var returned = 0;
+      await tester.pumpWidget(host(CommunityReviewScreen(
+        queue: const <PendingReview>[],
+        onReturnToCommunity: () => returned++,
+      )));
+
+      await tester.ensureVisible(find.text('חזרה לקהילה'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('חזרה לקהילה'));
+      await tester.pump();
+
+      expect(returned, 1);
+      expect(tester.takeException(), isNull);
+    });
+  });
+
+  testWidgets('empty state stays vertically centred when it fits (#602)',
+      (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      host(const CommunityReviewScreen(queue: <PendingReview>[])),
+    );
+
+    final body = tester.getRect(find.byType(SingleChildScrollView));
+    final top = tester.getRect(find.byIcon(Icons.task_alt)).top;
+    final bottom =
+        tester.getRect(find.widgetWithText(FilledButton, 'חזרה לקהילה')).bottom;
+    expect(top - body.top, moreOrLessEquals(body.bottom - bottom, epsilon: 1));
+  });
 }

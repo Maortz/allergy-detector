@@ -268,6 +268,9 @@ centred empty-state column:
 
 App-bar and bottom-nav remain unchanged in this state.
 
+The column scrolls vertically when it is taller than the body (large text on a
+small phone, #602); when it fits it stays centred.
+
 ### §7.4 — Allergen-status tile vs. allergen-chip
 
 The allergen breakdown inside Card A uses a bespoke tile layout (icon circle + name + status text) rather than any existing `allergen-chip` variant from the glossary. The tile communicates three reporting states (contains / may-contain / absent) that don't map 1:1 to the chip's safe/caution/avoid semantics. These should remain distinct components; the allergen-chip glossary does not need a new variant for this pattern.
