@@ -55,9 +55,10 @@ class _ContactScreenState extends State<ContactScreen> {
     return Scaffold(
       backgroundColor: cs.surfaceContainerLow,
       appBar: AppBar(
+        // Glossary detail bar (#581): `titleSm` (the spec's `titleMedium`).
         title: Text(
           'צור קשר',
-          style: AppTypography.h3.copyWith(color: cs.onSurface),
+          style: AppTypography.titleSm.copyWith(color: cs.onSurface),
         ),
         backgroundColor: cs.surfaceContainer,
         elevation: 0,

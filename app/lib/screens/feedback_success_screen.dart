@@ -31,9 +31,10 @@ class FeedbackSuccessScreen extends StatelessWidget {
         appBar: AppBar(
           backgroundColor: colorScheme.surface,
           elevation: 0,
+          // Glossary detail bar (#581): `titleSm` (the spec's `titleMedium`).
           title: Text(
             'דיווח נשלח',
-            style: AppTypography.h3.copyWith(color: colorScheme.onSurface),
+            style: AppTypography.titleSm.copyWith(color: colorScheme.onSurface),
           ),
           leading: IconButton(
             tooltip: 'חזרה',

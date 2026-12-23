@@ -43,9 +43,10 @@ class _AllergenManagementScreenState extends State<AllergenManagementScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
+        // Glossary detail bar (#581): `titleSm` (the spec's `titleMedium`).
         title: Text(
           'נהל אלרגיות',
-          style: AppTypography.h3.copyWith(color: Theme.of(context).colorScheme.onSurface),
+          style: AppTypography.titleSm.copyWith(color: Theme.of(context).colorScheme.onSurface),
         ),
         backgroundColor: Theme.of(context).colorScheme.surface,
         elevation: 0,
