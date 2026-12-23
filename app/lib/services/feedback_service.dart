@@ -32,9 +32,10 @@ class FeedbackService {
   /// The content type and extension come from the image's bytes, not its
   /// name: the Android picker re-encodes a downscaled `.heic`/`.gif` pick to
   /// JPEG but keeps the name. A format the bucket does not accept (GIF, AVIF,
-  /// ...) throws [UnsupportedReportImageException] before any request. The
-  /// uploaded bytes have their EXIF/GPS and other metadata removed
-  /// ([stripReportImageMetadata]).
+  /// ...) throws [UnsupportedReportImageException] before any request. A
+  /// JPEG, PNG or WebP is uploaded with only its image data, so EXIF/GPS and
+  /// all other metadata are removed ([stripReportImageMetadata]); HEIC/HEIF
+  /// is uploaded as is (#609).
   ///
   /// [type] must be a [FeedbackType.key]; any other string throws
   /// [ArgumentError] before a request is made. Supabase errors are rethrown,

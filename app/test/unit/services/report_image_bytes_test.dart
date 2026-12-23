@@ -235,6 +235,109 @@ void main() {
       expect(_contains(out, _secret.codeUnits), isFalse);
     });
 
+    // Third review of #606: the stripper is an allow-list. Every segment that
+    // is not needed to decode the pixels is dropped, wherever it sits.
+    group('keeps only the segments a decoder needs', () {
+      final icc = _segment(0xE2, [
+        ...'ICC_PROFILE'.codeUnits, 0, 1, 1, ...List.filled(20, 3), //
+      ]);
+      final adobe =
+          _segment(0xEE, [...'Adobe'.codeUnits, 0, 100, 0, 0, 0, 0, 2]);
+      final dht = _segment(0xC4, List.filled(17, 0));
+      final sof = _segment(0xC0, [8, 0, 1, 0, 1, 1, 1, 0x11, 0]);
+      final dri = _segment(0xDD, [0, 4]);
+
+      final leaks = <String, List<int>>{
+        'a COM segment with GPS text': _segment(0xFE, _secret.codeUnits),
+        'a JFXX APP0 thumbnail with its own GPS EXIF': _segment(0xE0, [
+          ...'JFXX'.codeUnits, 0, 0x10, //
+          0xFF, 0xD8, ..._exifApp1(), ..._dqt, ..._scan,
+        ]),
+        'an APP2 MPF index': _segment(0xE2, [
+          ...'MPF'.codeUnits, 0, ...'MM'.codeUnits, 0, 42, ..._secret.codeUnits,
+        ]),
+        'an APP2 that is not an ICC profile':
+            _segment(0xE2, [...'FPXR'.codeUnits, 0, ..._secret.codeUnits]),
+        'an APP4 segment': _segment(0xE4, _secret.codeUnits),
+        'an APP11 JUMBF (C2PA) segment': _segment(0xEB, [
+          ...'JP'.codeUnits, 0, 1, 0, 0, 0, 1, ...'jumb'.codeUnits,
+          ..._secret.codeUnits,
+        ]),
+        'an APP14 that is not Adobe':
+            _segment(0xEE, [...'Ducky'.codeUnits, ..._secret.codeUnits]),
+        'an APP15 segment': _segment(0xEF, _secret.codeUnits),
+        'a reserved JPG extension segment': _segment(0xF5, _secret.codeUnits),
+      };
+
+      for (final MapEntry(key: name, value: leak) in leaks.entries) {
+        test('drops $name', () {
+          final input = _jpeg([_app0, icc, adobe, leak, _dqt, sof, dht]);
+          expect(_contains(input, _secret.codeUnits), isTrue);
+
+          final out = stripReportImageMetadata(input, ReportImageFormat.jpeg);
+
+          expect(_contains(out, _secret.codeUnits), isFalse);
+          expect(out, [
+            0xFF, 0xD8, ..._app0, ...icc, ...adobe, ..._dqt, ...sof, ...dht, //
+            ..._scan,
+          ]);
+        });
+      }
+
+      test('drops metadata segments between the scans too', () {
+        final scan1 = _segment(0xDA, [1, 1, 0, 0, 0, 0]);
+        final input = Uint8List.fromList([
+          0xFF, 0xD8, ..._app0, ..._dqt, ...sof, ...dri, //
+          ...scan1, 0x12, 0xFF, 0xD0, 0x34,
+          for (final leak in leaks.values) ...leak,
+          ...dht, ..._scan,
+        ]);
+
+        final out = stripReportImageMetadata(input, ReportImageFormat.jpeg);
+
+        expect(_contains(out, _secret.codeUnits), isFalse);
+        expect(out, [
+          0xFF, 0xD8, ..._app0, ..._dqt, ...sof, ...dri, //
+          ...scan1, 0x12, 0xFF, 0xD0, 0x34, ...dht, ..._scan,
+        ]);
+      });
+
+      test('rewrites a JFIF APP0 without its thumbnail', () {
+        final withThumb = _segment(0xE0, [
+          ...'JFIF'.codeUnits, 0, 1, 2, 1, 0, 72, 0, 72, 1, 1, ...[9, 9, 9], //
+        ]);
+        final out = stripReportImageMetadata(
+            _jpeg([withThumb, _dqt]), ReportImageFormat.jpeg);
+        expect(out, [
+          0xFF, 0xD8,
+          ..._segment(0xE0,
+              [...'JFIF'.codeUnits, 0, 1, 2, 1, 0, 72, 0, 72, 0, 0]),
+          ..._dqt, ..._scan,
+        ]);
+      });
+
+      test('keeps only the 12 defined bytes of an Adobe APP14', () {
+        final padded = _segment(0xEE, [
+          ...'Adobe'.codeUnits, 0, 100, 0, 0, 0, 0, 2, ..._secret.codeUnits,
+        ]);
+        final out = stripReportImageMetadata(
+            _jpeg([padded, _dqt]), ReportImageFormat.jpeg);
+        expect(out, [0xFF, 0xD8, ...adobe, ..._dqt, ..._scan]);
+      });
+
+      test('keeps the minimal Orientation EXIF after the JFIF APP0', () {
+        final input = _jpeg([
+          _app0, leaks.values.first, _exifApp1(orientation: 3), icc, _dqt,
+        ]);
+        final out = stripReportImageMetadata(input, ReportImageFormat.jpeg);
+        expect(_contains(out, _secret.codeUnits), isFalse);
+        final exifAt = 2 + _app0.length;
+        expect(out.sublist(exifAt + 20, exifAt + 32),
+            [0x01, 0x12, 0, 3, 0, 0, 0, 1, 0, 3, 0, 0]);
+        expect(out.sublist(exifAt + 36), [...icc, ..._dqt, ..._scan]);
+      });
+    });
+
     test('a truncated or malformed JPEG is unsupported, never uploaded as is',
         () {
       final full = _jpeg([_app0, _exifApp1(), _dqt]);
@@ -279,6 +382,45 @@ void main() {
       expect(out, [..._pngSignature, ...ihdr, ...idat, ...iend]);
     });
 
+    // Third review of #606: only the critical chunks and a short list of
+    // rendering chunks are kept; private, text and unknown chunks are dropped.
+    test('keeps only the critical and rendering chunks', () {
+      final kept = [
+        _pngChunk('IHDR', [0, 0, 0, 2, 0, 0, 0, 1, 8, 3, 0, 0, 0]),
+        _pngChunk('gAMA', [0, 0, 0xB1, 0x8F]),
+        _pngChunk('cHRM', List.filled(32, 1)),
+        _pngChunk('sRGB', [0]),
+        _pngChunk('iCCP', [...'icc'.codeUnits, 0, 0, 0x78, 0x9C, 3, 0]),
+        _pngChunk('sBIT', [8, 8, 8]),
+        _pngChunk('cICP', [1, 13, 0, 1]),
+        _pngChunk('PLTE', [1, 2, 3, 4, 5, 6]),
+        _pngChunk('tRNS', [0, 255]),
+        _pngChunk('bKGD', [1]),
+        _pngChunk('pHYs', [0, 0, 0x0B, 0x13, 0, 0, 0x0B, 0x13, 1]),
+        _pngChunk('IDAT', [9, 8, 7]),
+      ];
+      final dropped = [
+        _pngChunk('prVt', _secret.codeUnits), // private ancillary chunk
+        _pngChunk('caBX', _secret.codeUnits), // C2PA manifest store
+        _pngChunk('tIME', [7, 0xEA, 12, 23, 12, 0, 0]),
+        _pngChunk('acTL', [0, 0, 0, 1, 0, 0, 0, 0]),
+        _pngChunk('gAMA', [0, 0, 0xB1, 0x8F, ..._secret.codeUnits]), // oversize
+        _pngChunk('pHYs', [..._secret.codeUnits]), // wrong size
+      ];
+      final iend = _pngChunk('IEND', []);
+      final input = Uint8List.fromList([
+        ..._pngSignature, ...kept[0], ...dropped[0], //
+        for (final c in kept.skip(1)) ...c,
+        for (final c in dropped.skip(1)) ...c,
+        ...iend,
+      ]);
+      expect(_contains(input, _secret.codeUnits), isTrue);
+
+      final out = stripReportImageMetadata(input, ReportImageFormat.png);
+
+      expect(out, [..._pngSignature, for (final c in kept) ...c, ...iend]);
+    });
+
     test('a PNG without IEND is unsupported', () {
       final input = Uint8List.fromList(
         [..._pngSignature, ..._pngChunk('IHDR', List.filled(13, 1))],
@@ -307,6 +449,37 @@ void main() {
         vp8,
       ]));
       expect(_contains(out, _secret.codeUnits), isFalse);
+    });
+
+    // Third review of #606: only the image chunks are kept, also inside the
+    // frames of an animation.
+    test('keeps only the image chunks, also inside animation frames', () {
+      final iccp = _riffChunk('ICCP', [1, 2, 3, 4]);
+      final anim = _riffChunk('ANIM', [0, 0, 0, 0, 0, 0]);
+      final alph = _riffChunk('ALPH', [0, 7, 7]);
+      final vp8 = _riffChunk('VP8 ', [1, 2, 3, 4, 5]);
+      final vp8l = _riffChunk('VP8L', [0x2F, 0, 0, 0, 0]);
+      final unknown = _riffChunk('ABCD', _secret.codeUnits);
+      const frameHeader = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 100, 0, 0, 0];
+      final input = _riff([
+        _riffChunk('VP8X', [0x3E, 0, 0, 0, 1, 0, 0, 1, 0, 0]),
+        iccp, anim, unknown,
+        _riffChunk('ANMF', [...frameHeader, ...alph, ...vp8, ...unknown]),
+        _riffChunk('ANMF', [...frameHeader, ...unknown, ...vp8l]),
+        _riffChunk('EXIF', _exifApp1().sublist(10)),
+        _riffChunk('XMP ', _secret.codeUnits),
+      ]);
+      expect(_contains(input, _secret.codeUnits), isTrue);
+
+      final out = stripReportImageMetadata(input, ReportImageFormat.webp);
+
+      expect(_contains(out, _secret.codeUnits), isFalse);
+      expect(out, _riff([
+        _riffChunk('VP8X', [0x32, 0, 0, 0, 1, 0, 0, 1, 0, 0]),
+        iccp, anim,
+        _riffChunk('ANMF', [...frameHeader, ...alph, ...vp8]),
+        _riffChunk('ANMF', [...frameHeader, ...vp8l]),
+      ]));
     });
 
     test('a truncated WebP is unsupported', () {

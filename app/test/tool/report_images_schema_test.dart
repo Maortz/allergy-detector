@@ -1,11 +1,24 @@
 // Issue #582: schema.sql and the report-images migration declare the same
 // image column, private bucket, storage.objects policies, image_path guard,
 // column grant and daily upload cap, and the app uploads to that bucket. The
-// schema parity check ignores storage.objects policies and grants (it compares
-// the public schema's objects only), so this test keeps the files in step and
-// checks what the storage.objects policies allow, whatever their names: it
-// replays every create/alter/drop policy on storage.objects, in order, and
-// judges the policy set that results.
+// schema parity check ignores storage.objects policies, storage.buckets rows
+// and grants (it compares the public schema's objects only), so this test
+// keeps the files in step and checks what they leave behind, whatever the
+// names: it replays every create/alter/drop policy on storage.objects and
+// every insert/update/delete on storage.buckets, in order, and judges the
+// policy set and the `report-images` bucket row that result.
+//
+// What this test is, and is not: it reads SQL as text, so it is not a SQL
+// parser. It guards against accidental regressions and obvious bypasses (a
+// policy that widens access, a bucket made public, a comment or quoting trick
+// that hides a statement from the replay). It fails closed: SQL it does not
+// model (dynamic `execute` in a file that touches storage, `E'...'` strings,
+// `U&` escapes, comment markers inside string literals or quoted identifiers,
+// `standard_conforming_strings`, an unparsed policy or bucket statement)
+// fails with "unsupported construct, extend the test" instead of being
+// skipped. It does not defend against malicious SQL authored by a repo
+// committer, who could as well edit or delete this test. The check of the live
+// database is the schema parity script plus the human migration review.
 import 'dart:io';
 
 import 'package:app/services/feedback_service.dart';
@@ -28,17 +41,155 @@ String _normalized(String sql) => sql
     .replaceAll(RegExp(r'\s+'), ' ')
     .trim();
 
-/// [sql] in the form the policy replay reads: no `--` or `/* */` comments,
-/// lower case, simple quoted identifiers unquoted (`"storage"."objects"` is
-/// `storage.objects`), whitespace collapsed and removed around `.`.
-String _canonical(String sql) => sql
-    .replaceAll(RegExp(r'/\*.*?\*/', dotAll: true), ' ')
-    .replaceAll(RegExp(r'--[^\n]*'), '')
-    .toLowerCase()
-    .replaceAllMapped(RegExp(r'"([a-z_][a-z0-9_$]*)"'), (m) => m[1]!)
-    .replaceAll(RegExp(r'\s+'), ' ')
-    .replaceAll(RegExp(r' ?\. ?'), '.')
-    .trim();
+/// SQL that this text-level test does not model. Thrown instead of reading
+/// the SQL a way Postgres might not.
+class _UnsupportedSql implements Exception {
+  _UnsupportedSql(this.file, this.what);
+
+  final String file;
+  final String what;
+
+  @override
+  String toString() =>
+      '$file: unsupported construct, extend the test: $what';
+}
+
+/// [sql] in the form the policy and bucket replays read: no `--` or `/* */`
+/// comments, lower case, simple quoted identifiers unquoted
+/// (`"storage"."objects"` is `storage.objects`), whitespace collapsed and
+/// removed around `.`.
+///
+/// Throws [_UnsupportedSql] for what the replays do not model (see the file
+/// header): `E'...'` strings, `U&` escapes, comment markers inside a string
+/// literal or quoted identifier, `standard_conforming_strings`, and dynamic
+/// `execute` (any in a file that mentions `storage`; elsewhere anything but
+/// `execute '<one string literal>'`, which the replay reads as is).
+String _canonical(String sql, [String file = 'sql']) {
+  final canonical = _withoutComments(sql, file)
+      .toLowerCase()
+      .replaceAllMapped(RegExp(r'"([a-z_][a-z0-9_$]*)"'), (m) => m[1]!)
+      .replaceAll(RegExp(r'\s+'), ' ')
+      .replaceAll(RegExp(r' ?\. ?'), '.')
+      .trim();
+  if (canonical.contains('standard_conforming_strings')) {
+    throw _UnsupportedSql(file, 'standard_conforming_strings');
+  }
+  final code = canonical.replaceAll(RegExp("'(?:[^']|'')*'"), "''");
+  final touchesStorage = canonical.contains('storage');
+  for (final m in RegExp(r'\bexecute\b').allMatches(code)) {
+    final after = code.substring(m.end);
+    // `execute function` in a trigger, `grant/revoke execute on`.
+    if (RegExp(r'^ (?:function|procedure|on) ').hasMatch(after)) continue;
+    if (touchesStorage) {
+      throw _UnsupportedSql(file, 'dynamic SQL (execute) in a file that '
+          'touches storage');
+    }
+    if (!RegExp(r"^ ''(?: ?;| using\b)").hasMatch(after)) {
+      throw _UnsupportedSql(
+          file, 'execute of anything but one string literal');
+    }
+  }
+  return canonical;
+}
+
+bool _isIdentChar(String s, int at) =>
+    at >= 0 && at < s.length && RegExp(r'[A-Za-z0-9_$]').hasMatch(s[at]);
+
+/// [sql] with its `--` and (nested) `/* */` comments replaced by a space,
+/// read the way Postgres reads them: never inside a string literal, a quoted
+/// identifier or a dollar-quoted body (whose text is read the same way, as
+/// the function or `do` body it is). Throws [_UnsupportedSql] for an
+/// `E'...'` string, a `U&` escape, a comment marker inside a string literal
+/// or quoted identifier, and anything unterminated.
+String _withoutComments(String sql, String file) {
+  Never unsupported(String what) => throw _UnsupportedSql(file, what);
+  const markers = ['--', '/*', '*/'];
+  final out = StringBuffer();
+  var i = 0;
+  while (i < sql.length) {
+    final c = sql[i];
+    if (sql.startsWith('--', i)) {
+      final newline = sql.indexOf('\n', i);
+      i = newline < 0 ? sql.length : newline;
+      out.write(' ');
+    } else if (sql.startsWith('/*', i)) {
+      var depth = 0;
+      var j = i;
+      do {
+        if (j >= sql.length) unsupported('an unterminated /* comment');
+        if (sql.startsWith('/*', j)) {
+          depth++;
+          j += 2;
+        } else if (sql.startsWith('*/', j)) {
+          depth--;
+          j += 2;
+        } else {
+          j++;
+        }
+      } while (depth > 0);
+      i = j;
+      out.write(' ');
+    } else if (c == "'") {
+      if (i > 0 && 'eE'.contains(sql[i - 1]) && !_isIdentChar(sql, i - 2)) {
+        unsupported("an E'...' string");
+      }
+      var j = i + 1;
+      while (true) {
+        final close = sql.indexOf("'", j);
+        if (close < 0) unsupported('an unterminated string literal');
+        j = close + 1;
+        if (j < sql.length && sql[j] == "'") {
+          j++; // '' is a quote inside the literal
+          continue;
+        }
+        break;
+      }
+      final literal = sql.substring(i, j);
+      if (markers.any(literal.contains)) {
+        unsupported('a comment marker inside the string literal $literal');
+      }
+      out.write(literal);
+      i = j;
+    } else if (c == '"') {
+      final close = sql.indexOf('"', i + 1);
+      if (close < 0) unsupported('an unterminated quoted identifier');
+      final identifier = sql.substring(i, close + 1);
+      if ((close + 1 < sql.length && sql[close + 1] == '"') ||
+          markers.any(identifier.contains)) {
+        unsupported('the quoted identifier $identifier');
+      }
+      out.write(identifier);
+      i = close + 1;
+    } else if (c == '&' &&
+        i > 0 &&
+        'uU'.contains(sql[i - 1]) &&
+        !_isIdentChar(sql, i - 2) &&
+        i + 1 < sql.length &&
+        '\'"'.contains(sql[i + 1])) {
+      unsupported('a U& Unicode escape');
+    } else if (c == r'$' && !_isIdentChar(sql, i - 1)) {
+      final tag =
+          RegExp(r'\$(?:[A-Za-z_][A-Za-z0-9_]*)?\$').matchAsPrefix(sql, i);
+      if (tag == null) {
+        out.write(c);
+        i++;
+        continue;
+      }
+      final delimiter = tag[0]!;
+      final close = sql.indexOf(delimiter, tag.end);
+      if (close < 0) unsupported('an unterminated $delimiter body');
+      out
+        ..write(delimiter)
+        ..write(_withoutComments(sql.substring(tag.end, close), file))
+        ..write(delimiter);
+      i = close + delimiter.length;
+    } else {
+      out.write(c);
+      i++;
+    }
+  }
+  return out.toString();
+}
 
 const _ident = r'(?:"[^"]*"|[a-z_][a-z0-9_$]*)';
 
@@ -193,9 +344,11 @@ Map<String, _Policy> _replayStoragePolicies(Map<String, String> files) {
     for (final m in RegExp(r'\b(create|alter|drop) policy\b[^;]*;?')
         .allMatches(sql)) {
       final stmt = m.group(0)!;
+      // The table must be the whole token: `on u&"..."` or `on "a b"` does
+      // not parse, and fails, instead of being read as another table.
       final head = RegExp(
         '^(create|alter|drop) policy (if exists )?($_ident) on '
-        '($_ident(?:\\.$_ident)?)',
+        '($_ident(?:\\.$_ident)?)(?=[ ;]|\$)',
       ).firstMatch(stmt);
       if (head == null) throw FormatException('unparsed policy', stmt);
       final table = head[4]!;
@@ -244,6 +397,157 @@ Map<String, _Policy> _replayStoragePolicies(Map<String, String> files) {
     }
   }
   return policies;
+}
+
+/// [s] split at its top-level commas (not inside parentheses, brackets or
+/// string literals), each part trimmed.
+List<String> _splitTopLevel(String s) {
+  final parts = <String>[];
+  var depth = 0;
+  var inString = false;
+  var start = 0;
+  for (var i = 0; i < s.length; i++) {
+    final c = s[i];
+    if (c == "'") inString = !inString;
+    if (inString) continue;
+    if (c == '(' || c == '[') depth++;
+    if (c == ')' || c == ']') depth--;
+    if (c == ',' && depth == 0) {
+      parts.add(s.substring(start, i).trim());
+      start = i + 1;
+    }
+  }
+  return parts..add(s.substring(start).trim());
+}
+
+/// A bucket column value in a form that ignores spacing.
+String _bucketValue(String v) => v.replaceAll(' ', '');
+
+/// The `report-images` row of storage.buckets a database built from
+/// [canonicalFiles] (applied in the order given) would hold, by column.
+const _expectedBucket = {
+  'id': "'report-images'",
+  'name': "'report-images'",
+  'public': 'false',
+  'file_size_limit': '5242880',
+  'allowed_mime_types': "array['image/jpeg','image/png','image/webp',"
+      "'image/heic','image/heif']",
+};
+
+/// Replays every insert/update/delete on storage.buckets in [files] (name to
+/// canonical SQL, in order) and returns the rows by id literal. Throws
+/// [_UnsupportedSql] for any other use of storage.buckets, and for a form
+/// it does not read: an insert must be one `values` tuple, optionally with
+/// `on conflict (id) do nothing` or
+/// `on conflict (id) do update set <col> = excluded.<col>, ...`; an update
+/// or delete must end in exactly `where id = '<id>'`.
+Map<String, Map<String, String>> _replayBuckets(Map<String, String> files) {
+  final buckets = <String, Map<String, String>>{};
+  for (final MapEntry(key: file, value: sql) in files.entries) {
+    Never unsupported(String what, String stmt) =>
+        throw _UnsupportedSql(file, '$what: $stmt');
+    if (RegExp(r'\b(?:insert into|update|delete from|truncate|alter table|'
+            r'drop table) (?:only |table )?buckets\b')
+        .hasMatch(sql)) {
+      unsupported('an unqualified buckets table', sql);
+    }
+    final statements = RegExp(
+      r'\b(insert into|update|delete from) storage\.buckets\b([^;]*);?',
+    ).allMatches(sql).toList();
+    if (statements.length !=
+        RegExp(r'\bstorage\.buckets\b').allMatches(sql).length) {
+      unsupported('storage.buckets used other than by one insert, update '
+          'or delete', file);
+    }
+    for (final m in statements) {
+      final stmt = m[0]!;
+      final c = _Cursor(m[2]!);
+      switch (m[1]) {
+        case 'insert into':
+          if (!c.take(r'\(([^()]*)\) values')) {
+            unsupported('an insert without a column list and values', stmt);
+          }
+          final columns = _splitTopLevel(c.last![1]!);
+          final values = _splitTopLevel(c.parenthesized());
+          if (columns.length != values.length) {
+            unsupported('an insert whose columns and values differ', stmt);
+          }
+          final row = {
+            for (var k = 0; k < columns.length; k++)
+              columns[k]: _bucketValue(values[k]),
+          };
+          final id = row['id'] ??
+              unsupported('an insert without an id column', stmt);
+          var update = <String>[];
+          var onConflict = false;
+          if (c.take(r'on conflict \(id\) do nothing')) {
+            onConflict = true;
+          } else if (c.take(r'on conflict \(id\) do update set (.*?) ?$')) {
+            onConflict = true;
+            update = _splitTopLevel(c.last![1]!);
+            for (final set in update) {
+              if (!RegExp(r'^([a-z_]+) ?= ?excluded\.\1$').hasMatch(set)) {
+                unsupported('an on conflict update the test does not read',
+                    stmt);
+              }
+            }
+          }
+          if (!c.take(r'$')) unsupported('an unparsed insert clause', stmt);
+          final existing = buckets[id];
+          if (existing == null) {
+            buckets[id] = row;
+          } else if (!onConflict) {
+            unsupported('a second insert of $id would fail', stmt);
+          } else {
+            for (final set in update) {
+              final column = set.split(RegExp(r' ?='))[0];
+              existing[column] =
+                  row[column] ?? unsupported('$column not inserted', stmt);
+            }
+          }
+        case 'update':
+          final where = RegExp(r"^ set (.*) where id ?= ?('[^']*')$")
+              .firstMatch(m[2]!);
+          if (where == null) {
+            unsupported("an update not ending in where id = '<id>'", stmt);
+          }
+          final row = buckets[where[2]!];
+          for (final set in _splitTopLevel(where[1]!)) {
+            final kv = RegExp(r'^([a-z_]+) ?= ?(.+)$').firstMatch(set) ??
+                unsupported('an update the test does not read', stmt);
+            row?[kv[1]!] = _bucketValue(kv[2]!);
+          }
+        case 'delete from':
+          final where =
+              RegExp(r"^ where id ?= ?('[^']*')$").firstMatch(m[2]!) ??
+                  unsupported("a delete not ending in where id = '<id>'",
+                      stmt);
+          buckets.remove(where[1]!);
+      }
+    }
+  }
+  return buckets;
+}
+
+/// Why the `report-images` bucket a database built from [files] would hold
+/// is not the expected private one, or null when it is.
+String? _bucketProblem(Map<String, String> files) {
+  try {
+    final row = _replayBuckets(files)["'report-images'"];
+    if (row == null) return 'no report-images bucket';
+    for (final MapEntry(key: column, value: expected)
+        in _expectedBucket.entries) {
+      if (row[column] != expected) {
+        return 'report-images.$column is ${row[column]}, not $expected';
+      }
+    }
+    if (row.length != _expectedBucket.length) {
+      return 'report-images sets other columns: $row';
+    }
+    return null;
+  } on _UnsupportedSql catch (e) {
+    return '$e';
+  }
 }
 
 /// The normalized `create or replace function public.<name>(...) ... $$;`
@@ -322,9 +626,10 @@ void main() {
     setUpAll(() {
       final names = migrations.keys.toList()..sort();
       canonicalFiles = {
-        'schema.sql': _canonical(File(_schemaPath).readAsStringSync()),
+        'schema.sql':
+            _canonical(File(_schemaPath).readAsStringSync(), 'schema.sql'),
         for (final n in names)
-          n: _canonical(File('$_migrationsDir/$n').readAsStringSync()),
+          n: _canonical(File('$_migrationsDir/$n').readAsStringSync(), n),
       };
       databases = {
         'schema.sql': _replayStoragePolicies(
@@ -400,6 +705,115 @@ void main() {
           reason: file,
         );
       }
+    });
+
+    // Third review of #606: a public bucket serves every object without any
+    // storage.objects policy, so the row itself is judged, after every file.
+    test('report-images stays private, 5 MB and image types only', () {
+      final migrationsOnly = Map.of(canonicalFiles)..remove('schema.sql');
+      expect(_bucketProblem(migrationsOnly), isNull);
+      expect(
+        _bucketProblem({'schema.sql': canonicalFiles['schema.sql']!}),
+        isNull,
+      );
+    });
+  });
+
+  // Third review of #606: each bypass a reviewer found, appended to the real
+  // migration (or schema.sql), now fails; the unmodified files pass (above).
+  group('known bypasses fail', () {
+    late String rawMigration;
+    late Map<String, String> canonicalMigrations;
+    final migrationName = _migrationPath.split('/').last;
+
+    setUpAll(() {
+      rawMigration = File(_migrationPath).readAsStringSync();
+      canonicalMigrations = {
+        for (final n in migrations.keys.toList()..sort())
+          n: _canonical(File('$_migrationsDir/$n').readAsStringSync(), n),
+      };
+    });
+
+    const unsupported = {
+      "a '--' literal hiding the rest of the line":
+          "select '--'; create policy evil on storage.objects for delete "
+              'to authenticated using (true);',
+      "'/*' ... '*/' literals hiding what is between them":
+          "select '/*'; create policy evil on storage.objects for delete "
+              "to authenticated using (true); select '*/';",
+      "an E'' string hiding an `or`":
+          'create policy evil on storage.objects for select to '
+              "authenticated using (bucket_id = 'avatars' and name = e'\\'' "
+              "or true or name = e'\\'');",
+      'a U& escaped schema name':
+          r'create policy evil on U&"\0073torage".objects for delete to '
+              'authenticated using (true);',
+      'dynamic SQL building a policy':
+          r"do $$ begin execute 'create ' || 'policy evil on "
+              "storage.objects for delete to authenticated using (true)'; "
+              r'end $$;',
+      'standard_conforming_strings':
+          'set standard_conforming_strings = off;',
+    };
+
+    for (final MapEntry(key: name, value: sql) in unsupported.entries) {
+      test('$name is an unsupported construct', () {
+        for (final (file, raw) in [
+          (migrationName, rawMigration),
+          ('schema.sql', File(_schemaPath).readAsStringSync()),
+        ]) {
+          expect(
+            () => _canonical('$raw\n$sql\n', file),
+            throwsA(isA<_UnsupportedSql>().having((e) => '$e', 'message',
+                contains('unsupported construct, extend the test'))),
+            reason: file,
+          );
+        }
+      });
+    }
+
+    test('dynamic SQL elsewhere must be one string literal', () {
+      expect(
+        () => _canonical(
+            r"do $$ begin execute 'create ' || 'policy p on t'; end $$;"),
+        throwsA(isA<_UnsupportedSql>()),
+      );
+      expect(
+        _canonical(r"do $$ begin execute 'create policy p on t'; end $$;"),
+        contains("execute 'create policy p on t';"),
+      );
+    });
+
+    const bucketBypasses = [
+      "update storage.buckets set public = true where id = 'report-images';",
+      'update storage.buckets set public = true, file_size_limit = null '
+          "where id = 'report-images';",
+      "insert into storage.buckets (id, name, public) values ('report-images',"
+          " 'report-images', true) on conflict (id) do update set public = "
+          'excluded.public;',
+      "insert into storage.buckets (id, name, public) values ('report-images',"
+          " 'report-images', true);",
+      'update storage.buckets set public = true;',
+      "delete from storage.buckets where id = 'report-images';",
+      'truncate storage.buckets;',
+      'set search_path = storage; update buckets set public = true;',
+    ];
+
+    for (final sql in bucketBypasses) {
+      test('the bucket check rejects: $sql', () {
+        final mutated = Map.of(canonicalMigrations)
+          ..[migrationName] = _canonical('$rawMigration\n$sql\n');
+        expect(_bucketProblem(mutated), isNotNull);
+      });
+    }
+
+    test('another bucket may be added and changed', () {
+      final mutated = Map.of(canonicalMigrations)
+        ..['99999999999999_avatars.sql'] = _canonical(
+            "insert into storage.buckets (id, name, public) values ('avatars', "
+            "'avatars', true) on conflict (id) do nothing; update "
+            "storage.buckets set public = false where id = 'avatars';");
+      expect(_bucketProblem(mutated), isNull);
     });
   });
 
