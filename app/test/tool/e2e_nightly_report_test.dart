@@ -309,11 +309,11 @@ void main() {
     final r = await e.run(unset: {'E2E_TEST_FILER'});
     expect(r.exitCode, 0, reason: '${r.stdout}${r.stderr}');
     final create = e.callLines('gh issue create').single;
-    expect(create, contains('--title [nightly-e2e] golden contact form light__phone '));
+    expect(create, contains('--title [e2e] golden contact_golden_test: contact form light__phone '));
     expect(create, contains('--label agent-ready --label nightly-e2e-failure --label area:infra'));
     expect(e.callLines('gh issue comment'), [startsWith('gh issue comment 545 ')]);
     expect(e.body, contains('- FAIL goldens `contact form light__phone`'));
-    expect(e.body, contains('### Per-test issues\n\n- #99 `contact_golden_test/contact-form-light-phone` (goldens): new issue'));
+    expect(e.body, contains('### Per-test issues\n\n- #99 `golden:contact_golden_test` (goldens): new issue'));
     expect(e.body, isNot(contains('triage them here')));
   });
 
@@ -333,7 +333,7 @@ void main() {
     e.serve(jobsEndpoint(runId), jobsJson(webFails));
     e.serveHistory();
     e.serve(issuesEndpoint, [
-      {'number': 588, 'title': '[nightly-e2e] ADD-05 step-1 lookup offline', 'body': '<!-- nightly-e2e-test:ADD-05 -->'},
+      {'number': 588, 'title': '[e2e] ADD-05 step-1 lookup offline', 'body': '<!-- nightly-e2e-test:ADD-05 -->'},
       {'number': 545, 'title': trackerTitle, 'body': '## Nightly E2E failed'},
     ]);
     final r = await e.run();
@@ -423,7 +423,7 @@ void main() {
     e.serve(jobsEndpoint(runId), jobsJson(webFails));
     e.serveHistory();
     e.serve(issuesEndpoint, [
-      {'number': 588, 'title': '[nightly-e2e] ADD-05 step-1 lookup offline', 'body': '<!-- nightly-e2e-test:ADD-05 -->'},
+      {'number': 588, 'title': '[e2e] ADD-05 step-1 lookup offline', 'body': '<!-- nightly-e2e-test:ADD-05 -->'},
     ]);
     final r = await e.run();
     expect(r.exitCode, 0, reason: '${r.stdout}${r.stderr}');

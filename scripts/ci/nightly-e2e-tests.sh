@@ -6,15 +6,18 @@
 #     Offline. Prints {"failures": [...], "ran": [...]} as JSON. A failure is
 #     one "Failure in method:" block of a suite's flutter_drive.log
 #     (nightly-e2e-parse.jq), one failing test of goldens/results.json
-#     (nightly-goldens-parse.jq, platform "goldens", #593), or a fallback when
+#     (nightly-goldens-parse.jq, platform "goldens", #593; every failing test
+#     of one golden test file shares the key golden:<file>), or a fallback when
 #     a FAIL suite has no such block (kind "suite"), a failed web or android
 #     platform has no summary.txt, or a failed goldens job lists no failing
 #     test (kind "job"). Failed platforms: web, android, goldens.
 #   nightly-e2e-tests.sh file
 #     Per failure key (test id such as ADM-03; marker <!-- nightly-e2e-test:<key> -->
 #     on the FIRST line of the issue body): comment on the open issue, reopen a
-#     closed one, or open a new one labelled agent-ready, nightly-e2e-failure,
-#     area:infra. Comments "passed" on open per-test issues whose test passed
+#     closed one, or open a new one titled "[e2e] …" (claim-issue tier 2),
+#     labelled agent-ready, nightly-e2e-failure, area:infra. The golden:<file>
+#     keys are filed last, with their own cap of new issues per run.
+#     Comments "passed" on open per-test issues whose test passed
 #     (never closes). Every comment starts with <!-- nightly-e2e-run:<run id>:<key> -->,
 #     so a re-run of the report job skips what it already reported. Prints one
 #     markdown line per issue for the nightly tracker. Exits 1 if a gh write
@@ -22,7 +25,9 @@
 #
 # Env for `file`: GH_REPO, E2E_RUN_ID, E2E_HEAD_SHA (required); E2E_ARTIFACTS_DIR,
 # E2E_SERVER_URL, E2E_FAILED_PLATFORMS ("web android goldens"), E2E_RANGE_MD_FILE,
-# E2E_COMMITS_MD_FILE, E2E_MAX_NEW_ISSUES (default 10) (optional); GH_TOKEN.
+# E2E_COMMITS_MD_FILE, E2E_MAX_NEW_ISSUES (default 10; web, Android, suite: and
+# job: keys), E2E_MAX_NEW_GOLDEN_ISSUES (default 3; golden:<file> keys)
+# (optional); GH_TOKEN.
 # Every `gh api` call passes only the endpoint (the test stub keys on it).
 # Tests: app/test/tool/nightly_e2e_tests_test.dart. Docs: docs/testing/e2e-ci.md
 set -euo pipefail
@@ -285,6 +290,7 @@ cmd_file() {
   [ -n "$range_file" ] && [ -f "$range_file" ] || { range_file="$tmp/empty"; : >"$range_file"; }
   [ -n "$commits_file" ] && [ -f "$commits_file" ] || { commits_file="$tmp/empty"; : >"$commits_file"; }
   local max_new="${E2E_MAX_NEW_ISSUES:-10}" created=0
+  local max_golden="${E2E_MAX_NEW_GOLDEN_ISSUES:-3}" created_golden=0
   write_failed=0
 
   local platforms=()
@@ -297,14 +303,17 @@ cmd_file() {
   fi
 
   # One group per failure key: a test id that failed on two platforms (or in
-  # two tests of one id) is one issue.
-  jq -c '.failures | group_by(.key)[] | {
+  # two tests of one id) is one issue, and so is every failing test of one
+  # golden test file (golden:<file>). The golden:<file> groups come last and
+  # have their own cap, so a golden flood (a theme change) can neither use up
+  # the cap of the web, Android, suite: and job: keys nor be filed before them.
+  jq -c '.failures | group_by(.key) | map({
       key: .[0].key, kind: .[0].kind, id: .[0].id, suite: .[0].suite,
       platforms: (map(.platform) | unique),
       artifacts: (map(.artifact | select(. != null)) | unique),
-      records: .}' "$tmp/result.json" >"$tmp/groups.jsonl"
+      records: .}) | sort_by([(.key | startswith("golden:")), .key])[]' "$tmp/result.json" >"$tmp/groups.jsonl"
 
-  local group key id found number state opened_here platforms_csv url
+  local group key id found number state opened_here platforms_csv url golden
   while IFS= read -r -u 3 group; do
     printf '%s\n' "$group" >"$tmp/group.json"
     key="$(jq -r '.key' "$tmp/group.json")"
@@ -337,18 +346,28 @@ cmd_file() {
       fi
       continue
     fi
-    if [ "$created" -ge "$max_new" ]; then
+    golden=false
+    [[ "$key" == golden:* ]] && golden=true
+    if [ "$golden" = true ] && [ "$created_golden" -ge "$max_golden" ]; then
+      echo "- \`$key\` ($platforms_csv): not filed, over the limit of $max_golden new golden test file issues per run"
+      continue
+    fi
+    if [ "$golden" = false ] && [ "$created" -ge "$max_new" ]; then
       echo "- \`$key\` ($platforms_csv): not filed, over the limit of $max_new new issues per run"
       continue
     fi
-    if [ "$created" -eq 0 ]; then
+    if [ "$created" -eq 0 ] && [ "$created_golden" -eq 0 ]; then
       gh label create "$label" --repo "$repo" --color B60205 \
         --description "A nightly E2E job failed (e2e.yml, #529)" >/dev/null 2>&1 || true
     fi
     render new "$tmp/group.json" >"$tmp/body.md"
     if gh_write issue create --repo "$repo" --title "$(render title "$tmp/group.json")" \
       --label agent-ready --label "$label" --label area:infra --body-file "$tmp/body.md"; then
-      created=$((created + 1))
+      if [ "$golden" = true ]; then
+        created_golden=$((created_golden + 1))
+      else
+        created=$((created + 1))
+      fi
       url="$(tail -n 1 "$tmp/gh.out")"
       echo "- #${url##*/} \`$key\` ($platforms_csv): new issue"
     else

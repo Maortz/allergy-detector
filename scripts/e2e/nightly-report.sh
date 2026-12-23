@@ -6,8 +6,9 @@
 #
 # Two layers:
 # - Per test (#586, goldens #593): scripts/ci/nightly-e2e-tests.sh files or
-#   updates one issue per failing web, Android or golden test and comments
-#   "passed" on open per-test issues. It
+#   updates one "[e2e] …" issue per failing web or Android test and per
+#   golden test file with failing goldens, and comments "passed" on open
+#   per-test issues. It
 #   runs on every nightly, also when every job passed.
 # - The tracker (#529): one issue titled "[nightly-e2e] Nightly E2E run
 #   failed", labelled nightly-e2e-failure. On a failure it is opened, or
@@ -68,7 +69,7 @@ failing_tests() {
     [ -f "$f" ] || continue
     if out="$(jq -rs '(map(select(.type == "testStart")) | map({key: (.test.id | tostring), value: .test.name}) | from_entries) as $names
       | .[] | select(.type == "testDone" and .result != "success" and (.hidden | not))
-      | "- FAIL goldens `" + (($names[.testID | tostring] // "unknown test") | gsub("`"; "")) + "`"' "$f")"; then
+      | "- FAIL goldens `" + (($names[.testID | tostring] // "unknown test") | tostring | gsub("`"; "") | gsub("[\r\n]+"; " ")) + "`"' "$f")"; then
       [ -z "$out" ] || printf '%s\n' "$out"
     else
       echo "nightly-report: could not parse $f" >&2

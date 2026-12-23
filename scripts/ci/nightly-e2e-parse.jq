@@ -14,8 +14,21 @@
 def test_id:
   [capture("^(?<id>[A-Z][A-Z0-9]{1,7}-[0-9]{1,3})(?![A-Za-z0-9])") | .id][0];
 
+# A short, stable hash of a string (djb2 modulo 2^31-1, in base 36). jq has
+# no hash builtin; floor keeps every step an exact integer below 2^53.
+def short_hash:
+  reduce explode[] as $c (5381; (. * 33 + $c) | . - ((. / 2147483647) | floor) * 2147483647)
+  | [recurse(if . >= 36 then (. / 36) | floor else empty end) | . % 36] | reverse
+  | map("0123456789abcdefghijklmnopqrstuvwxyz"[.:(. + 1)]) | join("");
+
+# The key of a test without an id. A plain ASCII description keeps its slug
+# ([a-z0-9-], at most 60 characters). A description the slug would lose part
+# of (Hebrew or other non-ASCII text, or one over 60 characters) gets a hash
+# of the whole description appended, so two such tests never share a key.
 def slug:
-  ascii_downcase | gsub("[^a-z0-9]+"; "-") | sub("^-+"; "") | sub("-+$"; "") | .[0:60];
+  (ascii_downcase | gsub("[^a-z0-9]+"; "-") | sub("^-+"; "") | sub("-+$"; "")) as $s
+  | if $s != "" and ($s | length) <= 60 and (explode | all(. < 128)) then $s
+    else [($s | .[0:50] | sub("-+$"; "")), short_hash] | map(select(. != "")) | join("-") end;
 
 # A stack frame inside app/integration_test, as integration_test/<path>:<line>:<col>.
 # Android (Dart VM): "#1  main.<fn> (file:///.../app/integration_test/suite_c_test.dart:508:7)"
