@@ -466,6 +466,17 @@ $$;
 create policy "brands_admin_insert" on brands
   for insert with check (public.is_admin());
 
+-- Contributors add brands unverified (issue #505, add-product-step-1-barcode.md
+-- §7.7). Any signed-in client (every install signs in anonymously, so every app
+-- user has the `authenticated` role) may insert a brand only with
+-- is_verified = false; an admin approves it later in the admin brands screen.
+-- Policies are OR'd, so admins still insert verified rows through
+-- brands_admin_insert, and a non-admin insert with is_verified = true is
+-- rejected. `anon` (no session) still cannot insert.
+-- Migration: supabase/migrations/20261223210000_add_brands_contributor_insert.sql (issue #505).
+create policy "brands_contributor_insert_unverified" on brands
+  for insert to authenticated with check (is_verified = false);
+
 create policy "brands_admin_update" on brands
   for update using (public.is_admin()) with check (public.is_admin());
 
