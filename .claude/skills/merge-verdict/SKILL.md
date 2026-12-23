@@ -178,6 +178,29 @@ Use C1 for an iOS `CANCELLED` flake and for a failed job you have reason to
 believe is a flake. Do not use it to retry a job that failed on a real code
 error (that PR is NOT READY, see the CI workflow section).
 
+**iOS capacity cancellation: say why, wait, then re-run only that job** (maintainer
+instruction, 2026-12-23). When the only non-green job is `Build iOS (no codesign)`
+cancelled because no macOS runner was available, do not re-run it straight away:
+every instant re-run joins the same queue and is cancelled again. Instead:
+
+1. **Confirm the reason.** The job's check-run annotation says "The job was not
+   acquired by Runner of type hosted even after multiple attempts":
+   `gh api repos/Maortz/allergy-detector/check-runs/<iOS job id>/annotations --jq '.[].message'`.
+   The iOS job id is `databaseId` in `gh run view $RUN --json jobs`.
+2. **Say so on the PR, once per cancelled attempt.** Post
+   `⏳ **CI WAITING (macOS runner capacity)** — \`Build iOS (no codesign)\` was cancelled on \`{sha}\` (run $RUN, attempt <N>): "<annotation>". No macOS runner was available; web and APK are unaffected. Waiting for a free runner, then only the iOS job will be re-run (no new commit).`
+   followed by the marker `<!-- ios-capacity:$RUN:<attempt> -->`. Skip the post if a comment with that marker exists.
+3. **Wait.** Re-run only when BOTH hold: the cancelled job finished at least 15
+   minutes ago (`completed_at` of the job), and no other CI run in the repo has an
+   iOS job `queued` or `in_progress` (check `gh run list --workflow CI --status queued`
+   and `--status in_progress`, then `gh run view <id> --json jobs`). Otherwise
+   leave it for the next pass; a queued iOS job of another PR is a reason to
+   wait, not to pile on.
+4. **Re-run only that job** (the web and APK results stay):
+   `gh run rerun $RUN --repo Maortz/allergy-detector --job <iOS job id>`.
+   Confirm with `gh run view $RUN --json attempt,status`, then post the
+   `CI RE-RUN` verdict below naming the iOS job.
+
 **Step C2 — empty commit (fallback only).** Use it only when C1 is not possible:
 no CI run exists for the current head, or `gh run rerun` is refused (HTTP 403, a
 token without the Actions permission) or finds no completed run. Push an empty
@@ -210,6 +233,7 @@ Verdict bodies:
 - `✅ **READY TO MERGE** — reviewed, all threads resolved, no conflicts, CI green.` followed by a new line with the marker `<!-- merge-verdict:READY:<headRefOid> -->`. Phase D reads the marker to time the quiet window, so never omit it.
 - `✅ **READY — awaiting maintainer** — <reason>.` followed by the same marker. Use it instead of the plain READY body when the PR passes every gate but Phase D must not merge it (see step 6, condition 5).
 - `🔄 **CI RE-RUN** — review passed, no conflicts; the failed/cancelled job(s) on \`{sha}\` (<job names>, e.g. an iOS runner flake) were re-run as attempt <N> with \`gh run rerun --failed\`; no new commit, the head and review stay valid. Not ready until it goes green.` (Step C1.)
+- `⏳ **CI WAITING (macOS runner capacity)** — … ` with the marker `<!-- ios-capacity:<run id>:<attempt> -->`: the full text is in Step C1 ("iOS capacity cancellation"). Not ready until the iOS job has been re-run and is green.
 - `🔄 **CI RE-TRIGGERED** — review passed, no conflicts; CI was missing/stale/failed and could not be re-run, so an empty commit was pushed (new head \`{new sha}\`), fresh run queued. Not ready until it goes green and the new head is re-reviewed.` (Step C2, fallback only.)
 - `⏳ **NOT READY (mergeability unknown)** — review passed and CI is green on head \`{sha}\`, but GitHub has not yet computed mergeability. Re-check next cycle.`
 - `❌ **NOT READY (conflicts)** — branch has merge conflicts with master; rebase or merge master in before CI can run / it can merge.`
@@ -288,6 +312,9 @@ PR    | Title                  | Verdict
 Verdict values:
 - `🔀 AUTO-MERGED` — Phase D merged it this pass.
 - `✅ READY` — passed review + conflict gates and CI already green on head SHA. Add `(quiet window: <N> min left)` or `(awaiting maintainer: <question>)` when Phase D did not merge it.
+- `⏳ CI waiting (macOS runner capacity)` — passed review + conflict gates; the
+  iOS job was cancelled for lack of a macOS runner, the reason is commented and
+  only that job will be re-run once a runner is free.
 - `🔄 CI re-run (pending)` — passed review + conflict gates; the failed or
   cancelled job(s) of the run on the current head were re-run (Step C1), no new
   commit.
