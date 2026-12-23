@@ -98,8 +98,9 @@ ReportImageFormat? sniffReportImageFormat(Uint8List bytes) {
 ///   else: COM, EXIF and XMP (APP1), JFXX thumbnails (APP0), MPF (APP2),
 ///   IPTC (APP13), C2PA (APP11), every other APPn, DNL, TEM, unknown
 ///   segments, and all bytes after the first EOI.
-///   When the header's first EXIF APP1 (the first that starts with `Exif\0`,
-///   the only one the engine reads) had an Orientation other than 1, a
+///   When the header's first EXIF APP1 (the first that starts with `Exif\0`
+///   and has data after its pad byte, the only one the engine reads) had an
+///   Orientation other than 1, a
 ///   minimal EXIF segment with only that tag is written back, so the photo
 ///   is not shown rotated. Hierarchical JPEG (DHP, EXP, differential SOFn),
 ///   which no platform decoder reads, is unsupported.
@@ -113,7 +114,9 @@ ReportImageFormat? sniffReportImageFormat(Uint8List bytes) {
 ///   the rendering chunks `gAMA`, `cHRM`, `sRGB`, `iCCP`, `sBIT`, `cICP`,
 ///   `tRNS`, `bKGD` and `pHYs` only once each, before `IDAT`, in their
 ///   specified place, with a valid CRC and at the exact size the colour type
-///   defines (`iCCP` at most 1 MiB, its profile name rewritten); otherwise
+///   defines (`iCCP` at most 1 MiB, its profile name rewritten; a greyscale
+///   or RGB `tRNS` rewritten with each sample masked to the bit depth, as
+///   decoders read it); otherwise
 ///   they are dropped. Drops every other chunk (text, `eXIf`, `tIME`, C2PA,
 ///   APNG frames, private chunks) and any bytes after `IEND`.
 /// - WebP: a simple file keeps only its `VP8 ` or `VP8L` chunk, which is all
@@ -371,10 +374,14 @@ Uint8List _stripJpeg(Uint8List bytes) {
         seenOther = true;
         adobe = _jpegSegment(
             _app14, Uint8List.sublistView(payload, 0, _adobeLength));
-      } else if (marker == _app1 && !seenExif && _startsWith(payload, _exifId)) {
+      } else if (marker == _app1 &&
+          !seenExif &&
+          payload.length > _exifHeader.length &&
+          _startsWith(payload, _exifId)) {
         // EXIF (like XMP and every other APP1) is dropped; its Orientation
         // is written back below. The engine reads it only from the first
-        // APP1 that starts with `Exif\0`, so later ones are not looked at.
+        // APP1 that starts with `Exif\0` and has data after the pad byte (it
+        // skips an empty one), so later ones are not looked at.
         seenExif = true;
         orientation = _exifOrientation(payload);
       }
@@ -677,7 +684,12 @@ Uint8List _stripPng(Uint8List bytes) {
             !seen.contains(type) &&
             _isKeptPngAncillary(type, data, header!, paletteEntries,
                 afterPalette: seen.contains('PLTE'))) {
-          out.add(type == 'iCCP' ? _renamedIccp(data) : chunk);
+          out.add(switch (type) {
+            'iCCP' => _renamedIccp(data),
+            'tRNS' when header.colourType != 3 =>
+              _maskedTrns(chunk, data, header.bitDepth),
+            _ => chunk,
+          });
           seen.add(type);
         }
         continue;
@@ -738,9 +750,10 @@ bool _isKeptPngAncillary(
     'sBIT' => !afterPalette &&
         n == const {0: 1, 2: 3, 3: 3, 4: 2, 6: 4}[colourType] &&
         data.every((b) => b >= 1 && b <= (colourType == 3 ? 8 : header.bitDepth)),
+    // Any sample value: decoders mask it to the bit depth (see _maskedTrns).
     'tRNS' => switch (colourType) {
-        0 => samples(1),
-        2 => samples(3),
+        0 => n == 2,
+        2 => n == 6,
         3 => n >= 1 && n <= paletteEntries,
         _ => false, // forbidden with an alpha channel
       },
@@ -780,6 +793,23 @@ Uint8List _renamedIccp(Uint8List data) => _pngChunk('iCCP', [
       ..._iccpName.codeUnits, 0, 0, // name, NUL, compression method
       ...Uint8List.sublistView(data, _iccpStream(data)!),
     ]);
+
+/// A greyscale or RGB `tRNS` [chunk] with each two-byte sample of [data]
+/// masked to [bitDepth], as the PNG specification tells decoders to read it
+/// (the engine does): a new chunk and CRC when a high bit was set, else
+/// [chunk] itself (always at 16 bits).
+Uint8List _maskedTrns(Uint8List chunk, Uint8List data, int bitDepth) {
+  final mask = (1 << bitDepth) - 1;
+  final masked = Uint8List(data.length);
+  var changed = false;
+  for (var k = 0; k < data.length; k += 2) {
+    final sample = data[k] << 8 | data[k + 1];
+    changed |= sample & mask != sample;
+    masked[k] = (sample & mask) >> 8;
+    masked[k + 1] = sample & mask & 0xFF;
+  }
+  return changed ? _pngChunk('tRNS', masked) : chunk;
+}
 
 /// A PNG chunk: length, [type], [data], CRC.
 Uint8List _pngChunk(String type, List<int> data) {

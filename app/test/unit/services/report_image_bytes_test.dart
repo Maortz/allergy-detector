@@ -133,6 +133,17 @@ List<int> _ihdr({int colourType = 2, int bitDepth = 8}) => _pngChunk(
 final _idat = _pngChunk('IDAT', [0x78, 0x9C, 9, 8, 7]);
 final _iend = _pngChunk('IEND', []);
 
+/// The chunks of a real 2x1 PNG: IHDR, [beforeIdat], one IDAT holding [row]
+/// (filter byte and samples), IEND.
+List<List<int>> _realPng(int colourType, int bitDepth, List<int> row,
+        List<List<int>> beforeIdat) =>
+    [
+      _ihdr(colourType: colourType, bitDepth: bitDepth),
+      ...beforeIdat,
+      _pngChunk('IDAT', zlib.encode(row)),
+      _iend,
+    ];
+
 Uint8List _png(List<List<int>> chunks) =>
     Uint8List.fromList([..._pngSignature, for (final c in chunks) ...c]);
 
@@ -405,6 +416,43 @@ void main() {
         ]));
         expect(await _decodedSize(input), (4, 6));
         expect(await _decodedSize(out), (4, 6));
+      });
+
+      // Seventh review of #606: the engine skips an EXIF APP1 with no TIFF
+      // data after `Exif\0` and its pad byte, and reads the next one.
+      for (final (name, header) in [
+        (r'Exif\0\0', [...'Exif'.codeUnits, 0, 0]),
+        (r'Exif\0', [...'Exif'.codeUnits, 0]),
+      ]) {
+        test('a bare $name first APP1 does not hide a second one with 6',
+            () async {
+          final input = _realJpegWith(
+              [_segment(0xE1, header), _exifApp1(orientation: 6)]);
+          expect(_contains(input, _secret.codeUnits), isTrue);
+
+          final out = stripReportImageMetadata(input, ReportImageFormat.jpeg);
+
+          expect(_contains(out, _secret.codeUnits), isFalse);
+          expect(out, _realJpegWith([
+            [0xFF, 0xE1, 0x00, 0x22, ...'Exif'.codeUnits, 0, 0, ..._minimalTiff(6)],
+          ]));
+          expect(await _decodedSize(input), (4, 6));
+          expect(await _decodedSize(out), (4, 6));
+        });
+      }
+
+      test(r'an Exif\0\0M first APP1 (one TIFF byte) still hides a later one',
+          () async {
+        final input = _realJpegWith([
+          _segment(0xE1, [...'Exif'.codeUnits, 0, 0, 0x4D]),
+          _exifApp1(orientation: 6),
+        ]);
+
+        final out = stripReportImageMetadata(input, ReportImageFormat.jpeg);
+
+        expect(out, _realJpeg);
+        expect(await _decodedSize(input), (6, 4));
+        expect(await _decodedSize(out), (6, 4));
       });
     });
 
@@ -832,7 +880,6 @@ void main() {
         ('iCCP with an empty name', 3, [_pngChunk('iCCP', [0, 0, 0x78, 0x9C])], []),
         ('iCCP over 1 MiB', 3, [_pngChunk('iCCP', [0x41, 0, 0, 0x78, 0x9C, ...List.filled(1 << 20, 0)])], []),
         ('a bad CRC', 3, [_pngChunk('gAMA', [0, 0, 0xB1, 0x8F], crc: 0)], []),
-        ('tRNS in an RGB image with a sample above 8 bits', 2, [], [_pngChunk('tRNS', [1, 0, 0, 0, 0, 0])]),
         ('tRNS of 8 bytes in an RGB image', 2, [], [_pngChunk('tRNS', [0, 0, 0, 0, 0, 0, ...gps.take(2)])]),
         ('tRNS in an RGBA image', 6, [], [_pngChunk('tRNS', [0, 0, 0, 0, 0, 0])]),
         ('bKGD of 2 bytes in an RGB image', 2, [], [_pngChunk('bKGD', [0, 1])]),
@@ -910,16 +957,6 @@ void main() {
     // does not read (here GPS text) are gone.
     group('a palette the engine cuts or ignores is rewritten, not refused', () {
       final gps = _secret.codeUnits; // 21 bytes: 7 palette entries
-      /// A real 2x1 PNG: IHDR, [beforeIdat], one IDAT holding [row] (filter
-      /// byte and samples), IEND.
-      List<List<int>> realPng(int colourType, int bitDepth, List<int> row,
-              List<List<int>> beforeIdat) =>
-          [
-            _ihdr(colourType: colourType, bitDepth: bitDepth),
-            ...beforeIdat,
-            _pngChunk('IDAT', zlib.encode(row)),
-            _iend,
-          ];
       // 16 distinct colours.
       final colours = [
         for (var k = 0; k < 16; k++) ...[k * 16, 255 - k * 16, 64 + k],
@@ -935,13 +972,13 @@ void main() {
       ]) {
         test('$name: the palette is cut to 2^bit depth', () async {
           final kept = colours.sublist(0, 3 * keptEntries);
-          final input = _png(realPng(
+          final input = _png(_realPng(
               3, bitDepth, row, [_pngChunk('PLTE', [...kept, ...extra])]));
           expect(_contains(input, gps), isTrue);
 
           final out = stripReportImageMetadata(input, ReportImageFormat.png);
 
-          expect(out, _png(realPng(3, bitDepth, row, [_pngChunk('PLTE', kept)])));
+          expect(out, _png(_realPng(3, bitDepth, row, [_pngChunk('PLTE', kept)])));
           expect(_contains(out, gps), isFalse);
           expect(await _decodedPixels(out), await _decodedPixels(input));
         });
@@ -953,12 +990,12 @@ void main() {
       ]) {
         test('a PLTE in a $name image is dropped', () async {
           final input =
-              _png(realPng(colourType, 8, row, [_pngChunk('PLTE', gps)]));
+              _png(_realPng(colourType, 8, row, [_pngChunk('PLTE', gps)]));
           expect(_contains(input, gps), isTrue);
 
           final out = stripReportImageMetadata(input, ReportImageFormat.png);
 
-          expect(out, _png(realPng(colourType, 8, row, [])));
+          expect(out, _png(_realPng(colourType, 8, row, [])));
           expect(_contains(out, gps), isFalse);
           expect(await _decodedPixels(out), await _decodedPixels(input));
         });
@@ -978,6 +1015,41 @@ void main() {
           _idat, _iend,
         ]));
       });
+    });
+
+    // Seventh review of #606: below 16 bits, decoders must mask the unused
+    // high bits of a greyscale or RGB tRNS sample (the engine does), so the
+    // chunk is kept, rewritten with the masked samples, not dropped.
+    group('a greyscale or RGB tRNS with high bits set is masked, not dropped',
+        () {
+      // (name, colour type, bit depth, row: a transparent pixel then an
+      // opaque one, tRNS as written, tRNS masked)
+      for (final (name, colourType, bitDepth, row, trns, masked) in [
+        ('1-bit greyscale', 0, 1, [0, 0x40], [0x47, 0], [0, 0]),
+        ('2-bit greyscale', 0, 2, [0, 0x30], [0x47, 0], [0, 0]),
+        ('4-bit greyscale', 0, 4, [0, 0x0F], [0x47, 0], [0, 0]),
+        ('8-bit greyscale', 0, 8, [0, 0, 0xFF], [0x47, 0], [0, 0]),
+        (
+          '8-bit RGB', 2, 8, [0, 255, 0, 0, 0, 255, 0],
+          [0x47, 0xFF, 0x50, 0, 0x53, 0], [0, 0xFF, 0, 0, 0, 0],
+        ),
+      ]) {
+        test('$name: drawn the same before and after', () async {
+          final input = _png(_realPng(
+              colourType, bitDepth, row, [_pngChunk('tRNS', trns)]));
+
+          final out = stripReportImageMetadata(input, ReportImageFormat.png);
+
+          expect(out, _png(_realPng(
+              colourType, bitDepth, row, [_pngChunk('tRNS', masked)])));
+          final pixels = await _decodedPixels(input);
+          expect(pixels[3], 0); // the first pixel is transparent
+          expect(pixels[7], 255);
+          expect(await _decodedPixels(out), pixels);
+          // A masked file is already in its final form.
+          expect(stripReportImageMetadata(out, ReportImageFormat.png), out);
+        });
+      }
     });
 
     test('a PNG without IEND is unsupported', () {
