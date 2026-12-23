@@ -5,9 +5,10 @@ description: >
   merge. Triggers on /merge-verdict, "which PRs are ready to merge", "check
   merge readiness", "give merge verdict", or when asked to audit open PRs for
   merge eligibility. First audits the review gate (reviewed + threads resolved)
-  for every PR; then, for review-passing PRs lacking a green CI run, pushes an
-  empty commit to re-trigger CI; finally auto-merges at most one pipeline PR that
-  has stayed READY through a 60-minute quiet window. Never approves.
+  for every PR; then, for review-passing PRs lacking a green CI run, re-runs the
+  failed or cancelled CI jobs (an empty commit only when no re-run is possible);
+  finally auto-merges at most one pipeline PR that has stayed READY through a
+  60-minute quiet window. Never approves.
 ---
 
 # Merge Verdict
@@ -18,13 +19,17 @@ Three phases:
 
 1. **Audit the review gate** for every open PR (read-only).
 2. **Re-trigger CI** for PRs that pass review but have no current green CI run.
-   This pushes an empty commit to each affected PR branch to fire a new run.
+   Preferred: `gh run rerun <run id> --failed` re-runs only the failed or
+   cancelled jobs of the run on the current head. It adds no commit, so the head
+   SHA, the review marker and a READY marker all stay valid. Fallback only when
+   no re-run is possible (no run exists on the current head, or the re-run is
+   refused): push an empty commit to the PR branch to fire a new run.
 3. **Auto-merge (Phase D)** at most one PR per pass, only when it meets every
    condition in step 6, including the quiet window.
 
 Never approve or request-changes, and never merge outside Phase D. The only
-writes this skill performs are: verdict comments on PRs, empty commits on PR
-branches, and the single Phase D squash-merge.
+writes this skill performs are: verdict comments on PRs, CI re-runs, empty
+commits on PR branches (fallback only), and the single Phase D squash-merge.
 
 ## Gates
 
@@ -60,7 +65,7 @@ gates) is a candidate for re-trigger.
 ## The CI workflow
 
 - Gating workflow: **CI** (`.github/workflows/ci.yml`), always enabled (repo is public, GitHub-hosted runners). **All three jobs are required checks:** `Analyze, Test & Build (web)`, `Build debug APK`, and `Build iOS (no codesign)`. Every PR must keep the iOS build compiling.
-- Triggers on `pull_request`/`push` to `master` — no `workflow_dispatch`. The only way to fire it for a PR is a new commit on the PR branch (`synchronize` event), which is why Phase C pushes an empty commit.
+- Triggers on `pull_request`/`push` to `master` — no `workflow_dispatch`. A completed run on the current head can be re-run with `gh run rerun <run id> --failed` (the maintainer gave the token the Actions read-and-write permission on 2026-12-23; a re-run works and creates attempt 2 of the same run). Only a head with no run at all needs a new commit (`synchronize` event); Phase C pushes an empty commit as the fallback.
 - **iOS `CANCELLED` ≠ iOS `FAILURE`.** macOS runners are capacity-constrained; when none is acquired the iOS job is cancelled with no steps run (check-run annotation: "The job was not acquired by Runner of type hosted even after multiple attempts"). Treat that as an infra flake: the PR is a **re-trigger candidate**, never READY and never NOT READY for code reasons. An iOS `FAILURE` (a step actually failed) is a real code problem: NOT READY.
 
 ## Steps
@@ -128,7 +133,7 @@ First apply the **conflict gate**. Read `mergeable` from step 1 (or
 `gh pr view <n> --json mergeable`):
 - `CONFLICTING` → **NOT READY (conflicts)**. Record it and do nothing else — it
   is never a CI re-trigger candidate (CI can't help a conflicted branch; it needs
-  master merged in first). Re-triggering would also waste an empty commit.
+  master merged in first). Re-triggering would also waste a CI run.
 - `UNKNOWN` → GitHub is still computing mergeability. Skip as a candidate this
   pass and re-check next cycle.
 - `MERGEABLE` → eligible to continue.
@@ -149,11 +154,38 @@ workflow.
 
 ### 4 — Phase C: re-trigger CI
 
-Only run this when Phase B found ≥1 candidate.
+Only run this when Phase B found ≥1 candidate. Never re-trigger a run that is
+still `queued` or `in_progress` (wait for it); only a **completed** run can be
+re-run.
+
+**Step C1 — re-run (preferred).** Find the run on the current head and re-run
+only its failed or cancelled jobs. No commit is created, so `headRefOid`, the
+review marker and any READY marker stay valid and no re-review is needed:
 
 ```bash
-# For each candidate PR, push an empty commit via the Git refs API
-# (no local checkout / working-tree churn). Same tree → empty commit.
+SHA=$(gh pr view <n> --repo Maortz/allergy-detector --json headRefOid -q .headRefOid)
+# the newest completed CI run for exactly this head SHA
+RUN=$(gh run list --repo Maortz/allergy-detector --workflow CI --commit $SHA \
+        --json databaseId,status --jq '[.[] | select(.status=="completed")][0].databaseId')
+gh run rerun $RUN --repo Maortz/allergy-detector --failed
+```
+
+Then confirm the run moved to a new attempt: `gh run view $RUN --json attempt,status`
+(attempt 2 or higher, status `queued`/`in_progress`/`pending`). Only the failed or
+cancelled jobs run again; the green web and APK jobs keep their results.
+
+Use C1 for an iOS `CANCELLED` flake and for a failed job you have reason to
+believe is a flake. Do not use it to retry a job that failed on a real code
+error (that PR is NOT READY, see the CI workflow section).
+
+**Step C2 — empty commit (fallback only).** Use it only when C1 is not possible:
+no CI run exists for the current head, or `gh run rerun` is refused (HTTP 403, a
+token without the Actions permission) or finds no completed run. Push an empty
+commit via the Git refs API (no local checkout / working-tree churn). Same tree
+→ empty commit. It advances `headRefOid`, so the PR needs a fresh review marker
+(a tree-identity re-review is enough) before it can be READY:
+
+```bash
 SHA=$(gh pr view <n> --repo Maortz/allergy-detector --json headRefOid -q .headRefOid)
 BRANCH=$(gh pr view <n> --repo Maortz/allergy-detector --json headRefName -q .headRefName)
 TREE=$(gh api repos/Maortz/allergy-detector/commits/$SHA --jq .commit.tree.sha)
@@ -177,7 +209,8 @@ carries an identical verdict, skip the post.
 Verdict bodies:
 - `✅ **READY TO MERGE** — reviewed, all threads resolved, no conflicts, CI green.` followed by a new line with the marker `<!-- merge-verdict:READY:<headRefOid> -->`. Phase D reads the marker to time the quiet window, so never omit it.
 - `✅ **READY — awaiting maintainer** — <reason>.` followed by the same marker. Use it instead of the plain READY body when the PR passes every gate but Phase D must not merge it (see step 6, condition 5).
-- `🔄 **CI RE-TRIGGERED** — review passed, no conflicts; CI was missing/stale/failed, fresh run queued. Not ready until it goes green.`
+- `🔄 **CI RE-RUN** — review passed, no conflicts; the failed/cancelled job(s) on \`{sha}\` (<job names>, e.g. an iOS runner flake) were re-run as attempt <N> with \`gh run rerun --failed\`; no new commit, the head and review stay valid. Not ready until it goes green.` (Step C1.)
+- `🔄 **CI RE-TRIGGERED** — review passed, no conflicts; CI was missing/stale/failed and could not be re-run, so an empty commit was pushed (new head \`{new sha}\`), fresh run queued. Not ready until it goes green and the new head is re-reviewed.` (Step C2, fallback only.)
 - `⏳ **NOT READY (mergeability unknown)** — review passed and CI is green on head \`{sha}\`, but GitHub has not yet computed mergeability. Re-check next cycle.`
 - `❌ **NOT READY (conflicts)** — branch has merge conflicts with master; rebase or merge master in before CI can run / it can merge.`
 - `❌ **NOT READY (review)** — <reason: "no review yet" / "<N> unresolved blocking thread(s): <brief description — include whether agent replied with reasoning or thread is fully unaddressed>">`
@@ -255,8 +288,12 @@ PR    | Title                  | Verdict
 Verdict values:
 - `🔀 AUTO-MERGED` — Phase D merged it this pass.
 - `✅ READY` — passed review + conflict gates and CI already green on head SHA. Add `(quiet window: <N> min left)` or `(awaiting maintainer: <question>)` when Phase D did not merge it.
+- `🔄 CI re-run (pending)` — passed review + conflict gates; the failed or
+  cancelled job(s) of the run on the current head were re-run (Step C1), no new
+  commit.
 - `🔄 CI re-triggered (pending)` — passed review + conflict gates, CI was
-  missing/stale/failed, a fresh run was queued this run.
+  missing or could not be re-run, so an empty commit queued a fresh run
+  (Step C2, fallback).
 - `⏳ mergeability unknown` — review passed, CI green, but `mergeable == UNKNOWN`; re-check next cycle.
 - `❌ conflicts: needs rebase` — `mergeable == CONFLICTING`; needs master merged in
   before CI runs or it can merge (handled by the review-response loop, not here).
@@ -267,8 +304,15 @@ Verdict values:
 
 - Never approve, request-changes, or edit application code. Never merge
   except through Phase D, and never more than one PR per pass.
-- The only writes allowed: verdict comments on PRs, empty commits on candidate
-  PR branches, and the Phase D squash-merge with its comment. Nothing else.
-- Pushing an empty commit advances `headRefOid`; if branch protection has
-  "dismiss stale reviews" enabled this re-opens the review gate next run. That
-  is acceptable — the PR simply isn't READY until re-reviewed.
+- The only writes allowed: verdict comments on PRs, `gh run rerun --failed` on
+  candidate PRs' completed runs, empty commits on candidate PR branches (the C2
+  fallback only), and the Phase D squash-merge with its comment. Nothing else.
+- Prefer the re-run: it leaves `headRefOid` untouched, so the review marker and a
+  READY marker stay valid and the quiet window does not restart. Pushing an
+  empty commit advances `headRefOid`, invalidates the review marker (a
+  tree-identity re-review is then needed) and restarts the quiet window; if
+  branch protection has "dismiss stale reviews" enabled this also re-opens the
+  review gate next run. That is acceptable for the fallback — the PR simply isn't
+  READY until re-reviewed.
+- Re-run only completed runs. A run that is `queued` or `in_progress` is left
+  alone, and a job that failed on a real code error is never re-run (NOT READY).
