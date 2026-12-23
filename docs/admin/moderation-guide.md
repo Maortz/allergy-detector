@@ -14,6 +14,7 @@ https://app.supabase.com/project/fxtdpzdzdiseabxteokd
 ### Resolving a Report
 1. Open the report row
 2. Review the `type`, `message`, and associated `product_id`
+   - If `image_path` is set, the reporter attached a photo (see [Report Images](#report-images))
 3. If the report is valid:
    - Update the product data as needed (allergens, name, brand, etc.) in `products` or `product_allergens`
    - Set `resolved = true` on the report
@@ -29,6 +30,15 @@ https://app.supabase.com/project/fxtdpzdzdiseabxteokd
 | `other` | אחר | Review manually |
 
 Reports filed before issue #509 were converted by `supabase/migrations/20261221000000_replace_feedback_type_values.sql`: `allergen_missing` and `allergen_wrong` became `allergens_wrong`, and `product_info_wrong` became `ingredients_wrong`.
+
+### Report Images
+A photo attached to a report (issue #582) is stored in the private Storage bucket `report-images`. The report's `image_path` column holds its path inside that bucket, `<reporter user id>/<file>`.
+
+- **To view it:** go to **Storage** > `report-images` and open the reporter's folder (the first part of `image_path`), or create a signed URL for the object there. The bucket is private, so the image has no public URL.
+- **Access:** the app can only upload, and only into the reporter's own folder. Only admins (`profiles.is_admin`) can read the images through the API. Nobody can change or delete them except through the dashboard or the service role.
+- **Limits:** 5 MB per image; JPEG, PNG, WebP or HEIC/HEIF only. The app downscales photos to at most 1600 px before uploading.
+- **Removing an image** (for example, one that shows a person): delete the object in **Storage** and clear `image_path` on the report.
+- Reports filed before #582, and reports sent without a photo, have `image_path = null`.
 
 ## Product Management
 

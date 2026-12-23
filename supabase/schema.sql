@@ -60,6 +60,9 @@ create table feedback_reports (
   product_id uuid not null references products(id),
   type feedback_type not null default 'other',
   message text,
+  -- Object path in the private report-images Storage bucket
+  -- (<auth.uid()>/<file>); null when the report has no image (issue #582).
+  image_path text,
   submitted_at timestamptz not null default now(),
   resolved boolean not null default false
 );
@@ -527,3 +530,40 @@ exception
     raise notice 'cron schema unavailable — skipping purge schedule';
 end;
 $$;
+
+-- ---------------------------------------------------------------------------
+-- Report images (issue #582, report-issue.md §7.3).
+--
+-- The image a user attaches to a product report is uploaded to the private
+-- `report-images` bucket at `<auth.uid()>/<file>`; feedback_reports.image_path
+-- holds that path. 5 MB per object, image types only (the app downscales to at
+-- most 1600 px, quality 85, before upload).
+--
+-- Any signed-in user (every install signs in anonymously: the `authenticated`
+-- role) may upload into its own folder only. Only admins may read the images.
+-- No update/delete policy: only the service role can change or remove them.
+--
+-- Migration: supabase/migrations/20261223000000_add_report_images.sql.
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values (
+  'report-images',
+  'report-images',
+  false,
+  5242880,
+  array['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif']
+)
+on conflict (id) do update
+  set public = excluded.public,
+      file_size_limit = excluded.file_size_limit,
+      allowed_mime_types = excluded.allowed_mime_types;
+
+create policy "report_images_owner_insert" on storage.objects
+  for insert to authenticated
+  with check (
+    bucket_id = 'report-images'
+    and (storage.foldername(name))[1] = (select auth.uid()::text)
+  );
+
+create policy "report_images_admin_read" on storage.objects
+  for select to authenticated
+  using (bucket_id = 'report-images' and public.is_admin());
