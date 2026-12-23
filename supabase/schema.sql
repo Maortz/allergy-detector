@@ -240,6 +240,35 @@ create policy "pending_reviews updatable"
   using (true)
   with check (true);
 
+-- Community insight cards (issue #614, community-hub.md §4.6 / §6.2).
+--
+-- One row per published "טיפ השבוע" (weekly_tip) or "דיון פעיל"
+-- (active_discussion) card; the hub shows the newest row per type, hence the
+-- (type, published_at desc) index. target_url is the §6.1 targetUrl, unused
+-- while the cards are non-tappable (§7.2).
+--
+-- Public read for anon and authenticated. No insert/update/delete policy:
+-- rows are written with the service role (SQL Editor), not from the app.
+--
+-- Migration: supabase/migrations/20261223200000_add_community_insights.sql (issue #614).
+create table community_insights (
+  id uuid primary key default gen_random_uuid(),
+  type text not null check (type in ('weekly_tip', 'active_discussion')),
+  title text not null,
+  body text not null,
+  target_url text,
+  published_at timestamptz not null default now()
+);
+
+create index idx_community_insights_type_published
+  on community_insights (type, published_at desc);
+
+alter table community_insights enable row level security;
+
+create policy "community_insights_public_read"
+  on community_insights
+  for select to anon, authenticated using (true);
+
 -- ---------------------------------------------------------------------------
 -- Auth foundation (issue #79) — user-owned tables + RLS.
 --
