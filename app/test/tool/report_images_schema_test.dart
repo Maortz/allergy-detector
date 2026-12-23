@@ -14,11 +14,14 @@
 // that hides a statement from the replay). It fails closed: SQL it does not
 // model (dynamic `execute` in a file that touches storage, `E'...'` strings,
 // `U&` escapes, comment markers inside string literals or quoted identifiers,
-// `standard_conforming_strings`, an unparsed policy or bucket statement)
-// fails with "unsupported construct, extend the test" instead of being
-// skipped. It does not defend against malicious SQL authored by a repo
-// committer, who could as well edit or delete this test. The check of the live
-// database is the schema parity script plus the human migration review.
+// non-ASCII text outside string literals and comments, a dollar quote right
+// after a `$n` parameter, `standard_conforming_strings`, a bucket id that is
+// not a plain string literal, an unparsed policy or bucket statement) fails
+// with "unsupported construct, extend the test" instead of being skipped. A
+// `--` comment ends at `\r` or `\n`, as in Postgres. It does not defend
+// against malicious SQL authored by a repo committer, who could as well edit
+// or delete this test. The check of the live database is the schema parity
+// script plus the human migration review.
 import 'dart:io';
 
 import 'package:app/services/feedback_service.dart';
@@ -34,9 +37,14 @@ const _migrationPath =
 /// policy beyond its bucket. None today.
 const _orAllowedPolicies = <String>{};
 
+/// [sql] with CRLF and a lone CR turned into LF. Postgres ends a `--`
+/// comment at either `\r` or `\n`, so every reader here sees the same lines.
+String _unixLines(String sql) =>
+    sql.replaceAll('\r\n', '\n').replaceAll('\r', '\n');
+
 /// [sql] without `--` comments, with every whitespace run collapsed to one
 /// space, so formatting differences do not matter.
-String _normalized(String sql) => sql
+String _normalized(String sql) => _unixLines(sql)
     .replaceAll(RegExp(r'--[^\n]*'), '')
     .replaceAll(RegExp(r'\s+'), ' ')
     .trim();
@@ -61,11 +69,12 @@ class _UnsupportedSql implements Exception {
 ///
 /// Throws [_UnsupportedSql] for what the replays do not model (see the file
 /// header): `E'...'` strings, `U&` escapes, comment markers inside a string
-/// literal or quoted identifier, `standard_conforming_strings`, and dynamic
-/// `execute` (any in a file that mentions `storage`; elsewhere anything but
+/// literal or quoted identifier, non-ASCII text outside string literals and
+/// comments, `standard_conforming_strings`, and dynamic `execute` (any in a
+/// file that mentions `storage`; elsewhere anything but
 /// `execute '<one string literal>'`, which the replay reads as is).
 String _canonical(String sql, [String file = 'sql']) {
-  final canonical = _withoutComments(sql, file)
+  final canonical = _withoutComments(_unixLines(sql), file)
       .toLowerCase()
       .replaceAllMapped(RegExp(r'"([a-z_][a-z0-9_$]*)"'), (m) => m[1]!)
       .replaceAll(RegExp(r'\s+'), ' ')
@@ -95,12 +104,19 @@ String _canonical(String sql, [String file = 'sql']) {
 bool _isIdentChar(String s, int at) =>
     at >= 0 && at < s.length && RegExp(r'[A-Za-z0-9_$]').hasMatch(s[at]);
 
+/// Whether [s] has a character outside ASCII.
+bool _hasNonAscii(String s) => s.codeUnits.any((u) => u > 0x7F);
+
 /// [sql] with its `--` and (nested) `/* */` comments replaced by a space,
 /// read the way Postgres reads them: never inside a string literal, a quoted
 /// identifier or a dollar-quoted body (whose text is read the same way, as
-/// the function or `do` body it is). Throws [_UnsupportedSql] for an
-/// `E'...'` string, a `U&` escape, a comment marker inside a string literal
-/// or quoted identifier, and anything unterminated.
+/// the function or `do` body it is); a `--` comment ends at `\r` or `\n`.
+/// Throws [_UnsupportedSql] for an `E'...'` string, a `U&` escape, a comment
+/// marker inside a string literal or quoted identifier, a non-ASCII
+/// character outside a string literal or comment (Postgres reads non-ASCII
+/// letters as identifier and dollar-quote tag characters, this lexer does
+/// not), a dollar quote right after a `$n` parameter, and anything
+/// unterminated.
 String _withoutComments(String sql, String file) {
   Never unsupported(String what) => throw _UnsupportedSql(file, what);
   const markers = ['--', '/*', '*/'];
@@ -109,7 +125,7 @@ String _withoutComments(String sql, String file) {
   while (i < sql.length) {
     final c = sql[i];
     if (sql.startsWith('--', i)) {
-      final newline = sql.indexOf('\n', i);
+      final newline = sql.indexOf(RegExp(r'[\r\n]'), i);
       i = newline < 0 ? sql.length : newline;
       out.write(' ');
     } else if (sql.startsWith('/*', i)) {
@@ -155,7 +171,8 @@ String _withoutComments(String sql, String file) {
       if (close < 0) unsupported('an unterminated quoted identifier');
       final identifier = sql.substring(i, close + 1);
       if ((close + 1 < sql.length && sql[close + 1] == '"') ||
-          markers.any(identifier.contains)) {
+          markers.any(identifier.contains) ||
+          _hasNonAscii(identifier)) {
         unsupported('the quoted identifier $identifier');
       }
       out.write(identifier);
@@ -168,6 +185,11 @@ String _withoutComments(String sql, String file) {
         '\'"'.contains(sql[i + 1])) {
       unsupported('a U& Unicode escape');
     } else if (c == r'$' && !_isIdentChar(sql, i - 1)) {
+      // `$1$a$`: Postgres reads the parameter `$1`, then starts a `$a$`
+      // quote, where this lexer would see one identifier-like run.
+      if (RegExp(r'\$[0-9]+\$').matchAsPrefix(sql, i) != null) {
+        unsupported(r'a dollar quote right after a $n parameter');
+      }
       final tag =
           RegExp(r'\$(?:[A-Za-z_][A-Za-z0-9_]*)?\$').matchAsPrefix(sql, i);
       if (tag == null) {
@@ -184,6 +206,10 @@ String _withoutComments(String sql, String file) {
         ..write(delimiter);
       i = close + delimiter.length;
     } else {
+      if (_hasNonAscii(c)) {
+        unsupported('the non-ASCII character "$c" outside a string literal '
+            'or comment');
+      }
       out.write(c);
       i++;
     }
@@ -341,6 +367,17 @@ class _Cursor {
 Map<String, _Policy> _replayStoragePolicies(Map<String, String> files) {
   final policies = <String, _Policy>{};
   for (final MapEntry(key: source, value: sql) in files.entries) {
+    // The expression readers ([_bucketOf], [_closing]) skip only '...'
+    // strings: a dollar quote or a quoted identifier holding
+    // ` and bucket_id = 'x' and ` would look like a bucket filter.
+    String? expression(String? e) {
+      if (e != null && (e.contains(r'$') || e.contains('"'))) {
+        throw _UnsupportedSql(source, 'a dollar quote or quoted identifier '
+            'in the policy expression ($e)');
+      }
+      return e;
+    }
+
     for (final m in RegExp(r'\b(create|alter|drop) policy\b[^;]*;?')
         .allMatches(sql)) {
       final stmt = m.group(0)!;
@@ -368,9 +405,10 @@ Map<String, _Policy> _replayStoragePolicies(Map<String, String> files) {
               ? c.last![1]!
               : 'all';
           final roles = c.roles() ?? {'public'};
-          final using = c.take('using(?= ?\\()') ? c.parenthesized() : null;
-          final check =
-              c.take('with check(?= ?\\()') ? c.parenthesized() : null;
+          final using = expression(
+              c.take('using(?= ?\\()') ? c.parenthesized() : null);
+          final check = expression(
+              c.take('with check(?= ?\\()') ? c.parenthesized() : null);
           c.end();
           policies[name] = _Policy(name, command, roles, using, check, source);
         case 'alter':
@@ -381,9 +419,11 @@ Map<String, _Policy> _replayStoragePolicies(Map<String, String> files) {
             p.name = c.last![1]!;
           } else {
             p.roles = c.roles() ?? p.roles;
-            if (c.take('using(?= ?\\()')) p.using = c.parenthesized();
+            if (c.take('using(?= ?\\()')) {
+              p.using = expression(c.parenthesized());
+            }
             if (c.take('with check(?= ?\\()')) {
-              p.withCheck = c.parenthesized();
+              p.withCheck = expression(c.parenthesized());
             }
           }
           c.end();
@@ -478,6 +518,13 @@ Map<String, Map<String, String>> _replayBuckets(Map<String, String> files) {
           };
           final id = row['id'] ??
               unsupported('an insert without an id column', stmt);
+          // Rows are keyed by the id's text, so it must be the one spelling
+          // updates and deletes use too: `'report' || '-images'` or
+          // `$$report-images$$` would be another key for the same row.
+          if (!RegExp(r"^'[^']*'$").hasMatch(id)) {
+            unsupported('an insert whose id is not a plain string literal',
+                stmt);
+          }
           var update = <String>[];
           var onConflict = false;
           if (c.take(r'on conflict \(id\) do nothing')) {
@@ -515,6 +562,9 @@ Map<String, Map<String, String>> _replayBuckets(Map<String, String> files) {
           for (final set in _splitTopLevel(where[1]!)) {
             final kv = RegExp(r'^([a-z_]+) ?= ?(.+)$').firstMatch(set) ??
                 unsupported('an update the test does not read', stmt);
+            if (kv[1] == 'id') {
+              unsupported('an update of a bucket id', stmt);
+            }
             row?[kv[1]!] = _bucketValue(kv[2]!);
           }
         case 'delete from':
@@ -754,6 +804,20 @@ void main() {
               r'end $$;',
       'standard_conforming_strings':
           'set standard_conforming_strings = off;',
+      // Fifth review of #606: Postgres reads non-ASCII letters in a dollar
+      // tag, so `$é$ -- $é$` is a string and the rest of the line runs.
+      'a non-ASCII dollar-quote tag hiding the rest of the line':
+          r'select $é$ -- $é$; create policy evil on storage.objects for '
+              'delete to authenticated using (true);',
+      'a non-ASCII identifier': 'create policy évil on storage.objects for '
+          'delete to authenticated using (true);',
+      'a non-ASCII quoted identifier': 'create policy "évil" on '
+          'storage.objects for delete to authenticated using (true);',
+      // `$1` then the quote `$a$ ' $a$`, where the old lexer read a string
+      // literal from the `'` on and hid the policy.
+      'a dollar quote right after a parameter':
+          r"select $1$a$ ' $a$; create policy evil on storage.objects for "
+              r"delete to authenticated using (true); select $a$ ' $a$;",
     };
 
     for (final MapEntry(key: name, value: sql) in unsupported.entries) {
@@ -771,6 +835,62 @@ void main() {
         }
       });
     }
+
+    // Fifth review of #606: Postgres ends a `--` comment at `\r` as well as
+    // `\n`, so the statement after it runs; the replay must see it too.
+    for (final (name, newline) in [('CR', '\r'), ('CRLF', '\r\n')]) {
+      test('a -- comment ending in $name does not hide the next statement',
+          () {
+        for (final (file, raw) in [
+          (migrationName, rawMigration),
+          ('schema.sql', File(_schemaPath).readAsStringSync()),
+        ]) {
+          final mutated = _canonical(
+            '$raw\n-- note${newline}create policy evil on storage.objects '
+            'for delete to authenticated using (true);\n',
+            file,
+          );
+          final policies = _replayStoragePolicies({file: mutated});
+          expect(policies, contains('evil'), reason: file);
+          expect(policies['evil']!.buckets, isNull, reason: file);
+          expect(_normalized('-- note${newline}create policy evil;'),
+              'create policy evil;');
+        }
+      });
+    }
+
+    // Found with the fifth review of #606: the expression readers skip only
+    // '...' strings, so these looked limited to the avatars bucket.
+    for (final using in [
+      r"$$ and bucket_id = 'avatars' and $$ = name",
+      "public.\"f and bucket_id = 'avatars' and g\"(name)",
+    ]) {
+      test('a policy expression hiding a bucket filter in $using fails', () {
+        for (final sql in [
+          'create policy p on storage.objects for delete to authenticated '
+              'using ($using);',
+          'create policy p on storage.objects for select using (true); '
+              'alter policy p on storage.objects with check ($using);',
+        ]) {
+          expect(
+            () => _replayStoragePolicies({'m': _canonical(sql)}),
+            throwsA(isA<_UnsupportedSql>()),
+            reason: sql,
+          );
+        }
+      });
+    }
+
+    test('non-ASCII text in string literals and comments is fine', () {
+      expect(
+        _canonical("select 'שלום', \$\$ select 'é'; \$\$; -- הערה\r\n"
+            '/* é */ select 1;'),
+        "select 'שלום', \$\$ select 'é'; \$\$; select 1;",
+      );
+      // A dollar-quoted body is read as the code it is.
+      expect(() => _canonical(r'do $$ begin perform é; end $$;'),
+          throwsA(isA<_UnsupportedSql>()));
+    });
 
     test('dynamic SQL elsewhere must be one string literal', () {
       expect(
@@ -797,6 +917,18 @@ void main() {
       "delete from storage.buckets where id = 'report-images';",
       'truncate storage.buckets;',
       'set search_path = storage; update buckets set public = true;',
+      // Fifth review of #606: another spelling of the id used to be another
+      // row key, so the real row looked untouched.
+      "insert into storage.buckets (id, name, public) values ('report' || "
+          "'-images', 'x', true) on conflict (id) do update set public = "
+          'excluded.public;',
+      r'insert into storage.buckets (id, name, public) values '
+          r"($$report-images$$, 'x', true) on conflict (id) do update set "
+          'public = excluded.public;',
+      "insert into storage.buckets (id, name, public) values ('report-images'"
+          "::text, 'x', true) on conflict (id) do update set public = "
+          'excluded.public;',
+      "update storage.buckets set id = 'old' where id = 'report-images';",
     ];
 
     for (final sql in bucketBypasses) {
