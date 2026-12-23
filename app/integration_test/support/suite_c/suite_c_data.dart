@@ -32,6 +32,14 @@ abstract final class SuiteCData {
   /// A Suite C brand name (deleted by restore).
   static String brandName(String tag) => '$brandPrefix$tag';
 
+  /// The display name ADM-03 (avatar) stores before its relaunch (#564). No
+  /// persona stores a name, and `E2eApp.launch` clears the prefs store, so no
+  /// other case sees it.
+  static const String adminDisplayName = 'רונית';
+
+  /// The initial the brand-bar avatar shows for [adminDisplayName].
+  static const String adminDisplayInitial = 'ר';
+
   static const String rejectionReason = 'רשימת הרכיבים באריזה שונה מהמידע שהוזן';
 
   /// supabase/seed.sql products (all unverified after a reset).

@@ -3,6 +3,8 @@ import 'package:app/screens/admin_brands_screen.dart';
 import 'package:app/screens/admin_navigation_drawer.dart';
 import 'package:app/screens/main_container.dart';
 import 'package:app/screens/settings_screen.dart';
+import 'package:app/widgets/brand_app_bar.dart';
+import 'package:app/widgets/profile_avatar.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -54,6 +56,18 @@ final class AdminPage {
     await settle(tester);
     await pumpUntilFound(tester, find.byType(AdminBrandsScreen));
   }
+
+  /// The DD-8 brand-bar avatar of the open admin brands screen (#564).
+  ///
+  /// Scoped to [AdminBrandsScreen], so the shell's own brand bar on the route
+  /// below never matches.
+  Finder get brandsBarAvatar => find.descendant(
+        of: find.descendant(
+          of: find.byType(AdminBrandsScreen),
+          matching: find.byType(BrandAppBar),
+        ),
+        matching: find.byType(ProfileAvatar),
+      );
 
   /// Types [name] into the open add/edit brand sheet and taps "שמור שינויים".
   ///
