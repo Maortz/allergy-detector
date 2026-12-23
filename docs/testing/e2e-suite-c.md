@@ -63,7 +63,7 @@ Reserved for Suite C: barcodes `29904287xxxxx` and brand names `E2E-C …`. `app
 | ADM-01 (pushed screen) | The production admin brands screen shows the TB11 denied view to a non-admin | runs |
 | ADM-02 | Promoted uid after relaunch: admin drawer, `שלום, מנהל`, both section labels, all six rows | runs |
 | ADM-03 | Admin brands: search filters, add brand, toggle verified on the added `E2E-C adm03` brand; the toggle is polled in `brands.is_verified` (#503) | runs |
-| ADM-04 | `brands` RLS through the app's session: as non-admin, a verified insert is denied (`42501`), an unverified insert is allowed and cannot be verified by its author (#505); insert + update allowed as admin; after a mid-session demotion the update affects no row and a new verified insert is denied | runs |
+| ADM-04 | `brands` RLS through the app's session: as non-admin, a verified insert is denied (`42501`), so is one that sets a server-owned column (`trust_score: 1.0`, `logo_url`, `notes`, `external_source_id`, a back-dated `created_at`), an unverified insert is allowed and cannot be verified by its author (#505); insert (any column, including a verified row) + update allowed as admin; after a mid-session demotion the update affects no row and a new verified insert is denied | runs |
 | ADM-04 (UI) | A demoted admin editing a brand sees an error, never a false success | runs |
 
 ADM-02 asserts **six** admin rows, as `nav-drawer-admin.md` lists them; the issue's "7 admin rows" is a miscount.

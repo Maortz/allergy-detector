@@ -61,7 +61,7 @@ brand" flow can create a brand, stored as unverified.
   locally. They run in CI / the nightly E2E job. The PR body must say so.
 - A local PostgreSQL 16 is installed; Task 7 uses it for an optional,
   uncommitted policy check in a scratch cluster. Install nothing.
-- Commit footer: `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
+- Commit footer: `Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>`.
 - Hard rules: never merge or approve a PR, never force-push, never push to
   master, touch no issue other than #505.
 
@@ -120,7 +120,7 @@ git -C <repo> add docs/superpowers/plans/2026-12-23-issue-505-contributor-brands
 ```bash
 git -C <repo> commit -m "docs(plan): issue #505 contributor brands plan
 
-Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>"
 ```
 
 ---
@@ -321,7 +321,7 @@ role may insert a brands row only with is_verified = false (maintainer
 decision 2026-12-21). Admins keep brands_admin_insert. Migration
 20261223210000_add_brands_contributor_insert.sql, offline policy test.
 
-Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>"
 ```
 
 ## Task 3: `BrandService.fetchBrandNames` (test first)
@@ -415,7 +415,7 @@ git -C <repo> add app/lib/services/brand_service.dart app/test/unit/services/bra
 ```bash
 git -C <repo> commit -m "feat(brands): BrandService.fetchBrandNames for the add-product dropdown (#505)
 
-Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>"
 ```
 
 ## Task 4: brand inserts say `is_verified: false` (test first)
@@ -578,7 +578,7 @@ git -C <repo> add app/lib/services/product_service.dart app/test/unit/services/p
 ```bash
 git -C <repo> commit -m "fix(add-product): brand inserts are explicitly unverified (#505)
 
-Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>"
 ```
 
 ## Task 5: `MainContainer` passes the brand names to the wizard (test first)
@@ -807,7 +807,7 @@ MainContainer loads the names in initState (BrandService.fetchBrandNames),
 retries once on an empty list, passes them as AddProductWizard.brands,
 and reloads after the wizard closes.
 
-Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>"
 ```
 
 ## Task 6: E2E Suite C follows the new behaviour
@@ -933,7 +933,7 @@ git -C <repo> add app/integration_test/suite_c_test.dart docs/testing/e2e-suite-
 ```bash
 git -C <repo> commit -m "test(e2e): un-skip ADD-01 brand cases, ADM-04 follows the contributor policy (#505)
 
-Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>"
 ```
 
 ## Task 7: optional policy check on a scratch PostgreSQL (not committed)
@@ -1042,7 +1042,7 @@ git -C <repo> add docs/superpowers/specs/2026-05-19-stitch-screens/add-product-s
 ```bash
 git -C <repo> commit -m "docs(add-product): step-1 brand list wired, contributor brands unverified (#505)
 
-Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>"
 ```
 
 ## Task 9: full verification (one command at a time, from `<repo>/app`)
