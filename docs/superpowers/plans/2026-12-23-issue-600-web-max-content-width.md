@@ -18,8 +18,12 @@ with one shared cap applied once, leaving mobile widths untouched.
   so a browser resize across 840 dp keeps the navigator state.
 - The descendant `MediaQuery` reports the column width.
 - Gutters: `colorScheme.surfaceContainer` (theme token, light and dark).
-- Width-based, not `kIsWeb`-based: a landscape tablet gets the same column,
-  and the rule is testable in widget tests.
+- Web-only (review round 1, following the issue text): `MyApp` installs
+  `MaxContentWidth.appBuilderFor(isWeb: kIsWeb)`, so native wide windows
+  (tablets, foldables, iPad) stay full width. The widget itself takes an
+  `enabled` flag and `MyApp` takes `isWeb` (default `kIsWeb`), so both
+  branches are testable in `flutter test`. Capping native tablets would be a
+  separate decision.
 
 ## Tasks
 
@@ -27,7 +31,9 @@ with one shared cap applied once, leaving mobile widths untouched.
    - `MyApp` at 1280, 1920, 2560 dp: root navigator is 840 dp wide, centred,
      full height; `MediaQuery.sizeOf` below it reports 840 dp.
    - `MyApp` at 412 dp and at exactly 840 dp: full window.
-   - `MainContainer` behind `MaxContentWidth.appBuilder` at 1280/1920/2560 dp
+   - `MyApp(isWeb: false)` at 1280, 1920, 2560 dp: full window (not capped).
+   - `MainContainer` behind `MaxContentWidth.appBuilderFor(isWeb: true)` at
+     1280/1920/2560 dp
      and 1.3x/2.0x text: each of the four tabs is 840 dp wide, centred, and
      throws no overflow.
    - A pushed screen (Settings & Profile via the avatar) is 840 dp wide.
@@ -36,8 +42,9 @@ with one shared cap applied once, leaving mobile widths untouched.
      render surface, so `MediaQuery` and constraints agree as in a browser.
    - Never `pumpAndSettle` (the Scan tab's laser repeats forever).
 2. Add the token to `app/lib/theme/app_breakpoints.dart`.
-3. Add `MaxContentWidth` + `MaxContentWidth.appBuilder`.
-4. Wire `builder: MaxContentWidth.appBuilder` into `MyApp`.
+3. Add `MaxContentWidth` + `MaxContentWidth.appBuilderFor({required isWeb})`.
+4. Wire `builder: MaxContentWidth.appBuilderFor(isWeb: widget.isWeb)` into
+   `MyApp`.
 5. Record the rule as a `content-width` entry in
    `docs/superpowers/specs/2026-05-19-stitch-screens/_components-glossary.md`.
    No per-screen `index.md` row changes (no screen's spec status moves).

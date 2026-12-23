@@ -435,10 +435,14 @@ class SuccessBadgeData {
 
 ## content-width
 
-The widest the app's content grows on a wide window (web on a desktop
-monitor, a tablet in landscape) (#600). Every screen in this spec set is
-designed for a phone, so on wider windows the whole app renders as one
-centred column instead of stretching edge to edge.
+The widest the app's content grows on a wide **web** window (a browser on a
+desktop monitor) (#600). Every screen in this spec set is designed for a
+phone, so on wider browser windows the whole app renders as one centred
+column instead of stretching edge to edge.
+
+The cap is **web-only**. Native wide windows (Android/iOS tablets in
+landscape, foldables, iPad) are intentionally unchanged and keep the full
+window. Applying a column cap to native tablets would be a separate decision.
 
 ### Rule
 - **Max content width: 840 dp** (`AppBreakpoints.maxContentWidth`). 840 dp is
@@ -453,8 +457,10 @@ centred column instead of stretching edge to edge.
   nothing extra.
 
 ### Structure
-- Applied once, in `MaterialApp.builder` (`MaxContentWidth.appBuilder`,
-  `app/lib/widgets/max_content_width.dart`), around the root navigator. Every
+- Applied once, in `MaterialApp.builder`
+  (`MaxContentWidth.appBuilderFor(isWeb: kIsWeb)`,
+  `app/lib/widgets/max_content_width.dart`), around the root navigator. On
+  native the builder returns the navigator unchanged. On web every
   route, dialog, bottom sheet, drawer and snackbar renders inside the column,
   together with its app bar, bottom nav and FAB. No screen adds its own wrapper.
 - The `MediaQuery` below the column reports the column's width, so screens
@@ -464,7 +470,7 @@ centred column instead of stretching edge to edge.
   window across 840 dp keeps the route stack and screen state.
 
 ### Where it appears
-- Every screen.
+- Every screen, on web only. Native apps never show the column or gutters.
 
 ---
 

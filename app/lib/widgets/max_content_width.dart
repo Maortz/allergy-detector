@@ -8,10 +8,14 @@ import '../theme/app_breakpoints.dart';
 /// (#600), so screens stop stretching edge to edge on wide web windows.
 ///
 /// Installed once, around the root navigator, through [MaterialApp.builder]
-/// (see [MaxContentWidth.appBuilder]): every route, dialog, sheet and drawer
-/// renders inside the column, so no screen needs its own wrapper. On a window
-/// no wider than the cap the column is the full window and nothing moves, so
-/// mobile layouts (and the golden suite) are unchanged.
+/// (see [MaxContentWidth.appBuilderFor]): every route, dialog, sheet and
+/// drawer renders inside the column, so no screen needs its own wrapper. On a
+/// window no wider than the cap the column is the full window and nothing
+/// moves, so mobile layouts (and the golden suite) are unchanged.
+///
+/// The cap is web-only: `MyApp` installs it enabled only when running on web.
+/// Native wide windows (tablets, foldables, iPad) stay full width. The widget
+/// itself is platform-agnostic ([enabled]), so tests can exercise it.
 ///
 /// The descendant [MediaQuery] reports the column's width, so screens that
 /// size themselves from `MediaQuery.sizeOf` see the space they actually get.
@@ -23,6 +27,7 @@ class MaxContentWidth extends StatelessWidget {
     super.key,
     required this.child,
     this.maxWidth = AppBreakpoints.maxContentWidth,
+    this.enabled = true,
   });
 
   final Widget child;
@@ -30,12 +35,20 @@ class MaxContentWidth extends StatelessWidget {
   /// Widest the column may grow.
   final double maxWidth;
 
-  /// Drop-in [MaterialApp.builder].
-  static Widget appBuilder(BuildContext context, Widget? child) =>
-      MaxContentWidth(child: child ?? const SizedBox.shrink());
+  /// Whether the cap applies. When false, [child] is returned unchanged.
+  final bool enabled;
+
+  /// The [MaterialApp.builder] for the app: caps the content when [isWeb]
+  /// and leaves native windows untouched. `MyApp` passes `kIsWeb`.
+  static TransitionBuilder appBuilderFor({required bool isWeb}) =>
+      (context, child) => MaxContentWidth(
+        enabled: isWeb,
+        child: child ?? const SizedBox.shrink(),
+      );
 
   @override
   Widget build(BuildContext context) {
+    if (!enabled) return child;
     // The gutters either side of the column; direction-neutral, so RTL needs
     // nothing extra.
     final gutter = Theme.of(context).colorScheme.surfaceContainer;
