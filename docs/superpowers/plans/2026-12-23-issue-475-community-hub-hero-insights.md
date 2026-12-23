@@ -18,7 +18,7 @@
 - No `--update-goldens`. The hero renders exactly as before, so every `community_hub__*` golden must pass unchanged.
 - No E2E run (no Docker daemon, no Supabase CLI here). Say so in the PR body.
 - File exactly the four issues of Task 2, nothing else. Touch no issue other than #475 and those four. Do not add `agent-in-progress` to them.
-- Every commit message ends with exactly this one trailer line, and has no other `Co-Authored-By` line: `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`
+- Every commit message ends with exactly this one trailer line, and has no other `Co-Authored-By` line: `Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>`
 - Never merge, approve, force-push or push to master. Never write a bare `@name` in GitHub text.
 - Committed and published text uses `<repo>`, never an absolute local path. Issue bodies are drafted under `<repo>/build/issue-475-followups/`, which `.gitignore` (`/build/`) ignores.
 
@@ -153,7 +153,7 @@ Expected: all tests pass.
 
 Run: `git -C <repo> add docs/superpowers/plans/2026-12-23-issue-475-community-hub-hero-insights.md app/test/widgets/screens/community_screen_test.dart`
 
-Run: `git -C <repo> commit -m "test(community): pin the gradient-only hero layering (#475)" -m "The hero keeps the gradient it renders today (maintainer decision 2026-12-21): primary fill, the community_hero.jpg slot at 30 % opacity (a 1x1 placeholder until #576) and AppGradients.heroScrim. Adds the issue #475 implementation plan." -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"`
+Run: `git -C <repo> commit -m "test(community): pin the gradient-only hero layering (#475)" -m "The hero keeps the gradient it renders today (maintainer decision 2026-12-21): primary fill, the community_hero.jpg slot at 30 % opacity (a 1x1 placeholder until #576) and AppGradients.heroScrim. Adds the issue #475 implementation plan." -m "Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>"`
 
 Expected: one commit with 2 files.
 
@@ -601,7 +601,7 @@ Expected: no output (exit code 1).
 
 Run: `git -C <repo> add docs/superpowers/specs/2026-05-19-stitch-screens/community-hub.md docs/superpowers/specs/2026-05-19-stitch-screens/index.md`
 
-Run (numbers substituted): `git -C <repo> commit -m "docs(community-hub): gradient-only hero, insight cards split into #{{ISSUE_SCHEMA}}–#{{ISSUE_E2E}} (#475)" -m "Maintainer decisions 2026-12-21: the hero keeps the gradient it renders today (§4.4, §6.4, §7.7; photo tracked in #576), and the insight cards come back from a community_insights data source (§6.2, new §7.9), split into #{{ISSUE_SCHEMA}} (schema), #{{ISSUE_SERVICE}} (service), #{{ISSUE_SCREEN}} (screen + goldens) and #{{ISSUE_E2E}} (E2E). index.md row 11: V-Spec ⚠ until the cards ship." -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"`
+Run (numbers substituted): `git -C <repo> commit -m "docs(community-hub): gradient-only hero, insight cards split into #{{ISSUE_SCHEMA}}–#{{ISSUE_E2E}} (#475)" -m "Maintainer decisions 2026-12-21: the hero keeps the gradient it renders today (§4.4, §6.4, §7.7; photo tracked in #576), and the insight cards come back from a community_insights data source (§6.2, new §7.9), split into #{{ISSUE_SCHEMA}} (schema), #{{ISSUE_SERVICE}} (service), #{{ISSUE_SCREEN}} (screen + goldens) and #{{ISSUE_E2E}} (E2E). index.md row 11: V-Spec ⚠ until the cards ship." -m "Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>"`
 
 Expected: one commit, 2 files.
 

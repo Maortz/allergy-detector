@@ -282,8 +282,9 @@ described in §4.4. The photo slot reads the local asset
 `assets/images/community_hero.jpg` (not a remote URL, to avoid a network
 waterfall on tab switch); the committed file is a 1×1 placeholder. The real
 photo (licence-clean, landscape, fresh ingredients) will be supplied by the
-maintainer and is tracked in #576. When it lands, only the asset and the
-`community_hub__*` goldens change.
+maintainer and is tracked in #576. When it lands, the asset, the
+`community_hub__*` goldens and the photo wording in this spec (§3 row 4, §4.4,
+§6.4, §7.7) and in index.md row 11 change (see #576).
 
 ---
 

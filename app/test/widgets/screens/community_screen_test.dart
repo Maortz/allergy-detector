@@ -248,9 +248,9 @@ void main() {
           theme.colorScheme.primary);
 
       // Photo slot: the asset is wired (a 1x1 placeholder until #576).
-      final photo = tester.widget<Image>(
-        find.descendant(of: hero, matching: find.byType(Image)),
-      );
+      final photoFinder =
+          find.descendant(of: hero, matching: find.byType(Image));
+      final photo = tester.widget<Image>(photoFinder);
       expect(photo.image, isA<AssetImage>());
       expect((photo.image as AssetImage).assetName,
           'assets/images/community_hero.jpg');
@@ -259,17 +259,27 @@ void main() {
       expect(photo.excludeFromSemantics, isTrue);
 
       // Scrim: the shared community hero gradient.
-      final scrim = tester.widget<DecoratedBox>(
-        find.descendant(
-          of: hero,
-          matching: find.byWidgetPredicate((w) =>
-              w is DecoratedBox &&
-              w.decoration is BoxDecoration &&
-              (w.decoration as BoxDecoration).gradient != null),
-        ),
+      final scrimFinder = find.descendant(
+        of: hero,
+        matching: find.byWidgetPredicate((w) =>
+            w is DecoratedBox &&
+            w.decoration is BoxDecoration &&
+            (w.decoration as BoxDecoration).gradient != null),
       );
+      final scrim = tester.widget<DecoratedBox>(scrimFinder);
       expect((scrim.decoration as BoxDecoration).gradient,
           AppGradients.heroScrim(theme.colorScheme));
+
+      // Paint order: a later Stack child paints over an earlier one, so the
+      // scrim's layer must come after the photo's.
+      final stack = tester.widget<Stack>(hero);
+      int layerOf(Finder layer) => stack.children.indexOf(tester.widget(
+            find.ancestor(of: layer, matching: find.byType(Positioned)).first,
+          ));
+      final photoLayer = layerOf(photoFinder);
+      final scrimLayer = layerOf(scrimFinder);
+      expect(photoLayer, isNonNegative);
+      expect(scrimLayer, greaterThan(photoLayer));
     });
 
     testWidgets('displays peer review bento with icon tile + count (CH7/CH8)',
