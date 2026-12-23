@@ -5,10 +5,20 @@ import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:app/services/product_service.dart';
 
-/// Records every PostgREST request. GETs find no existing brand; POSTs answer
+/// Records every PostgREST request. GETs answer with [brandRows] (none by
+/// default), cut to the request's `limit` as PostgREST would; POSTs answer
 /// with [_postBody] for the request's path.
 class _RecordingHttpClient extends http.BaseClient {
+  _RecordingHttpClient({this.brandRows = const []});
+
+  final List<Map<String, dynamic>> brandRows;
   final List<http.Request> requests = [];
+
+  String _getBody(Uri url) {
+    final limit = int.tryParse(url.queryParameters['limit'] ?? '');
+    return jsonEncode(
+        limit == null ? brandRows : brandRows.take(limit).toList());
+  }
 
   static String _postBody(Uri url) {
     if (url.path.endsWith('/rest/v1/rpc/add_product_with_allergens')) {
@@ -23,7 +33,8 @@ class _RecordingHttpClient extends http.BaseClient {
   @override
   Future<http.StreamedResponse> send(http.BaseRequest request) async {
     requests.add(request as http.Request);
-    final body = request.method == 'GET' ? '[]' : _postBody(request.url);
+    final body =
+        request.method == 'GET' ? _getBody(request.url) : _postBody(request.url);
     return http.StreamedResponse(
       Stream.value(utf8.encode(body)),
       request.method == 'GET' ? 200 : 201,
@@ -78,6 +89,58 @@ void main() {
         'trust_score': 0.5,
         'is_verified': false,
       });
+    });
+  });
+
+  // Any signed-in client may insert a brand and name_he is not unique, so a
+  // catalog name can exist twice (PR #622 review: a second `אסם`). The lookups
+  // must still find one row instead of throwing 406 for every user.
+  group('ProductService brand lookups tolerate a duplicated name', () {
+    const duplicates = [
+      {'id': 'b-verified', 'name_he': 'אסם'},
+      {'id': 'b-copy', 'name_he': 'אסם'},
+    ];
+
+    test('addBrand reuses the existing brand, no insert', () async {
+      final httpClient = _RecordingHttpClient(brandRows: duplicates);
+
+      final name = await _serviceWith(httpClient).addBrand('אסם');
+
+      expect(name, 'אסם');
+      expect(httpClient.requests.where((r) => r.method == 'POST'), isEmpty);
+    });
+
+    test('addProduct links the verified, then oldest, row', () async {
+      final httpClient = _RecordingHttpClient(brandRows: duplicates);
+
+      await _serviceWith(httpClient)
+          .addProduct(nameHe: 'מוצר', brandName: 'אסם');
+
+      final rpc = httpClient.requests.singleWhere((r) => r.method == 'POST');
+      expect(rpc.url.path, endsWith('/rest/v1/rpc/add_product_with_allergens'));
+      expect((jsonDecode(rpc.body) as Map)['p_brand_id'], 'b-verified');
+    });
+
+    test('both lookups ask for one row, verified first, then oldest', () async {
+      final httpClient = _RecordingHttpClient(brandRows: duplicates);
+      final service = _serviceWith(httpClient);
+
+      await service.addBrand('אסם');
+      await service.addProduct(nameHe: 'מוצר', brandName: 'אסם');
+
+      final lookups = httpClient.requests.where((r) => r.method == 'GET');
+      expect(lookups, hasLength(2));
+      for (final lookup in lookups) {
+        expect(lookup.url.queryParameters, containsPair('limit', '1'));
+        expect(
+          lookup.url.queryParameters,
+          containsPair(
+            'order',
+            'is_verified.desc.nullslast,created_at.asc.nullslast,'
+                'id.asc.nullslast',
+          ),
+        );
+      }
     });
   });
 }

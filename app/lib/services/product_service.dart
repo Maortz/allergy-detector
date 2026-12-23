@@ -60,12 +60,9 @@ class ProductService {
     String? brandId;
     
     if (brandName != null && brandName.isNotEmpty) {
-      final brandResponse = await _client
-          .from('brands')
-          .select('id')
-          .eq('name_he', brandName)
-          .maybeSingle();
-      
+      final brandResponse =
+          await _brandByName(_client.from('brands').select('id'), brandName);
+
       if (brandResponse != null) {
         brandId = brandResponse['id'] as String;
       } else {
@@ -73,8 +70,9 @@ class ProductService {
             .from('brands')
             .insert({
               'name_he': brandName,
+              // RLS lets a non-admin insert only unverified brands: the 0.5
+              // default trust score, is_verified false, nothing else (#505).
               'trust_score': 0.5,
-              // RLS lets a non-admin insert only unverified brands (#505).
               'is_verified': false,
             })
             .select()
@@ -120,6 +118,23 @@ class ProductService {
     );
   }
 
+  /// The one `brands` row [query] finds for [nameHe], or null. `name_he` has
+  /// no unique constraint and any signed-in client may insert a brand (#505),
+  /// so a name can exist more than once; a plain `.maybeSingle()` would then
+  /// throw (406, "Results contain 2 rows") for every user (PR #622 review).
+  /// The verified row wins, then the oldest; `id` makes the pick stable.
+  Future<Map<String, dynamic>?> _brandByName(
+    PostgrestFilterBuilder<List<Map<String, dynamic>>> query,
+    String nameHe,
+  ) =>
+      query
+          .eq('name_he', nameHe)
+          .order('is_verified', ascending: false)
+          .order('created_at', ascending: true)
+          .order('id', ascending: true)
+          .limit(1)
+          .maybeSingle();
+
   /// Inserts a new vendor/brand by Hebrew name and returns the stored name.
   /// Mirrors the brand auto-create already performed inside [addProduct] so the
   /// add-product wizard can create a vendor inline (#266). Reuses an existing
@@ -128,16 +143,14 @@ class ProductService {
   /// unverified (`is_verified = false`), the only kind RLS lets a non-admin
   /// insert; an admin approves it in the admin brands screen (#505).
   Future<String> addBrand(String nameHe) async {
-    final existing = await _client
-        .from('brands')
-        .select('name_he')
-        .eq('name_he', nameHe)
-        .maybeSingle();
+    final existing =
+        await _brandByName(_client.from('brands').select('name_he'), nameHe);
     if (existing != null) return existing['name_he'] as String;
 
     final row = await _client
         .from('brands')
-        // RLS lets a non-admin insert only unverified brands (#505).
+        // RLS lets a non-admin insert only unverified brands: the 0.5 default
+        // trust score, is_verified false, nothing else (#505).
         .insert({'name_he': nameHe, 'trust_score': 0.5, 'is_verified': false})
         .select('name_he')
         .single();
