@@ -19,8 +19,8 @@ Three phases:
 
 1. **Audit the review gate** for every open PR (read-only).
 2. **Re-trigger CI** for PRs that pass review but have no current green CI run.
-   Preferred: `gh run rerun <run id> --failed` re-runs only the failed or
-   cancelled jobs of the run on the current head. It adds no commit, so the head
+   Preferred: `gh run rerun <run id> --failed` (or `--job <job id>` for one job)
+   re-runs only the failed or cancelled jobs of the run on the current head. It adds no commit, so the head
    SHA, the review marker and a READY marker all stay valid. Fallback only when
    no re-run is possible (no run exists on the current head, or the re-run is
    refused): push an empty commit to the PR branch to fire a new run.
@@ -65,7 +65,7 @@ gates) is a candidate for re-trigger.
 ## The CI workflow
 
 - Gating workflow: **CI** (`.github/workflows/ci.yml`), always enabled (repo is public, GitHub-hosted runners). **All three jobs are required checks:** `Analyze, Test & Build (web)`, `Build debug APK`, and `Build iOS (no codesign)`. Every PR must keep the iOS build compiling.
-- Triggers on `pull_request`/`push` to `master` — no `workflow_dispatch`. A completed run on the current head can be re-run with `gh run rerun <run id> --failed` (the maintainer gave the token the Actions read-and-write permission on 2026-12-23; a re-run works and creates attempt 2 of the same run). Only a head with no run at all needs a new commit (`synchronize` event); Phase C pushes an empty commit as the fallback.
+- Triggers on `pull_request`/`push` to `master` — no `workflow_dispatch`. A completed run on the current head can be re-run with `gh run rerun <run id> --failed` or `--job <job id>` (the maintainer gave the token the Actions read-and-write permission on 2026-12-23; a re-run works and creates attempt 2 of the same run). Only a head with no run at all needs a new commit (`synchronize` event); Phase C pushes an empty commit as the fallback.
 - **iOS `CANCELLED` ≠ iOS `FAILURE`.** macOS runners are capacity-constrained; when none is acquired the iOS job is cancelled with no steps run (check-run annotation: "The job was not acquired by Runner of type hosted even after multiple attempts"). Treat that as an infra flake: the PR is a **re-trigger candidate**, never READY and never NOT READY for code reasons. An iOS `FAILURE` (a step actually failed) is a real code problem: NOT READY.
 
 ## Steps
@@ -193,13 +193,26 @@ cancels the current head's queued or running jobs (they show the annotation
 
 **Bounds, so a flake is retried but never in a loop** (`attempt` is the run's
 attempt number from `gh run view`):
-- Run `attempt == 1` and a failed or cancelled job that is NOT the iOS capacity
-  case below → `gh run rerun $RUN --repo Maortz/allergy-detector --failed`, but
-  only when no iOS capacity cancellation is among the non-green jobs (otherwise
-  `--failed` would bypass the iOS wait): in the mixed case re-run each non-iOS job
-  with `--job <job id>` and leave the iOS job to the wait rule.
-- Run `attempt >= 2` and the same kind of job is still non-green → do **not**
-  re-run again. Post `⚠️ **CI FLAKY — needs a human look** — <job> is non-green on \`{sha}\` after <N> attempts; not re-running it again.` once and leave the PR NOT READY.
+- **Flake or code failure?** A job is a **flake candidate** when it is
+  `cancelled`, or it failed in an infrastructure step (checkout, Flutter/Java
+  setup, `pub get`, a dependency or artifact download, runner lost
+  communication, timeout while waiting on the network). A job whose failing step
+  is a project step (`flutter analyze`, `flutter test`, `flutter build`, a
+  Gradle or Xcode compile) is a **code failure**: not re-run, the PR is
+  **NOT READY (CI failed)**. Read the failing step with
+  `gh run view $RUN --json jobs --jq '.jobs[] | select(.conclusion=="failure") | {name, steps: [.steps[] | select(.conclusion=="failure") | .name]}'`.
+  When unsure, treat it as a code failure.
+- Run `attempt == 1` and a flake-candidate job that is NOT the iOS capacity case
+  below → `gh run rerun $RUN --repo Maortz/allergy-detector --failed`, but only
+  when no iOS capacity cancellation is among the non-green jobs (otherwise
+  `--failed` would bypass the iOS wait). In the mixed case re-run **one** non-iOS
+  flake-candidate job per pass with `--job <job id>` (the first call puts the run
+  into a new attempt, and GitHub refuses a re-run on a run that is not completed,
+  so a second `--job` call in the same pass would be rejected); the other non-iOS
+  jobs are picked up in a later pass, and the iOS job is left to the wait rule.
+  A refused re-run is "wait for the next pass", never a reason for an empty commit.
+- Run `attempt >= 2` and any flake-candidate job is still non-green → do **not**
+  re-run again. Post `⚠️ **CI FLAKY — needs a human look** — <job> is non-green on \`{sha}\` after <N> attempts; not re-running it again.` followed by the marker `<!-- ci-flaky:$RUN:<attempt> -->` (skip if a comment with that marker exists) and leave the PR NOT READY.
   The iOS capacity case has its own bound: it is re-run when the wait rule allows
   it, at most once per pass, and the `CI WAITING` comment is posted once per attempt.
 
@@ -282,6 +295,7 @@ Verdict bodies:
 - `✅ **READY — awaiting maintainer** — <reason>.` followed by the same marker. Use it instead of the plain READY body when the PR passes every gate but Phase D must not merge it (see step 6, condition 5).
 - `🔄 **CI RE-RUN** — review passed, no conflicts; the failed/cancelled job(s) on \`{sha}\` (<job names>, e.g. an iOS runner flake) were re-run as attempt <N> with \`gh run rerun\` (\`--failed\` or \`--job <id>\`); no new commit, the head and review stay valid. Not ready until it goes green.` (Step C1.)
 - `⏳ **CI WAITING (macOS runner capacity)** — … ` with the marker `<!-- ios-capacity:<run id>:<attempt> -->`: the full text is in Step C1 ("iOS capacity cancellation"). Not ready until the iOS job has been re-run and is green.
+- `⚠️ **CI FLAKY — needs a human look** — <job> is non-green on \`{sha}\` after <N> attempts; not re-running it again.` with the marker `<!-- ci-flaky:<run id>:<attempt> -->` (Step C1, Bounds). The PR stays NOT READY.
 - `🔄 **CI RE-TRIGGERED** — review passed, no conflicts; CI was missing/stale/failed and could not be re-run, so an empty commit was pushed (new head \`{new sha}\`), fresh run queued. Not ready until it goes green and the new head is re-reviewed.` (Step C2, fallback only.)
 - `❌ **NOT READY (CI failed)** — \`<job name>\` failed on \`{sha}\` at step "<step>": <one-line cause>. This is a code or config problem, not a runner flake, so it is not re-run; it needs a fix.`
 - `⏳ **NOT READY (mergeability unknown)** — review passed and CI is green on head \`{sha}\`, but GitHub has not yet computed mergeability. Re-check next cycle.`
@@ -372,6 +386,7 @@ Verdict values:
   (Step C2, fallback).
 - `⏳ mergeability unknown` — review passed, CI green, but `mergeable == UNKNOWN`; re-check next cycle.
 - `❌ CI failed: <job>` — a required job failed on a real code or config error; not re-run, needs a fix.
+- `⚠️ CI flaky: <job>` — a job is still non-green after a re-run (attempt >= 2); not re-run again, needs a human look. NOT READY.
 - `❌ conflicts: needs rebase` — `mergeable == CONFLICTING`; needs master merged in
   before CI runs or it can merge (handled by the review-response loop, not here).
 - `❌ review: <reason>` — failed the review gate (one or more unresolved 🔴/🟠/🟡/🟢 threads, or no review yet).
@@ -381,8 +396,8 @@ Verdict values:
 
 - Never approve, request-changes, or edit application code. Never merge
   except through Phase D, and never more than one PR per pass.
-- The only writes allowed: verdict comments on PRs, `gh run rerun --failed` on
-  candidate PRs' completed runs, empty commits on candidate PR branches (the C2
+- The only writes allowed: verdict comments on PRs, `gh run rerun --failed` or
+  `gh run rerun --job <id>` on candidate PRs' completed runs, empty commits on candidate PR branches (the C2
   fallback only), and the Phase D squash-merge with its comment. Nothing else.
 - Prefer the re-run: it leaves `headRefOid` untouched, so the review marker and a
   READY marker stay valid and the quiet window does not restart. Pushing an
