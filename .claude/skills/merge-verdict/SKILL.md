@@ -394,7 +394,7 @@ Verdict values:
   (Step C2, fallback).
 - `⏳ mergeability unknown` — review passed, CI green, but `mergeable == UNKNOWN`; re-check next cycle.
 - `❌ CI failed: <job>` — a required job failed on a real code or config error; not re-run, needs a fix.
-- `⚠️ CI flaky: <job>` — a job is still non-green after a re-run (attempt >= 2); not re-run again, needs a human look. NOT READY.
+- `⚠️ CI flaky: <job>` — a flake-candidate job is still non-green after a re-run (attempt >= 2); not re-run again, needs a human look. NOT READY. Never used for the macOS-capacity iOS cancellation (that case is `⏳ CI waiting (macOS runner capacity)`, whatever the attempt number).
 - `❌ conflicts: needs rebase` — `mergeable == CONFLICTING`; needs master merged in
   before CI runs or it can merge (handled by the review-response loop, not here).
 - `❌ review: <reason>` — failed the review gate (one or more unresolved 🔴/🟠/🟡/🟢 threads, or no review yet).
