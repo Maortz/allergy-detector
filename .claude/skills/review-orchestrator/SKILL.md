@@ -156,6 +156,7 @@ gh issue create --repo Maortz/allergy-detector \
 
 - Phase: `phase:2-fix` (bugs/defects) · `phase:3-build` (new build work) · `phase:4-verify` (verification/docs)
 - Effort: `effort:S` / `effort:M` / `effort:L`
+- CI, E2E-test and infra failures are `agent-ready` by default (maintainer, 2026-12-22); title them `[ci]`/`[e2e]` (claim-issue C2 ranks `[ci]` before feature work; `[e2e]` only with the `nightly-e2e-failure` label). Use `needs-human-decision` instead of `agent-ready` only when a product, security or schema decision is genuinely needed.
 
 Body: problem, why it's out of scope, suggested fix, and `<!-- review-spinoff:PR#N:<slug> -->`.
 
