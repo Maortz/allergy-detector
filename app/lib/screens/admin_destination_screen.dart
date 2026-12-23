@@ -88,7 +88,9 @@ class _AdminDestinationScaffoldState extends State<AdminDestinationScaffold> {
           automaticallyImplyLeading: false,
           title: Text(
             widget.title,
-            style: AppTypography.h3.copyWith(color: colorScheme.onSurface),
+            // Glossary detail-bar title (`_components-glossary.md#app-bar`,
+            // the specs' `titleMedium`), as #484 / #573 / #581 (#601).
+            style: AppTypography.titleSm.copyWith(color: colorScheme.onSurface),
           ),
           backgroundColor: colorScheme.surfaceContainer,
           surfaceTintColor: Colors.transparent,
