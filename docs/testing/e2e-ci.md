@@ -2,7 +2,7 @@
 
 Part of epic #425. `.github/workflows/e2e.yml` runs the one-command runner ([e2e-runner.md](e2e-runner.md)) on `ubuntu-latest`.
 
-**Non-blocking:** every E2E job (`goldens`, `e2e-web`, `e2e-android`) has `continue-on-error: true`. None is a required check, so the merge gate is still the three `CI` jobs (`Analyze, Test & Build (web)`, `Build debug APK`, `Build iOS (no codesign)`). A failed nightly files an issue instead ([below](#nightly-failure-issue-529)).
+**Non-blocking:** every E2E job (`goldens`, `e2e-web`, `e2e-android`) has `continue-on-error: true`. None is a required check, so the merge gate is still the three `CI` jobs (`Analyze, Test & Build (web)`, `Build debug APK`, `Build iOS (no codesign)`). A failed nightly files issues instead: one per failing test ([below](#per-test-issues-586)) and the nightly tracker ([below](#nightly-failure-issue-529)).
 
 ## When it runs
 
@@ -23,7 +23,7 @@ GitHub disables scheduled workflows on public repositories after 60 days without
 | `goldens` | `scripts/e2e/run.sh goldens` (`flutter test --tags golden`). No backend. | 20 min |
 | `e2e-web` | Supabase CLI 2.121.0 → `supabase start -x …` → `scripts/e2e/run.sh web` on the preinstalled Chrome + chromedriver. | 45 min |
 | `e2e-android` | KVM → Supabase → cached AVD snapshot (API 37.0 `google_apis` x86_64 `pixel_7`, 3 GB, matching the local `pixel` AVD) → `reactivecircus/android-emulator-runner` → `scripts/e2e/run.sh android` (reuses `emulator-5554` and adds the `adb reverse`). | 60 min |
-| `report-nightly` | Nightly only, after the three jobs: files or updates the nightly-failure issue ([below](#nightly-failure-issue-529)). | 10 min |
+| `report-nightly` | Nightly only, after the three jobs: files or updates one issue per failing test ([below](#per-test-issues-586)) and the nightly tracker issue ([below](#nightly-failure-issue-529)). | 10 min |
 
 The pins match `ci.yml`: Flutter 3.47.7, the same pub cache key, and Temurin 17 plus the Gradle cache in `e2e-android` (the only job that runs Gradle). `app/test/tool/e2e_workflow_test.dart` fails CI's blocking Test step if they drift.
 
@@ -59,27 +59,76 @@ The last job, `report-nightly` (`Nightly E2E report`), runs only for the nightly
 
 **How it detects a failure.** Job-level `continue-on-error: true` makes the run conclude `success` when a job fails, and dependent jobs cannot rely on `needs.<job>.result` either. So `scripts/e2e/nightly-report.sh` reads each job's own `conclusion` from the Jobs API (`GET /repos/{owner}/{repo}/actions/runs/{run_id}/jobs`). Example: run 49657619599 (2026-12-15) concluded `success` while its `E2E web (non-blocking)` job concluded `failure`. Any conclusion other than `success` counts as failed: `failure`, `cancelled` (also when the whole run is cancelled), `timed_out`, or no result.
 
-| Nightly | Open issue labelled `nightly-e2e-failure`? | Reporter |
+The tracker is the open issue labelled `nightly-e2e-failure` titled `[nightly-e2e] Nightly E2E run failed` (a new one also carries `<!-- nightly-e2e-tracker -->`). The per-test issues ([below](#per-test-issues-586)) carry the same label and are never taken for the tracker, nor are pull requests.
+
+| Nightly | Open tracker? | Reporter |
 |---|---|---|
 | A job failed | No | Opens `[nightly-e2e] Nightly E2E run failed` with that label |
 | A job failed | Yes | Comments on it; never opens a second one |
-| Every job passed | Yes | Comments that the run passed; never closes it (a flake can pass by itself) |
-| Every job passed | No | Nothing |
+| Every job passed | Yes | Comments that the run passed, plus the per-test "passed" lines; never closes it (a flake can pass by itself) |
+| Every job passed | No | Nothing on the tracker (per-test "passed" comments still go out) |
 
 The issue or comment lists:
 
 - the failed jobs and their failed steps;
 - the failing suites (`FAIL` lines of each artifact's `summary.txt`) and failing golden tests (`goldens/results.json`), or a note that the artifacts list none;
 - the run link and the commit;
-- the last nightly older than this run where the same jobs passed (searched in the last 30 completed scheduled runs), a compare link and one line per commit since then.
+- one line per per-test issue: new, commented, reopened or passed;
+- the last nightly older than this run where the same jobs passed (searched in the last 30 completed scheduled runs) and a compare link. The commit list goes in the new per-test issues, not on the tracker.
 
-The test lists, the history and the commit list are best effort: a truncated `results.json` (e.g. a goldens job killed by its timeout) gets a "Could not parse" line, and a failed history or compare API call gets a note in its section. The issue or comment is still filed. Commit subjects and golden test names are rendered as code spans, so an `@name` in one notifies nobody. Pull requests that carry the label are ignored when looking for the open issue.
+The test lists, the history and the commit list are best effort: a truncated `results.json` (e.g. a goldens job killed by its timeout) gets a "Could not parse" line, and a failed history or compare API call gets a note in its section. The issue or comment is still filed. Commit subjects and golden test names are rendered as code spans, so an `@name` in one notifies nobody.
 
-It adds no label other than `nightly-e2e-failure`: the maintainer triages whether a failure is a flake or work for the pipeline, and labels it. Re-running a nightly reports again (one more comment).
+The tracker gets no label other than `nightly-e2e-failure`. The per-test issues are `agent-ready` (maintainer decision, 2026-12-22), so the pipeline picks them up. Failing goldens have no per-test issue: triage them on the tracker. Re-running the report job of a nightly posts one more comment on the tracker; the per-test issues skip what that run already reported (see "Re-runs" below).
 
 **Permissions.** The workflow token stays `contents: read`. Only `report-nightly` gets `actions: read` (runs and jobs), `contents: read` (checkout, compare) and `issues: write` (issue, comment, and creating the label on first use). It has no `continue-on-error`, so a broken reporter turns the nightly run red.
 
 `app/test/tool/e2e_workflow_test.dart` pins the trigger condition and permissions. `app/test/tool/e2e_nightly_report_test.dart` runs the script against a stub `gh`, so no test calls GitHub.
+
+## Per-test issues (#586)
+
+`scripts/ci/nightly-e2e-tests.sh file` runs from `nightly-report.sh` on every nightly, also when every job passed.
+
+**Source.** Each suite's `flutter_drive.log` in the downloaded artifacts (`<artifact>/<timestamp>/<platform>/<suite>/flutter_drive.log`, found through the `FAIL` and `PASS` lines of `summary.txt`). `integrationDriver` (`app/test_driver/integration_test.dart`) prints the same block on web and Android:
+
+```
+Failure Details:
+Failure in method: ADM-03 admin brands: search filters, add brand, toggle verified
+══╡ EXCEPTION CAUGHT BY FLUTTER TEST FRAMEWORK ╞═════════════════
+The following TestFailure was thrown running a test:
+…
+end of failure 1
+```
+
+The artifact log holds the job log's lines without their timestamp prefix (checked byte for byte on run 51021071917), already split per platform and suite, and the report job has downloaded it. Web also prints a `result {…}` JSON line with `failureDetails`, Android does not, so the block is the one format both platforms share. Android's device-side copy of the exception (`I/flutter ( pid): …`) is ignored.
+
+Per failure, `scripts/ci/nightly-e2e-parse.jq` keeps the test id (the leading `ABC-01` of the description; a test without one is keyed `<suite>/<description slug>`), the description, platform, suite, artifact name, up to 8 exception lines, the first stack frame under `integration_test/` (the failing line) and the first frame in the suite file itself.
+
+**One issue per key.** Each body starts with a header of marker lines: `<!-- nightly-e2e-test:<key> -->` on the **first line**, then `<!-- nightly-e2e-suite:<suite> -->` and the run marker (below). A marker anywhere else in a body (an issue that quotes it, like the spec issue #586, or a log excerpt) does not count. The filer lists every issue labelled `nightly-e2e-failure`, open and closed (pull requests ignored), and then:
+
+| Issue for the key | Action |
+|---|---|
+| Open | Comments: run, commit, platforms, failing line, exception, artifacts, last green nightly |
+| Closed only | Reopens it, comments, re-adds `agent-ready` |
+| None, but an open issue without a first-line test marker whose title names the test id (filed by hand before #586) | Comments on that one |
+| None | Opens `[nightly-e2e] <test description>` with the labels `agent-ready`, `nightly-e2e-failure`, `area:infra` |
+
+A test id that fails on web and Android, or in two tests with the same id, is one issue. A flaky test therefore gets comments, never a second issue. `needs-human-decision` is never added: a failure text does not state a product decision, so the implementing agent or the maintainer adds it when one is needed. At most 10 new issues are opened per run (`E2E_MAX_NEW_ISSUES`); the rest are listed on the tracker as not filed.
+
+A new issue has the run link, the commit, the platforms, the artifact names with the `gh run download` command, per platform the failing line, the exception and the first 40 lines of the failure, the last green nightly with the compare link and the commits since then, and the local repro on a throwaway stack (`SUPABASE_WORKDIR=/tmp/e2e-stack … scripts/e2e/run.sh <platform> integration_test/<suite>.dart` from the repository root, see [local-supabase-e2e.md](local-supabase-e2e.md#isolated-stack-leave-a-shared-stack-alone)), never the shared stack on port 54321.
+
+To hand a test to an issue filed by hand, put `<!-- nightly-e2e-test:<key> -->` (and `<!-- nightly-e2e-suite:<suite> -->` on the second line, so it also gets "passed" comments) at the top of its body and add the `nightly-e2e-failure` label. #587 (ADM-03) and #588 (ADD-05) carry them.
+
+**Size.** GitHub rejects a body over 65536 characters, and the same failure would then be rejected every night. Every log line, test description and commit line is cut at 300 characters, the failure details at 6000, the commit list at 15000, and a whole issue or comment body at 60000 characters, with a note pointing to the run's artifacts (an open code fence or `<details>` is closed first).
+
+**Re-runs.** Every comment starts with `<!-- nightly-e2e-run:<run id>:<key> -->`, and a new issue carries the same line in its header. Before commenting, the filer reads the issue's comments: if this run already reported that key there (the report job was re-run for the same nightly), it lists the issue as "already reported for this run" and posts nothing. If the comments cannot be read, it comments anyway and says so in the job log: a duplicate is better than a lost report.
+
+**Fallbacks.** A `FAIL` suite whose log is missing or has no `Failure in method:` block (a crash, a timeout, a build error) files one `suite:<suite>` issue with the last 20 lines of the log. A failed web or Android job without any `summary.txt` line (backend setup, emulator boot) files one `job:<platform>` issue.
+
+**Passed.** An open per-test issue whose key did not fail, while its suite produced a parsed result on some platform (for a `job:` key: that platform has a `summary.txt`), gets "`<key>` passed in nightly run …". It is never closed: the fix PR closes it. Hand-filed issues without the first-line test marker and the suite marker get no "passed" comment.
+
+**Tracker lines and errors.** The filer prints one line per issue (``- #587 `ADM-03` (android, web): failed again, commented``); `nightly-report.sh` posts them under `### Per-test issues` on the tracker. A failed `gh` write is listed there, the rest is still filed, and the report job exits 1 after posting the tracker. If the issue list cannot be read, nothing is filed (no duplicates) and the job exits 1.
+
+`app/test/tool/nightly_e2e_tests_test.dart` runs the parser on trimmed real logs of run 51021071917 (`app/test/tool/fixtures/nightly_e2e/`) and the filer against a stub `gh`.
 
 ## Runtime and cost
 
@@ -118,3 +167,4 @@ This is a separate maintainer decision after at least two weeks of green nightli
 | `backend setup failed` | Read `backend.log` in the artifact. |
 | An AVD snapshot that stops booting | Bump the `-v1` suffix of the AVD cache key. |
 | `Nightly E2E report` fails | Read its log: a `gh api` call failed (token permissions or a GitHub outage). The nightly jobs' own results are unaffected; the next nightly reports again. |
+| `Nightly E2E report` fails after commenting on the tracker | The per-test filer failed (`nightly-e2e-tests: gh … failed` in the log); the tracker comment lists what was not filed. The next nightly retries. |
