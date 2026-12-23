@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -83,6 +85,70 @@ void main() {
 
     await _openWizard(tester);
 
+    expect(_wizard(tester).brands, isEmpty);
+    expect(calls, 2, reason: 'the startup load and one retry on open');
+  });
+
+  // PR #622 review: while the brand load is in flight a second tap pushed a
+  // second wizard, and the button gave no feedback.
+  testWidgets('a second tap while the brand load is in flight opens no second '
+      'wizard, and the button is disabled until the wizard closes',
+      (tester) async {
+    final load = Completer<List<String>>();
+    await _pumpMain(tester, () => load.future);
+
+    final onTap = tester
+        .widget<CommunityScreen>(find.byType(CommunityScreen, skipOffstage: false))
+        .onAddProductTap!;
+    onTap();
+    onTap(); // a fast double tap, before the next frame
+    await tester.pump();
+
+    expect(
+      tester
+          .widget<CommunityScreen>(
+              find.byType(CommunityScreen, skipOffstage: false))
+          .onAddProductTap,
+      isNull,
+      reason: 'disabled while the brand load is in flight',
+    );
+
+    load.complete(['אסם']);
+    await _settle(tester);
+
+    expect(find.byType(AddProductWizard), findsOneWidget);
+    expect(_wizard(tester).brands, ['אסם']);
+
+    Navigator.of(tester.element(find.byType(AddProductWizard))).pop();
+    await _settle(tester);
+
+    expect(
+      tester
+          .widget<CommunityScreen>(
+              find.byType(CommunityScreen, skipOffstage: false))
+          .onAddProductTap,
+      isNotNull,
+      reason: 'enabled again once the wizard closed',
+    );
+  });
+
+  testWidgets('a brand load that never answers still opens the wizard after '
+      'the timeout, with an empty brand list', (tester) async {
+    var calls = 0;
+    await _pumpMain(tester, () {
+      calls++;
+      return Completer<List<String>>().future; // offline: never completes
+    });
+
+    await _openWizard(tester);
+    expect(find.byType(AddProductWizard), findsNothing);
+
+    // The startup load and the one retry each give up after the timeout.
+    await tester.pump(MainContainerState.brandLoadTimeout);
+    await tester.pump(MainContainerState.brandLoadTimeout);
+    await _settle(tester);
+
+    expect(find.byType(AddProductWizard), findsOneWidget);
     expect(_wizard(tester).brands, isEmpty);
     expect(calls, 2, reason: 'the startup load and one retry on open');
   });

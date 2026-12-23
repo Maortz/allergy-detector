@@ -154,6 +154,18 @@ class MainContainerState extends State<MainContainer> {
   /// the next time.
   late Future<List<String>> _brandNames;
 
+  /// How long opening the add-product wizard waits for one brand load before
+  /// it gives up and opens with an empty list (PR #622 review: offline, the
+  /// open must not hang on the network).
+  @visibleForTesting
+  static const brandLoadTimeout = Duration(seconds: 3);
+
+  /// True from an add-product tap until the wizard it opened closes (PR #622
+  /// review). A second tap while the brand load is in flight is ignored, so
+  /// it cannot stack a second wizard, and the Community button is disabled
+  /// meanwhile, which is the feedback that the tap registered.
+  bool _openingAddProduct = false;
+
   @override
   void initState() {
     super.initState();
@@ -472,28 +484,41 @@ class MainContainerState extends State<MainContainer> {
     );
   }
 
+  /// [load], or an empty list once [brandLoadTimeout] passes without an
+  /// answer. [_loadBrandNames] already turns an error into an empty list.
+  Future<List<String>> _brandNamesWithin(Future<List<String>> load) =>
+      load.timeout(brandLoadTimeout, onTimeout: () => const []);
+
   Future<void> _navigateToAddProduct() async {
-    var brands = await _brandNames;
-    // An empty list means the startup load failed (or the catalog was empty
-    // then): try once more before opening the wizard.
-    if (brands.isEmpty) brands = await (_brandNames = _loadBrandNames());
-    if (!mounted) return;
-    await Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) => AddProductWizard(
-          allergens: widget.allergens,
-          brands: brands,
-          profile: widget.userProfile,
-          onReturnToCommunity: () {
-            Navigator.pop(context);
-            _onNavIndexChanged(2);
-          },
+    if (_openingAddProduct) return;
+    setState(() => _openingAddProduct = true);
+    try {
+      var brands = await _brandNamesWithin(_brandNames);
+      // An empty list means the startup load failed or timed out (or the
+      // catalog was empty then): try once more before opening the wizard.
+      if (brands.isEmpty) {
+        brands = await _brandNamesWithin(_brandNames = _loadBrandNames());
+      }
+      if (!mounted) return;
+      await Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => AddProductWizard(
+            allergens: widget.allergens,
+            brands: brands,
+            profile: widget.userProfile,
+            onReturnToCommunity: () {
+              Navigator.pop(context);
+              _onNavIndexChanged(2);
+            },
+          ),
         ),
-      ),
-    );
-    // A brand added in the wizard is listed the next time it opens.
-    if (mounted) _brandNames = _loadBrandNames();
+      );
+      // A brand added in the wizard is listed the next time it opens.
+      if (mounted) _brandNames = _loadBrandNames();
+    } finally {
+      if (mounted) setState(() => _openingAddProduct = false);
+    }
   }
 
   void _navigateToAdminBrands() {
@@ -591,7 +616,9 @@ class MainContainerState extends State<MainContainer> {
               currentNavIndex: _currentIndex,
               onNavIndexChanged: _onNavIndexChanged,
               allergens: widget.allergens,
-              onAddProductTap: _navigateToAddProduct,
+              // Disabled (null) while an open is in flight (PR #622 review).
+              onAddProductTap:
+                  _openingAddProduct ? null : _navigateToAddProduct,
               userProfile: widget.userProfile,
               reviewController: _reviewController,
               verifiedCount: _verifiedCount,
