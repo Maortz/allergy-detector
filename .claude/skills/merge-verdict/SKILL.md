@@ -204,15 +204,23 @@ attempt number from `gh run view`):
   When unsure, treat it as a code failure.
 - Run `attempt == 1` and a flake-candidate job that is NOT the iOS capacity case
   below → `gh run rerun $RUN --repo Maortz/allergy-detector --failed`, but only
-  when no iOS capacity cancellation is among the non-green jobs (otherwise
-  `--failed` would bypass the iOS wait). In the mixed case re-run **one** non-iOS
+  when EVERY non-green job is a flake candidate and no iOS capacity cancellation
+  is among them (`--failed` re-runs all failed and cancelled jobs, so it would
+  bypass the iOS wait and would also re-run a code failure). Otherwise (a code
+  failure or an iOS capacity cancellation sits next to a flake candidate) use the
+  mixed case: re-run **one** non-iOS
   flake-candidate job per pass with `--job <job id>` (the first call puts the run
   into a new attempt, and GitHub refuses a re-run on a run that is not completed,
   so a second `--job` call in the same pass would be rejected); the other non-iOS
   jobs are picked up in a later pass, and the iOS job is left to the wait rule.
   A refused re-run is "wait for the next pass", never a reason for an empty commit.
-- Run `attempt >= 2` and any flake-candidate job is still non-green → do **not**
-  re-run again. Post `⚠️ **CI FLAKY — needs a human look** — <job> is non-green on \`{sha}\` after <N> attempts; not re-running it again.` followed by the marker `<!-- ci-flaky:$RUN:<attempt> -->` (skip if a comment with that marker exists) and leave the PR NOT READY.
+- Run `attempt >= 2` and a flake-candidate job **other than the iOS capacity
+  cancellation** is still non-green → do **not** re-run again. This bullet NEVER
+  applies to `Build iOS (no codesign)` cancelled with "was not acquired by Runner
+  of type hosted": the run's attempt number also rises through concurrency
+  cancels and other people's re-runs, so a high attempt there says nothing about
+  the job being flaky; that case follows the iOS capacity rule below only (never a
+  `CI FLAKY` comment for it). For any other such job, post `⚠️ **CI FLAKY — needs a human look** — <job> is non-green on \`{sha}\` after <N> attempts; not re-running it again.` followed by the marker `<!-- ci-flaky:$RUN:<attempt> -->` (skip if a comment with that marker exists) and leave the PR NOT READY.
   The iOS capacity case has its own bound: it is re-run when the wait rule allows
   it, at most once per pass, and the `CI WAITING` comment is posted once per attempt.
 
