@@ -17,6 +17,20 @@ class BrandService {
         .toList();
   }
 
+  /// Distinct catalog brand names, א→ת, for the add-product wizard's step-1
+  /// dropdown (add-product-step-1-barcode.md §6, #505). `name_he` has no
+  /// unique constraint and a [DropdownButton] asserts on duplicate item
+  /// values, so a repeated name is listed once.
+  Future<List<String>> fetchBrandNames() async {
+    final response = await _client
+        .from('brands')
+        .select('name_he')
+        .order('name_he', ascending: true);
+    return <String>{
+      for (final row in response) row['name_he'] as String,
+    }.toList();
+  }
+
   Future<Brand> saveBrand(Brand brand) async {
     final response = await _client
         .from('brands')

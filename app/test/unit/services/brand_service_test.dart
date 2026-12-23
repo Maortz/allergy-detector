@@ -173,4 +173,39 @@ void main() {
       expect(request.url.queryParameters['id'], 'eq.b1');
     });
   });
+
+  group('BrandService.fetchBrandNames (#505)', () {
+    test('selects only name_he, ordered by name_he, and lists each name once',
+        () async {
+      final httpClient = _RecordingHttpClient(
+        getBody: jsonEncode([
+          {'name_he': 'אסם'},
+          {'name_he': 'תנובה'},
+          {'name_he': 'תנובה'},
+        ]),
+      );
+
+      final names = await _serviceWith(httpClient).fetchBrandNames();
+
+      final request = httpClient.requests.single;
+      expect(request.url.path, endsWith('/rest/v1/brands'));
+      expect(request.url.queryParameters['select'], 'name_he');
+      expect(request.url.queryParameters['order'], startsWith('name_he.asc'));
+      expect(names, ['אסם', 'תנובה']);
+    });
+
+    test('surfaces a PostgREST error', () async {
+      final httpClient = _RecordingHttpClient(
+        getStatus: 400,
+        getBody: '{"code":"42703","message":"column brands.name_he does not '
+            'exist","details":null,"hint":null}',
+      );
+
+      await expectLater(
+        _serviceWith(httpClient).fetchBrandNames(),
+        throwsA(isA<PostgrestException>()
+            .having((e) => e.code, 'code', '42703')),
+      );
+    });
+  });
 }
