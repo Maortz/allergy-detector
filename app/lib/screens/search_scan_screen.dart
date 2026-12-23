@@ -745,6 +745,9 @@ class ManualBarcodeEntry extends StatelessWidget {
   /// instead of stretching full-width on wide web viewports (issue #323).
   static const double maxFieldWidth = 320;
 
+  /// The entry card (keyboard icon + field) below the heading.
+  static const Key cardKey = ValueKey<String>('searchScan.manualEntryCard');
+
   const ManualBarcodeEntry({super.key, required this.onSubmitted});
 
   @override
@@ -758,8 +761,16 @@ class ManualBarcodeEntry extends StatelessWidget {
           style: AppTypography.h3.copyWith(color: colorScheme.onSurface),
         ),
         const SizedBox(height: AppSpacing.sm),
-        AspectRatio(
-          aspectRatio: 1,
+        // Full width, at least the viewfinder's height (#585). A 1:1 square
+        // grew with the viewport and, on wide web, pushed "נסרק לאחרונה"
+        // below the fold (the web twin of #470). A min height, not a fixed
+        // one, so large text scales grow the card instead of overflowing.
+        ConstrainedBox(
+          key: cardKey,
+          constraints: const BoxConstraints(
+            minWidth: double.infinity,
+            minHeight: SearchScanScreen.viewfinderHeight,
+          ),
           child: Container(
             decoration: BoxDecoration(
               color: colorScheme.surfaceContainerLow,
