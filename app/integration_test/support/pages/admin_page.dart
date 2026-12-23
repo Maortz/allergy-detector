@@ -29,6 +29,8 @@ final class AdminPage {
   static const brandToggleError = 'שגיאה בעדכון סטטוס המותג';
   static const addBrandButton = 'הוספת מותג חדש';
   static const brandSearchHint = 'הקלד שם מותג…';
+  static const brandNameHint = 'הזן שם מותג';
+  static const saveBrandButton = 'שמור שינויים';
 
   Future<void> openAdminDrawer() async {
     await tester.tap(find.byKey(const ValueKey<String>(AppKeys.navMenu)));
@@ -51,6 +53,19 @@ final class AdminPage {
     await tester.tap(row(AdminDrawerDestination.brandManagement));
     await settle(tester);
     await pumpUntilFound(tester, find.byType(AdminBrandsScreen));
+  }
+
+  /// Types [name] into the open add/edit brand sheet and taps "שמור שינויים".
+  ///
+  /// The save button stays disabled until a frame rebuilds the sheet after
+  /// the name changes, and `enterText` does not pump one (#587, like #530).
+  /// Without the `pump()` the tap lands on the disabled button and nothing is
+  /// saved.
+  Future<void> fillBrandNameAndSave(String name) async {
+    await tester.enterText(
+        find.widgetWithText(TextField, brandNameHint), name);
+    await tester.pump();
+    await tester.tap(find.text(saveBrandButton));
   }
 
   /// Pushes the screen exactly as production does (the public constructor),
