@@ -179,10 +179,29 @@ RUN=$(gh run list --repo Maortz/allergy-detector --workflow CI --commit $SHA \
 **Guard `$RUN` before using it.** `$RUN` is empty when no completed run exists for
 the head, and `gh run rerun` with no id must never be executed (non-interactive it
 errors, interactive it opens a run picker). Decide with the list above:
-- `$RUN` set → run `gh run rerun $RUN --repo Maortz/allergy-detector --failed`.
+- `$RUN` set → read its jobs and attempt (`gh run view $RUN --json attempt,jobs`),
+  then re-run per the bounds below.
 - `$RUN` empty and a run for the head is `queued`/`in_progress`/`pending` → **wait**,
   do nothing this pass (not a candidate, and never an empty commit).
 - `$RUN` empty and the head has no run at all → Step C2.
+
+**Only ever re-run the run of the PR's CURRENT head.** Never re-run a run of an
+older head of the same branch (not even "to test"): all CI runs of a branch share
+one concurrency group with `cancel-in-progress: true`, so starting an old run
+cancels the current head's queued or running jobs (they show the annotation
+"Canceling since a higher priority waiting request ...").
+
+**Bounds, so a flake is retried but never in a loop** (`attempt` is the run's
+attempt number from `gh run view`):
+- Run `attempt == 1` and a failed or cancelled job that is NOT the iOS capacity
+  case below → `gh run rerun $RUN --repo Maortz/allergy-detector --failed`, but
+  only when no iOS capacity cancellation is among the non-green jobs (otherwise
+  `--failed` would bypass the iOS wait): in the mixed case re-run each non-iOS job
+  with `--job <job id>` and leave the iOS job to the wait rule.
+- Run `attempt >= 2` and the same kind of job is still non-green → do **not**
+  re-run again. Post `⚠️ **CI FLAKY — needs a human look** — <job> is non-green on \`{sha}\` after <N> attempts; not re-running it again.` once and leave the PR NOT READY.
+  The iOS capacity case has its own bound: it is re-run when the wait rule allows
+  it, at most once per pass, and the `CI WAITING` comment is posted once per attempt.
 
 Then confirm the run moved to a new attempt: `gh run view $RUN --json attempt,status`
 (attempt 2 or higher, status `queued`/`in_progress`/`pending`). `--failed` re-runs
@@ -210,8 +229,9 @@ every instant re-run joins the same queue and is cancelled again. Instead:
    message is a capacity cancellation. A concurrency cancellation on an old head
    is not a candidate at all (the newest run for the current head is what
    counts); any other cancelled iOS job without that message is treated as an
-   ordinary flaky cancelled job and re-run once via the C1 `--failed` command
-   without the 15-minute wait, never twice in a row without a human look.
+   ordinary flaky cancelled job under the **Bounds** above (re-run with
+   `--job <iOS job id>` only while the run's `attempt == 1`, without the
+   15-minute wait; at `attempt >= 2` post the `CI FLAKY` comment instead).
 2. **Say so on the PR, once per cancelled attempt.** Post
    `⏳ **CI WAITING (macOS runner capacity)** — \`Build iOS (no codesign)\` was cancelled on \`{sha}\` (run $RUN, attempt <N>): "<annotation>". No macOS runner was available; web and APK are unaffected. Waiting for a free runner, then only the iOS job will be re-run (no new commit).`
    followed by the marker `<!-- ios-capacity:$RUN:<attempt> -->`. Skip the post if a comment with that marker exists.
@@ -260,7 +280,7 @@ carries an identical verdict, skip the post.
 Verdict bodies:
 - `✅ **READY TO MERGE** — reviewed, all threads resolved, no conflicts, CI green.` followed by a new line with the marker `<!-- merge-verdict:READY:<headRefOid> -->`. Phase D reads the marker to time the quiet window, so never omit it.
 - `✅ **READY — awaiting maintainer** — <reason>.` followed by the same marker. Use it instead of the plain READY body when the PR passes every gate but Phase D must not merge it (see step 6, condition 5).
-- `🔄 **CI RE-RUN** — review passed, no conflicts; the failed/cancelled job(s) on \`{sha}\` (<job names>, e.g. an iOS runner flake) were re-run as attempt <N> with \`gh run rerun --failed\`; no new commit, the head and review stay valid. Not ready until it goes green.` (Step C1.)
+- `🔄 **CI RE-RUN** — review passed, no conflicts; the failed/cancelled job(s) on \`{sha}\` (<job names>, e.g. an iOS runner flake) were re-run as attempt <N> with \`gh run rerun\` (\`--failed\` or \`--job <id>\`); no new commit, the head and review stay valid. Not ready until it goes green.` (Step C1.)
 - `⏳ **CI WAITING (macOS runner capacity)** — … ` with the marker `<!-- ios-capacity:<run id>:<attempt> -->`: the full text is in Step C1 ("iOS capacity cancellation"). Not ready until the iOS job has been re-run and is green.
 - `🔄 **CI RE-TRIGGERED** — review passed, no conflicts; CI was missing/stale/failed and could not be re-run, so an empty commit was pushed (new head \`{new sha}\`), fresh run queued. Not ready until it goes green and the new head is re-reviewed.` (Step C2, fallback only.)
 - `❌ **NOT READY (CI failed)** — \`<job name>\` failed on \`{sha}\` at step "<step>": <one-line cause>. This is a code or config problem, not a runner flake, so it is not re-run; it needs a fix.`
