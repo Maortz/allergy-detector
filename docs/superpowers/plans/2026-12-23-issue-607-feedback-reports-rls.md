@@ -18,7 +18,7 @@
 - Never merge, approve, force-push or push to `master`. Push only with `git -C <repo> push -u origin agent/issue-607-feedback-reports-rls`. Do not touch the hosted Supabase project (the maintainer runs `supabase db push` after merge). Touch no issue other than #607.
 - Never write an absolute local path into anything committed or published (plan, code comments, docs, commit message, PR body, issue comment). Write `<repo>` instead.
 - Never write a bare `@name` in commit messages, PR body or issue comments.
-- Commit trailer, exactly: `Co-Authored-By: Claude Opus 4.8 <noreply@anthropic.com>`.
+- Commit trailer, exactly: `Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>`.
 
 ## Global Constraints (decided, do not re-open)
 
@@ -349,7 +349,7 @@ Expected: PASS.
 git -C <repo> add app/test/tool/feedback_reports_rls_schema_test.dart app/test/unit/services/feedback_service_test.dart supabase/migrations/20261223100000_enable_feedback_reports_rls.sql supabase/schema.sql
 ```
 ```
-git -C <repo> commit -m "fix(db): row level security on feedback_reports (#607)" -m "Enable RLS on public.feedback_reports. Any client may still insert a report; only admins (public.is_admin()) may select, update or delete. New idempotent migration 20261223100000_enable_feedback_reports_rls.sql, mirrored in supabase/schema.sql after the brands_admin_* policies. Offline tests pin the flag, the four policies and their clauses, and that the report insert never asks for the row back." -m "Co-Authored-By: Claude Opus 4.8 <noreply@anthropic.com>"
+git -C <repo> commit -m "fix(db): row level security on feedback_reports (#607)" -m "Enable RLS on public.feedback_reports. Any client may still insert a report; only admins (public.is_admin()) may select, update or delete. New idempotent migration 20261223100000_enable_feedback_reports_rls.sql, mirrored in supabase/schema.sql after the brands_admin_* policies. Offline tests pin the flag, the four policies and their clauses, and that the report insert never asks for the row back." -m "Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>"
 ```
 
 ## Task 5: E2E Suite D reads reports with the service-role harness client
@@ -526,7 +526,7 @@ Suite D itself cannot run here (no Docker daemon, no Supabase CLI). It runs in t
 git -C <repo> add app/integration_test/support/suite_d/suite_d_db.dart app/integration_test/suite_d_test.dart
 ```
 ```
-git -C <repo> commit -m "test(e2e): Suite D reads feedback_reports with the harness client (#607)" -m "Row level security leaves the app's anonymous session no read access to feedback_reports, so SuiteDDb.feedbackRows now reads with the service-role E2eDb client (#434), opened, demoted and disposed by the Product report group. FDB-03 also checks that the app's own session reads no report back." -m "Co-Authored-By: Claude Opus 4.8 <noreply@anthropic.com>"
+git -C <repo> commit -m "test(e2e): Suite D reads feedback_reports with the harness client (#607)" -m "Row level security leaves the app's anonymous session no read access to feedback_reports, so SuiteDDb.feedbackRows now reads with the service-role E2eDb client (#434), opened, demoted and disposed by the Product report group. FDB-03 also checks that the app's own session reads no report back." -m "Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>"
 ```
 
 ## Task 6: Docs and the runner note
@@ -651,7 +651,7 @@ Access: `feedback_reports` has row level security (issue #607). The app can file
 git -C <repo> add docs/testing/e2e-suite-d.md docs/testing/e2e-runner.md scripts/e2e/run.sh docs/admin/moderation-guide.md
 ```
 ```
-git -C <repo> commit -m "docs: feedback_reports RLS in the Suite D, runner and moderation docs (#607)" -m "Co-Authored-By: Claude Opus 4.8 <noreply@anthropic.com>"
+git -C <repo> commit -m "docs: feedback_reports RLS in the Suite D, runner and moderation docs (#607)" -m "Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>"
 ```
 
 ## Task 7: Full verification
@@ -679,7 +679,7 @@ Expected: no output.
 ## Commit the plan
 
 - [ ] `git -C <repo> add docs/superpowers/plans/2026-12-23-issue-607-feedback-reports-rls.md`
-- [ ] `git -C <repo> commit -m "docs(plan): issue #607 feedback_reports RLS" -m "Co-Authored-By: Claude Opus 4.8 <noreply@anthropic.com>"`
+- [ ] `git -C <repo> commit -m "docs(plan): issue #607 feedback_reports RLS" -m "Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>"`
 
 ## A7: Drift check
 

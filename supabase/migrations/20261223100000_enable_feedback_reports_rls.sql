@@ -17,6 +17,11 @@
 -- dashboard's Table Editor / SQL editor bypass RLS: moderators triage as
 -- before (docs/admin/moderation-guide.md).
 --
+-- Known gap, ported to #613: the insert policy is `with check (true)` and
+-- anon / authenticated keep the default all-column INSERT grant, so a client
+-- can still set resolved, submitted_at and id on a new report. Issue #607
+-- allowed `with check (true)`; restricting the inserted columns is #613.
+--
 -- Idempotent: safe to re-run in the SQL Editor.
 
 alter table public.feedback_reports enable row level security;
