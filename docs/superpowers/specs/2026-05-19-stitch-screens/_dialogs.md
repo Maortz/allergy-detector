@@ -90,9 +90,11 @@ Shown when the admin taps "מחק מותג" in the brand edit form (`admin-brand
 ## Visual conventions (all dialogs)
 
 - `AlertDialog.shape`: `RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))`.
-- `AlertDialog.backgroundColor`: `Colors.white`.
+- `AlertDialog.backgroundColor`: white — `colorScheme.surfaceContainerLowest` (`#FFFFFF`) in light. Dark has no spec value and keeps the raised `surfaceContainerHighest`; the dark `surfaceContainerLowest` is darker than the page behind the scrim (#482).
 - `AlertDialog.titlePadding`: `EdgeInsets.fromLTRB(24, 24, 24, 8)`.
 - `AlertDialog.contentPadding`: `EdgeInsets.fromLTRB(24, 0, 24, 16)`.
 - `AlertDialog.actionsPadding`: `EdgeInsets.fromLTRB(8, 0, 8, 8)`.
+- `AlertDialog.actionsAlignment`: `MainAxisAlignment.start` — the action row starts at the RTL right edge, cancel rightmost. Material's default `end` puts it on the left in RTL (#482).
+- Text: title `AppTypography.titleSm` in `colorScheme.onSurface`, body `AppTypography.bodySm` in `colorScheme.onSurfaceVariant` — the app's roles for the `#1F2937` / `#374151` greys above (#482).
 - Wrap with `Directionality(textDirection: TextDirection.rtl, ...)` if not already inside an RTL context.
 - Dismissible by tapping the scrim (`barrierDismissible: true`) — equivalent to the cancel action.
