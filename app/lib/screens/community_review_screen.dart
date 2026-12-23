@@ -157,13 +157,12 @@ class _CommunityReviewScreenState extends State<CommunityReviewScreen> {
           backgroundColor: colorScheme.surfaceContainerLowest,
           surfaceTintColor: Colors.transparent,
           elevation: 0,
+          // Glossary detail bar (#581): `titleSm` (the spec's `titleMedium`)
+          // in onSurface, right-aligned per DD-15.
           centerTitle: false,
           title: Text(
             'סקירת מוצר',
-            style: AppTypography.labelBold.copyWith(
-              color: colorScheme.onSurface,
-              fontSize: 16,
-            ),
+            style: AppTypography.titleSm.copyWith(color: colorScheme.onSurface),
           ),
           actions: [
             IconButton(
