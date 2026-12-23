@@ -473,6 +473,33 @@ create policy "brands_admin_delete" on brands
   for delete using (public.is_admin());
 
 -- ---------------------------------------------------------------------------
+-- Product reports RLS (issue #607).
+--
+-- feedback_reports was public by omission: Supabase's default grants let
+-- anyone with the anon key read, rewrite and delete every report. With RLS on,
+-- any client (anon, or the anonymous `authenticated` session every install
+-- has) may file a report, and only admins (is_admin() above) may read, change
+-- or delete one. The service role and the dashboard bypass RLS. The app
+-- inserts without asking for the row back (FeedbackService), so the insert
+-- needs no select policy.
+--
+-- Migration: supabase/migrations/20261223100000_enable_feedback_reports_rls.sql (issue #607).
+-- ---------------------------------------------------------------------------
+alter table feedback_reports enable row level security;
+
+create policy "feedback_reports_public_insert" on feedback_reports
+  for insert to anon, authenticated with check (true);
+
+create policy "feedback_reports_admin_select" on feedback_reports
+  for select using (public.is_admin());
+
+create policy "feedback_reports_admin_update" on feedback_reports
+  for update using (public.is_admin()) with check (public.is_admin());
+
+create policy "feedback_reports_admin_delete" on feedback_reports
+  for delete using (public.is_admin());
+
+-- ---------------------------------------------------------------------------
 -- Anonymous user retention policy (issue #172).
 --
 -- Anonymous sign-ins (AuthService.ensureSession on cold start) accumulate in
