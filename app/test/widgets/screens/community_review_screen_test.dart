@@ -6,6 +6,7 @@ import 'package:app/models/allergen.dart';
 import 'package:app/models/pending_review.dart';
 import 'package:app/screens/community_review_screen.dart';
 import 'package:app/theme/app_theme.dart';
+import 'package:app/widgets/bottom_nav_bar.dart';
 
 void main() {
   const gluten = Allergen(id: '1', nameHe: 'גלוטן', emoji: '🌾');
@@ -519,10 +520,14 @@ void main() {
       host(const CommunityReviewScreen(queue: <PendingReview>[])),
     );
 
-    final body = tester.getRect(find.byType(SingleChildScrollView));
+    // Measure against the real body (AppBar bottom to BottomNavBar top), not
+    // the scroll view's own rect: without the `minHeight` box the scroll view
+    // shrinks to its content, so its rect would hide a top-pinned stack.
+    final bodyTop = tester.getBottomLeft(find.byType(AppBar)).dy;
+    final bodyBottom = tester.getTopLeft(find.byType(BottomNavBar)).dy;
     final top = tester.getRect(find.byIcon(Icons.task_alt)).top;
     final bottom =
         tester.getRect(find.widgetWithText(FilledButton, 'חזרה לקהילה')).bottom;
-    expect(top - body.top, moreOrLessEquals(body.bottom - bottom, epsilon: 1));
+    expect(top - bodyTop, moreOrLessEquals(bodyBottom - bottom, epsilon: 1));
   });
 }
