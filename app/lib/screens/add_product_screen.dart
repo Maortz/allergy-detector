@@ -555,6 +555,12 @@ class AddProductWizardState extends State<AddProductWizard> {
     if (error is PostgrestException && error.code == '23505') {
       return 'מוצר עם הברקוד הזה כבר קיים';
     }
+    // No session (PR #623 review): the pre-flight sign-in failed, or the RPC
+    // refused a call without one (42501). Nothing was saved.
+    if (error is AddProductSessionException ||
+        (error is PostgrestException && error.code == '42501')) {
+      return 'לא הצלחנו להתחבר לשרת, ולכן המוצר לא נשמר. בדוק את החיבור ונסה שוב.';
+    }
     final msg = error.toString().toLowerCase();
     if (msg.contains('socketexception') ||
         msg.contains('connection') ||

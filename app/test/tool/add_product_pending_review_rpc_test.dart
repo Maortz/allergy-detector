@@ -10,7 +10,7 @@ const _migrationName = '20261223220000_add_product_queues_pending_review.sql';
 /// The `create or replace function add_product_with_allergens(...) ... $$;`
 /// statement in [sql], or null when [sql] does not define it.
 String? _rpcDefinition(String sql) => RegExp(
-  r'create or replace function add_product_with_allergens\(.*?\$\$;',
+  r'create or replace function (?:public\.)?add_product_with_allergens\(.*?\$\$;',
   dotAll: true,
 ).firstMatch(sql)?.group(0);
 
@@ -48,8 +48,8 @@ void main() {
       'a submission inserts one pending_reviews row for the new product',
       () {
         final insert = RegExp(
-          r'insert into pending_reviews \(product_id, contributor_id, '
-          r'allergen_reports\)\s+values \(\s+new_product_id,\s+auth\.uid\(\),',
+          r'insert into public\.pending_reviews \(product_id, contributor_id, '
+          r'allergen_reports\)\s+values \(\s+new_product_id,\s+caller_id,',
         );
         expect(insert.allMatches(schemaRpc), hasLength(1));
         // `status` is left to the column default, 'pending'.
@@ -81,8 +81,8 @@ void main() {
     });
 
     test('the review is written in the same call, after the allergen rows', () {
-      final allergens = schemaRpc.indexOf('insert into product_allergens');
-      final review = schemaRpc.indexOf('insert into pending_reviews');
+      final allergens = schemaRpc.indexOf('insert into public.product_allergens');
+      final review = schemaRpc.indexOf('insert into public.pending_reviews');
       final result = schemaRpc.indexOf('return query');
       expect(allergens, isNonNegative);
       expect(review, greaterThan(allergens));
@@ -97,16 +97,53 @@ void main() {
       expect(params, isNot(contains('contributor')));
     });
 
-    test('the RPC stays SECURITY DEFINER with a pinned search_path', () {
-      // The insert therefore does not depend on the pending_reviews policies.
-      expect(schemaRpc, contains('security definer set search_path = public'));
+    test('contributor_id is the session uid, read once up front', () {
+      expect(schemaRpc, contains('caller_id uuid := auth.uid();'));
+    });
+
+    test('a call without a session is rejected before any write (#623)', () {
+      final guard = RegExp(
+        r"if caller_id is null then\s+raise exception "
+        r"'add_product_with_allergens requires a signed-in session'\s+"
+        r"using errcode = '42501'",
+      );
+      final match = guard.firstMatch(schemaRpc);
+      expect(match, isNotNull);
+      expect(
+        match!.start,
+        lessThan(schemaRpc.indexOf('insert into public.products')),
+      );
+    });
+
+    test('the RPC stays SECURITY DEFINER with an empty search_path', () {
+      // The insert therefore does not depend on the pending_reviews policies,
+      // and no temp-schema relation can shadow the tables it writes (#623).
+      expect(schemaRpc, contains("security definer set search_path = ''"));
+      expect(schemaRpc, isNot(contains('search_path = public')));
+    });
+
+    test('every relation is schema-qualified (#623)', () {
+      final body = schemaRpc.substring(schemaRpc.indexOf(r'as $$'));
+      for (final table in [
+        'products',
+        'product_allergens',
+        'pending_reviews',
+        'brands',
+      ]) {
+        expect(
+          RegExp('(?:into|from|join) $table\\b').hasMatch(body),
+          isFalse,
+          reason: '$table must be written as public.$table',
+        );
+      }
+      expect(body, isNot(matches(RegExp(r'(?<![.\w])uid\('))));
     });
 
     test('the migration keeps EXECUTE for the app roles', () {
       expect(
         migration,
         contains(
-          'grant execute on function add_product_with_allergens(\n'
+          'grant execute on function public.add_product_with_allergens(\n'
           '  text, text, uuid, text, text, boolean, text, uuid[], uuid[]\n'
           ') to anon, authenticated;',
         ),

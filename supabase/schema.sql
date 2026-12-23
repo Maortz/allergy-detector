@@ -128,15 +128,17 @@ create policy "product_allergens_public_read" on product_allergens
 -- RLS: `products` / `product_allergens` only define SELECT policies (catalog
 -- writes go through the service_role), so a SECURITY INVOKER call from
 -- anon/authenticated would hit a row-level security violation. `set search_path
--- = public` pins schema resolution for the unqualified table references and
--- blocks the search-path injection SECURITY DEFINER functions are otherwise
--- vulnerable to.
+-- = ''` with every relation schema-qualified (`public.` / `auth.`) blocks the
+-- search-path / temp-schema shadowing SECURITY DEFINER functions are otherwise
+-- vulnerable to (PR #623 review); the built-ins it uses live in pg_catalog.
 --
 -- The same transaction also queues the submission for community review
 -- (issue #506): one `pending_reviews` row with contributor_id = auth.uid() and
--- allergen_reports from the contains / may-contain picks.
+-- allergen_reports from the contains / may-contain picks. A call without a
+-- user session (auth.uid() is null) is rejected with SQLSTATE 42501 before
+-- anything is written, so no review row is ever stored without a contributor.
 -- Migration: supabase/migrations/20261223220000_add_product_queues_pending_review.sql (issue #506).
-create or replace function add_product_with_allergens(
+create or replace function public.add_product_with_allergens(
   p_name_he text,
   p_barcode text default null,
   p_brand_id uuid default null,
@@ -161,16 +163,25 @@ returns table (
   brand_trust_score float
 )
 language plpgsql
-security definer set search_path = public
+security definer set search_path = ''
 as $$
 declare
   new_product_id uuid;
+  caller_id uuid := auth.uid();
 begin
-  insert into products (name_he, barcode, brand_id, category, ingredients, is_kosher, image_url)
+  -- The review row is attributed to the caller (#506): without a session
+  -- there is no one to attribute it to, so refuse before writing anything.
+  if caller_id is null then
+    raise exception 'add_product_with_allergens requires a signed-in session'
+      using errcode = '42501',
+            hint = 'Sign in (anonymously) before adding a product.';
+  end if;
+
+  insert into public.products (name_he, barcode, brand_id, category, ingredients, is_kosher, image_url)
   values (p_name_he, p_barcode, p_brand_id, p_category, p_ingredients, p_is_kosher, p_image_url)
   returning products.id into new_product_id;
 
-  insert into product_allergens (product_id, allergen_id, severity)
+  insert into public.product_allergens (product_id, allergen_id, severity)
   select new_product_id, allergen_id, 'contains'
   from unnest(contain_ids) as allergen_id
   union all
@@ -178,12 +189,12 @@ begin
   from unnest(may_contain_ids) as allergen_id;
 
   -- Queue the submission for community review (#506): one `pending` row,
-  -- authored by the calling session (auth.uid(); null without one), whose
-  -- allergen_reports are the contributor's contains / may-contain picks.
-  insert into pending_reviews (product_id, contributor_id, allergen_reports)
+  -- authored by the calling session, whose allergen_reports are the
+  -- contributor's contains / may-contain picks.
+  insert into public.pending_reviews (product_id, contributor_id, allergen_reports)
   values (
     new_product_id,
-    auth.uid(),
+    caller_id,
     coalesce((
       select jsonb_agg(jsonb_build_object('allergen_id', allergen_id, 'status', 'contains'))
       from unnest(contain_ids) as allergen_id
@@ -199,8 +210,8 @@ begin
     p.id, p.name_he, p.barcode, p.brand_id, p.category, p.ingredients,
     p.is_kosher, p.image_url, p.is_archived,
     b.name_he as brand_name_he, b.trust_score as brand_trust_score
-  from products p
-  left join brands b on b.id = p.brand_id
+  from public.products p
+  left join public.brands b on b.id = p.brand_id
   where p.id = new_product_id;
 end;
 $$;
@@ -208,7 +219,7 @@ $$;
 -- PostgREST calls run as anon/authenticated (no auth in the MVP). Functions
 -- default to EXECUTE for PUBLIC, but grant explicitly so a future
 -- `REVOKE ... FROM PUBLIC` hardening pass doesn't silently 403 this RPC (#331).
-grant execute on function add_product_with_allergens(
+grant execute on function public.add_product_with_allergens(
   text, text, uuid, text, text, boolean, text, uuid[], uuid[]
 ) to anon, authenticated;
 
