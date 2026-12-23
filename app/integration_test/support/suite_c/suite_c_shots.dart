@@ -187,6 +187,12 @@ abstract final class SuiteCShots {
     screen: 'admin-trusted-brands',
     description: 'Admin brands: verified switch toggled',
   );
+  static const adm03Avatar = E2eShot(
+    id: 'ADM-03-avatar',
+    screen: 'admin-trusted-brands',
+    description: 'Admin brands opened from the drawer: brand-bar avatar shows '
+        "the admin's initial (#564)",
+  );
   static const adm04EditRejected = E2eShot(
     id: 'ADM-04-edit-rejected',
     screen: 'admin-trusted-brands',
@@ -229,6 +235,7 @@ abstract final class SuiteCShots {
     adm03Search,
     adm03Added,
     adm03Toggled,
+    adm03Avatar,
     adm04EditRejected,
   ];
 }
