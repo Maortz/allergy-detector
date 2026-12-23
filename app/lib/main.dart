@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -18,6 +19,7 @@ import 'services/theme_service.dart';
 import 'theme/app_colors.dart';
 import 'theme/app_fonts.dart';
 import 'theme/app_theme.dart';
+import 'widgets/max_content_width.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -42,11 +44,15 @@ void main() async {
 }
 
 class MyApp extends StatefulWidget {
-  const MyApp({super.key, this.services});
+  const MyApp({super.key, this.services, this.isWeb = kIsWeb});
 
   /// null → `selectAppServices()`; E2E tests pass their own `E2EAppServices`
   /// to inspect it (issue #430).
   final AppServices? services;
+
+  /// Whether the app runs on web; gates the max content width (#600). Tests
+  /// pass it to exercise both the web and the native branch.
+  final bool isWeb;
 
   @override
   State<MyApp> createState() => _MyAppState();
@@ -94,6 +100,9 @@ class _MyAppState extends State<MyApp> {
           theme: buildAppTheme(),
           darkTheme: buildDarkAppTheme(),
           themeMode: _themeMode,
+          // One max content width for every screen on wide web windows
+          // (#600). Native wide windows (tablets, foldables) are unchanged.
+          builder: MaxContentWidth.appBuilderFor(isWeb: widget.isWeb),
           home: AppShell(
             themeMode: _themeMode,
             onThemeModeChanged: _onThemeModeChanged,

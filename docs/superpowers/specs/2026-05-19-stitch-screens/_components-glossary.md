@@ -433,6 +433,47 @@ class SuccessBadgeData {
 
 ---
 
+## content-width
+
+The widest the app's content grows on a wide **web** window (a browser on a
+desktop monitor) (#600). Every screen in this spec set is designed for a
+phone, so on wider browser windows the whole app renders as one centred
+column instead of stretching edge to edge.
+
+The cap is **web-only**. Native wide windows (Android/iOS tablets in
+landscape, foldables, iPad) are intentionally unchanged and keep the full
+window. Applying a column cap to native tablets would be a separate decision.
+
+### Rule
+- **Max content width: 840 dp** (`AppBreakpoints.maxContentWidth`). 840 dp is
+  the Material 3 "expanded" window-class boundary: wide enough for the
+  two-column Community layouts (which switch at `AppBreakpoints.twoColumn`,
+  600 dp), narrow enough that cards, the search bar and the bottom nav keep
+  mobile proportions.
+- At or below 840 dp the column is the full window: phone and small-tablet
+  layouts are unchanged (the golden suite is mobile-width and unaffected).
+- Above 840 dp the column is centred; the gutters on both sides use
+  `colorScheme.surfaceContainer`. Centring is direction-neutral, so RTL needs
+  nothing extra.
+
+### Structure
+- Applied once, in `MaterialApp.builder`
+  (`MaxContentWidth.appBuilderFor(isWeb: kIsWeb)`,
+  `app/lib/widgets/max_content_width.dart`), around the root navigator. On
+  native the builder returns the navigator unchanged. On web every
+  route, dialog, bottom sheet, drawer and snackbar renders inside the column,
+  together with its app bar, bottom nav and FAB. No screen adds its own wrapper.
+- The `MediaQuery` below the column reports the column's width, so screens
+  that size themselves from `MediaQuery.sizeOf` see the space they actually
+  get.
+- The widget tree has the same shape at every width, so resizing a browser
+  window across 840 dp keeps the route stack and screen state.
+
+### Where it appears
+- Every screen, on web only. Native apps never show the column or gutters.
+
+---
+
 ## Material 3 adoption
 
 Per DD-12, this spec set targets **Material 3**. App-side requirements:
