@@ -78,7 +78,7 @@ The issue or comment lists:
 
 The test lists, the history and the commit list are best effort: a truncated `results.json` (e.g. a goldens job killed by its timeout) gets a "Could not parse" line, and a failed history or compare API call gets a note in its section. The issue or comment is still filed. Commit subjects and golden test names are rendered as code spans, so an `@name` in one notifies nobody.
 
-The tracker gets no label other than `nightly-e2e-failure`. The per-test issues are `agent-ready` (maintainer decision, 2026-12-22), so the pipeline picks them up. Failing goldens have no per-test issue: triage them on the tracker. Re-running the report job of a nightly posts one more comment on the tracker; the per-test issues skip what that run already reported (see "Re-runs" below).
+The tracker gets no label other than `nightly-e2e-failure`. The per-test issues are `agent-ready` (maintainer decision, 2026-12-22), so the pipeline picks them up; failing goldens get them too ([below](#goldens-593)). Re-running the report job of a nightly posts one more comment on the tracker; the per-test issues skip what that run already reported (see "Re-runs" below).
 
 **Permissions.** The workflow token stays `contents: read`. Only `report-nightly` gets `actions: read` (runs and jobs), `contents: read` (checkout, compare) and `issues: write` (issue, comment, and creating the label on first use). It has no `continue-on-error`, so a broken reporter turns the nightly run red.
 
@@ -122,13 +122,23 @@ To hand a test to an issue filed by hand, put `<!-- nightly-e2e-test:<key> -->` 
 
 **Re-runs.** Every comment starts with `<!-- nightly-e2e-run:<run id>:<key> -->`, and a new issue carries the same line in its header. Before commenting, the filer reads the issue's comments: if this run already reported that key there (the report job was re-run for the same nightly), it lists the issue as "already reported for this run" and posts nothing. If the comments cannot be read, it comments anyway and says so in the job log: a duplicate is better than a lost report.
 
-**Fallbacks.** A `FAIL` suite whose log is missing or has no `Failure in method:` block (a crash, a timeout, a build error) files one `suite:<suite>` issue with the last 20 lines of the log. A failed web or Android job without any `summary.txt` line (backend setup, emulator boot) files one `job:<platform>` issue.
+**Fallbacks.** A `FAIL` suite whose log is missing or has no `Failure in method:` block (a crash, a timeout, a build error) files one `suite:<suite>` issue with the last 20 lines of the log. A failed web or Android job without any `summary.txt` line (backend setup, emulator boot) files one `job:<platform>` issue. Goldens have their own fallbacks ([below](#goldens-593)).
 
 **Passed.** An open per-test issue whose key did not fail, while its suite produced a parsed result on some platform (for a `job:` key: that platform has a `summary.txt`), gets "`<key>` passed in nightly run …". It is never closed: the fix PR closes it. Hand-filed issues without the first-line test marker and the suite marker get no "passed" comment.
 
 **Tracker lines and errors.** The filer prints one line per issue (``- #587 `ADM-03` (android, web): failed again, commented``); `nightly-report.sh` posts them under `### Per-test issues` on the tracker. A failed `gh` write is listed there, the rest is still filed, and the report job exits 1 after posting the tracker. If the issue list cannot be read, nothing is filed (no duplicates) and the job exits 1.
 
-`app/test/tool/nightly_e2e_tests_test.dart` runs the parser on trimmed real logs of run 51021071917 (`app/test/tool/fixtures/nightly_e2e/`) and the filer against a stub `gh`.
+### Goldens (#593)
+
+When the `Goldens (non-blocking)` job fails, `nightly-report.sh` passes `goldens` to the filer next to `web` and `android`. The source is `<artifact>/<timestamp>/goldens/results.json` of the `goldens-<run>-<attempt>` artifact (the `flutter test --file-reporter json:` output of `run.sh goldens`), read by `scripts/ci/nightly-goldens-parse.jq`. Each failing test (not hidden, result other than `success`) becomes one failure with platform `goldens`, and goes through the same markers, dedupe, labels, size caps and re-run check as a web or Android test:
+
+- **Key:** `<test file>/<test name slug>`, for example `contact_golden_test/contact-form-light-phone`. Golden test names carry no test id, so there is no title match with hand-filed issues. The suite marker is the test file (`contact_golden_test`).
+- **Text:** the failure text of a golden is the `print` event before its `error` event (the `error` only says "Test failed. See exception logs above."): the exception lines, the first 40 lines of the dump, the failing line (`test/goldens/<file>.dart:<line>:<col>`, where the case is declared), the baseline (`app/test/goldens/images/<name>.png`) and its diff images in the artifact (`<timestamp>/goldens/failures/<name>_isolatedDiff.png`, `_maskedDiff`, `_masterImage`, `_testImage`).
+- **Title and repro:** `[nightly-e2e] golden <test name>`; the repro is `flutter test --tags golden test/goldens/<file>.dart --plain-name '<test name>'` from `app/` (Linux, Flutter 3.47.7, no backend) and the targeted `--update-goldens` command for an intended change ([goldens.md](goldens.md)).
+- **Fallbacks:** a test file that does not compile (its `loading` test fails) files `suite:<file>`. A failed goldens job whose `results.json` is missing or lists no failing test files `job:goldens` with the last 20 lines of `goldens/flutter_test.log`.
+- **Passed:** a test file counts as run only when its `results.json` is complete (it ends with the `done` event). A `results.json` cut off by the job timeout still files the failures it holds, but never posts "passed".
+
+`app/test/tool/nightly_e2e_tests_test.dart` runs the parser on trimmed real logs of run 51021071917 (`app/test/tool/fixtures/nightly_e2e/`) and the filer against a stub `gh`. No nightly has failed a golden yet, so `goldens_results.json` and `goldens_flutter_test.txt` there are the real output of a local Linux / Flutter 3.47.7 goldens run with one baseline swapped to fail, the checkout path rewritten to the runner's.
 
 ## Runtime and cost
 

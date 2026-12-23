@@ -1,0 +1,53 @@
+00:00 +0: loading /home/runner/work/allergy-detector/allergy-detector/app/test/goldens/contact_golden_test.dart
+00:00 +0: /home/runner/work/allergy-detector/allergy-detector/app/test/goldens/contact_golden_test.dart: contact form light__phone
+══╡ EXCEPTION CAUGHT BY FLUTTER TEST FRAMEWORK ╞════════════════════════════════════════════════════
+The following assertion was thrown while running async test code:
+Golden "images/contact__form__light__phone.png": Pixel test failed, 50.00%, 164564px diff detected.
+Failure feedback can be found at
+/home/runner/work/allergy-detector/allergy-detector/app/test/goldens/failures
+
+When the exception was thrown, this was the stack:
+#0      LocalFileComparator.compare (package:flutter_test/src/_goldens_io.dart:108:5)
+<asynchronous suspension>
+#1      MatchesGoldenFile.matchAsync.<anonymous closure> (package:flutter_test/src/_matchers_io.dart:124:32)
+<asynchronous suspension>
+<asynchronous suspension>
+#3      _expect.<anonymous closure> (package:matcher/src/expect/expect.dart:153:17)
+<asynchronous suspension>
+<asynchronous suspension>
+#5      expectLater.<anonymous closure> (package:flutter_test/src/widget_tester.dart:508:19)
+<asynchronous suspension>
+#6      goldenCases.<anonymous closure> (file:///home/runner/work/allergy-detector/allergy-detector/app/test/goldens/support/golden_harness.dart:219:9)
+<asynchronous suspension>
+#7      goldenTest.<anonymous closure> (file:///home/runner/work/allergy-detector/allergy-detector/app/test/goldens/support/golden_harness.dart:82:7)
+<asynchronous suspension>
+#8      testWidgets.<anonymous closure>.<anonymous closure> (package:flutter_test/src/widget_tester.dart:192:15)
+<asynchronous suspension>
+#9      TestWidgetsFlutterBinding._runTestBody (package:flutter_test/src/binding.dart:1953:5)
+<asynchronous suspension>
+<asynchronous suspension>
+(elided 3 frames from dart:async and package:stack_trace)
+
+The exception was caught asynchronously.
+════════════════════════════════════════════════════════════════════════════════════════════════════
+00:00 +0 -1: /home/runner/work/allergy-detector/allergy-detector/app/test/goldens/report_success_golden_test.dart: report_success default light__phone
+00:00 +0 -1: /home/runner/work/allergy-detector/allergy-detector/app/test/goldens/contact_golden_test.dart: contact form light__phone [E]
+  Test failed. See exception logs above.
+  The test description was: contact form light__phone
+  
+00:00 +1 -1: /home/runner/work/allergy-detector/allergy-detector/app/test/goldens/contact_golden_test.dart: contact form dark__phone
+00:00 +2 -1: /home/runner/work/allergy-detector/allergy-detector/app/test/goldens/contact_golden_test.dart: contact form dark__phone
+00:00 +3 -1: /home/runner/work/allergy-detector/allergy-detector/app/test/goldens/report_success_golden_test.dart: report_success default light__wide
+00:00 +4 -1: /home/runner/work/allergy-detector/allergy-detector/app/test/goldens/contact_golden_test.dart: contact form light__wide
+00:00 +5 -1: /home/runner/work/allergy-detector/allergy-detector/app/test/goldens/report_success_golden_test.dart: report_success default dark__wide
+00:00 +6 -1: /home/runner/work/allergy-detector/allergy-detector/app/test/goldens/contact_golden_test.dart: contact form dark__wide
+00:00 +7 -1: /home/runner/work/allergy-detector/allergy-detector/app/test/goldens/contact_golden_test.dart: contact validation_error light__phone
+00:01 +8 -1: /home/runner/work/allergy-detector/allergy-detector/app/test/goldens/contact_golden_test.dart: contact validation_error dark__phone
+00:01 +9 -1: /home/runner/work/allergy-detector/allergy-detector/app/test/goldens/contact_golden_test.dart: contact success light__phone
+Contact form submitted: {name: אביגיל בן-דוד כהן, email: avigail@example.com, subject: תמיכה טכנית, message: שלום, מצאתי מוצר עם רשימת רכיבים חסרה.}
+00:01 +10 -1: /home/runner/work/allergy-detector/allergy-detector/app/test/goldens/contact_golden_test.dart: contact success dark__phone
+Contact form submitted: {name: אביגיל בן-דוד כהן, email: avigail@example.com, subject: תמיכה טכנית, message: שלום, מצאתי מוצר עם רשימת רכיבים חסרה.}
+00:01 +11 -1: Some tests failed.
+
+Failing tests:
+  /home/runner/work/allergy-detector/allergy-detector/app/test/goldens/contact_golden_test.dart: contact form light__phone

@@ -1,8 +1,14 @@
-// Tests for scripts/ci/nightly-e2e-tests.sh (issue #586). `parse` is offline
-// and is checked on trimmed real logs of nightly run 51021071917 (fixtures/
-// nightly_e2e/). `file` runs the REAL script with a stub `gh` first on PATH
-// that serves canned API responses (fixtures keyed by endpoint), so GitHub is
-// never called and no issue, comment or label is ever created.
+// Tests for scripts/ci/nightly-e2e-tests.sh (issues #586, #593). `parse` is
+// offline and is checked on trimmed real logs of nightly run 51021071917
+// (fixtures/nightly_e2e/*_flutter_drive.txt). No nightly has failed a golden
+// yet, so the goldens fixtures (fixtures/nightly_e2e/goldens_*) are the real
+// output of `flutter test --tags golden --file-reporter json:…` (Flutter
+// 3.47.7, Linux) on contact_golden_test.dart and report_success_golden_test.dart
+// with one baseline swapped to make `contact form light__phone` fail; only
+// the checkout path was rewritten to the CI runner's. `file` runs the REAL
+// script with a stub `gh` first on PATH that serves canned API responses
+// (fixtures keyed by endpoint), so GitHub is never called and no issue,
+// comment or label is ever created.
 import 'dart:convert';
 import 'dart:io';
 
@@ -19,6 +25,15 @@ const String issuesEndpoint =
 const String webArtifact = 'e2e-web-1000-1';
 const String androidArtifact = 'e2e-android-1000-1';
 const String suiteCPass = 'PASS web e2e_poc_test\nFAIL web suite_c_test\nPASS web suite_d_test\n';
+const String goldensArtifact = 'goldens-1000-1';
+const String goldensRun = '$goldensArtifact/20261222T092000Z';
+const String goldenKey = 'contact_golden_test/contact-form-light-phone';
+const List<String> goldenDiffs = [
+  'contact__form__light__phone_isolatedDiff.png',
+  'contact__form__light__phone_maskedDiff.png',
+  'contact__form__light__phone_masterImage.png',
+  'contact__form__light__phone_testImage.png',
+];
 
 String fixture(String name) => File('$fixtureDir/$name').readAsStringSync();
 
@@ -91,6 +106,19 @@ echo "https://github.com/o/r/issues/$((900 + n))"
         'PASS android e2e_poc_test\nFAIL android suite_c_test\nPASS android suite_d_test\n');
     writeArtifact('$androidArtifact/20261222T092605Z/android/suite_c_test/flutter_drive.log',
         fixture('android_suite_c_test_flutter_drive.txt'));
+  }
+
+  /// The real failing goldens run (see the header): `contact form
+  /// light__phone` fails, the other 11 tests of the two files pass.
+  /// [results] replaces results.json (e.g. a cut-off copy).
+  void realGoldens({String? results, bool diffs = true}) {
+    writeArtifact('$goldensRun/goldens/results.json', results ?? fixture('goldens_results.json'));
+    writeArtifact('$goldensRun/goldens/flutter_test.log', fixture('goldens_flutter_test.txt'));
+    if (diffs) {
+      for (final d in goldenDiffs) {
+        writeArtifact('$goldensRun/goldens/failures/$d', 'png');
+      }
+    }
   }
 
   String get calls {
@@ -257,6 +285,96 @@ void main() {
       expect(f.single['key'], 'e2e_poc_test/app-launches-into-onboarding');
       expect(f.single['id'], isNull);
       expect(f.single['exception'], ['Boom']);
+    });
+
+    group('goldens (#593)', () {
+      List<String> goldenLines() => fixture('goldens_results.json').trimRight().split('\n');
+
+      test('a failing golden of a real results.json is one test failure with its baseline and diffs', () async {
+        e.realGoldens();
+        final parsed = await e.parse(['goldens']);
+        final f = failuresOf(parsed);
+        expect(f, hasLength(1), reason: 'the 11 passing tests and the hidden loading tests are no failure');
+        final g = f.single;
+        expect(g['kind'], 'test');
+        expect(g['key'], goldenKey);
+        expect(g['id'], isNull);
+        expect(g['method'], 'contact form light__phone');
+        expect(g['platform'], 'goldens');
+        expect(g['suite'], 'contact_golden_test');
+        expect(g['artifact'], goldensArtifact);
+        expect(g['source'], 'test/goldens/contact_golden_test.dart:24:3');
+        expect(g['exception'], [
+          'The following assertion was thrown while running async test code:',
+          'Golden "images/contact__form__light__phone.png": Pixel test failed, 50.00%, 164564px diff detected.',
+          'Failure feedback can be found at',
+          '/home/runner/work/allergy-detector/allergy-detector/app/test/goldens/failures',
+        ]);
+        expect(g['images'], ['app/test/goldens/images/contact__form__light__phone.png']);
+        expect(g['diffs'], [for (final d in goldenDiffs) '20261222T092000Z/goldens/failures/$d']);
+        expect(g['details'], contains('LocalFileComparator.compare'));
+        expect(g['details'], contains('The test description was: contact form light__phone'));
+
+        expect(parsed['ran'], [
+          {'platform': 'goldens', 'suite': 'contact_golden_test', 'status': 'FAIL', 'parsed': true},
+          {'platform': 'goldens', 'suite': 'report_success_golden_test', 'status': 'PASS', 'parsed': true},
+        ]);
+      });
+
+      test('diff images of another golden are not listed', () async {
+        e.realGoldens(diffs: false);
+        e.writeArtifact('$goldensRun/goldens/failures/home__populated__light__phone_isolatedDiff.png', 'png');
+        final g = failuresOf(await e.parse(['goldens'])).single;
+        expect(g['diffs'], isEmpty);
+      });
+
+      test('a results.json cut off after the failure still yields it, but no pass', () async {
+        e.realGoldens(results: '${goldenLines().take(15).join('\n')}\n{"test":{"id":8,"na');
+        final parsed = await e.parse(['goldens']);
+        expect(failuresOf(parsed).single['key'], goldenKey);
+        expect(parsed['ran'], isEmpty, reason: 'without the "done" event no test file counts as passed');
+      });
+
+      test('a failed goldens job whose results.json lists no failure files job:goldens with the log tail', () async {
+        e.realGoldens(results: '${goldenLines().take(12).join('\n')}\n{"testID":5,"mess');
+        final f = failuresOf(await e.parse(['goldens']));
+        expect(f.single['kind'], 'job');
+        expect(f.single['key'], 'job:goldens');
+        expect(f.single['platform'], 'goldens');
+        expect(f.single['artifact'], goldensArtifact);
+        expect(f.single['method'], 'Goldens job failed without a per-test result');
+        expect(f.single['exception'].toString(), contains('goldens/results.json lists no failing test'));
+        expect(f.single['details'], contains('Some tests failed.'));
+      });
+
+      test('a failed goldens job without any artifact files job:goldens', () async {
+        final f = failuresOf(await e.parse(['goldens']));
+        expect(f.single['key'], 'job:goldens');
+        expect(f.single['artifact'], isNull);
+        expect(f.single['exception'].toString(), contains('No goldens/flutter_test.log in the artifacts'));
+      });
+
+      test('a passed goldens job files nothing, even without results.json', () async {
+        expect(failuresOf(await e.parse(['web'])).where((x) => x['platform'] == 'goldens'), isEmpty);
+      });
+
+      // Constructed: the JSON reporter's shape for a test file that does not
+      // compile (its hidden "loading" test fails and is no longer hidden).
+      test('a golden file that fails to load is one suite failure', () async {
+        e.writeArtifact('$goldensRun/goldens/results.json', [
+          {'type': 'suite', 'suite': {'id': 0, 'platform': 'vm', 'path': '/w/app/test/goldens/home_golden_test.dart'}},
+          {'type': 'testStart', 'test': {'id': 1, 'name': 'loading /w/app/test/goldens/home_golden_test.dart', 'suiteID': 0}},
+          {'type': 'error', 'testID': 1, 'error': "Failed to load \"/w/app/test/goldens/home_golden_test.dart\":\nError: Expected ';'", 'stackTrace': ''},
+          {'type': 'testDone', 'testID': 1, 'result': 'error', 'hidden': false, 'skipped': false},
+          {'type': 'done', 'success': false},
+        ].map(jsonEncode).join('\n'));
+        final f = failuresOf(await e.parse(['goldens']));
+        expect(f.single['kind'], 'suite');
+        expect(f.single['key'], 'suite:home_golden_test');
+        expect(f.single['method'], 'home_golden_test (goldens) failed to load');
+        expect(f.single['source'], isNull);
+        expect(f.single['exception'], ['Failed to load "/w/app/test/goldens/home_golden_test.dart":', "Error: Expected ';'"]);
+      });
     });
   });
 
@@ -689,6 +807,136 @@ void main() {
       expect(e.callLines('gh issue create').single, contains('--title [nightly-e2e] XYZ-01 pings someone '));
       expect(e.body(1), contains('- Test: `XYZ-01 pings @someone`'));
       expect(e.body(1), contains("Boom ''' x"));
+    });
+
+    group('goldens (#593)', () {
+      test('a failing golden opens one agent-ready issue with its baseline, diffs and a goldens repro', () async {
+        e.realGoldens();
+        e.issues([]);
+        final r = await e.file(env: {'E2E_FAILED_PLATFORMS': 'goldens'});
+        expect(r.exitCode, 0, reason: '${r.stdout}${r.stderr}');
+        final create = e.callLines('gh issue create').single;
+        expect(create, contains('--title [nightly-e2e] golden contact form light__phone '));
+        expect(create, contains('--label agent-ready --label nightly-e2e-failure --label area:infra'));
+
+        final b = e.body(1);
+        expect(b, startsWith('${marker(goldenKey)}\n<!-- nightly-e2e-suite:contact_golden_test -->\n${runMarker(goldenKey)}\n## '));
+        expect(b, contains('- Test: `contact form light__phone`'));
+        expect(b, contains('- Suite: `app/test/goldens/contact_golden_test.dart`'));
+        expect(b, contains('- Platforms: goldens'));
+        expect(b, contains('`goldens/results.json`, `goldens/flutter_test.log` and the `goldens/failures/` diff images'));
+        expect(b, contains('`$goldensArtifact`'));
+        expect(b, contains('### goldens: `contact form light__phone`'));
+        expect(b, contains('Failing line: `test/goldens/contact_golden_test.dart:24:3`'));
+        expect(b, contains('Golden: `app/test/goldens/images/contact__form__light__phone.png`'));
+        expect(b, contains('Diff images in the artifact: `20261222T092000Z/goldens/failures/contact__form__light__phone_isolatedDiff.png`'));
+        expect(b, contains('Pixel test failed, 50.00%, 164564px diff detected.'));
+        expect(b, contains("flutter test --tags golden test/goldens/contact_golden_test.dart --plain-name 'contact form light__phone'"));
+        expect(b, contains('flutter test --update-goldens test/goldens/contact_golden_test.dart'));
+        expect(b, isNot(contains('SUPABASE_WORKDIR')), reason: 'goldens need no backend');
+        expect(b, isNot(contains('integration_test/')));
+        expect(r.stdout, contains('- #901 `$goldenKey` (goldens): new issue'));
+      });
+
+      test('web and golden failures of one nightly are separate issues', () async {
+        e.realNightly();
+        e.realGoldens();
+        e.issues([]);
+        final r = await e.file(env: {'E2E_FAILED_PLATFORMS': 'web android goldens'});
+        expect(r.exitCode, 0, reason: '${r.stdout}${r.stderr}');
+        expect(e.callLines('gh issue create'), hasLength(3));
+        expect(r.stdout, contains('`$goldenKey` (goldens): new issue'));
+        expect(r.stdout, contains('`ADM-03` (android, web): new issue'));
+      });
+
+      test('a golden that fails again comments on its issue, once per run', () async {
+        e.realGoldens();
+        e.issues([issue(610, 'open', '${marker(goldenKey)}\n<!-- nightly-e2e-suite:contact_golden_test -->\nold')]);
+        var r = await e.file(env: {'E2E_FAILED_PLATFORMS': 'goldens'});
+        expect(r.exitCode, 0, reason: '${r.stdout}${r.stderr}');
+        expect(e.callLines('gh issue create'), isEmpty);
+        expect(e.callLines('gh issue comment'), [startsWith('gh issue comment 610 ')]);
+        expect(e.body(1), startsWith('${runMarker(goldenKey)}\n`$goldenKey` failed again in nightly run '));
+        expect(e.body(1), contains('Golden: `app/test/goldens/images/contact__form__light__phone.png`'));
+        expect(r.stdout, contains('- #610 `$goldenKey` (goldens): failed again, commented'));
+
+        // A re-run of the report job finds its own comment and posts nothing.
+        e.comments(610, [e.body(1)]);
+        r = await e.file(env: {'E2E_FAILED_PLATFORMS': 'goldens'});
+        expect(r.exitCode, 0, reason: '${r.stdout}${r.stderr}');
+        expect(e.callLines('gh issue comment'), hasLength(1));
+        expect(r.stdout, contains('- #610 `$goldenKey` (goldens): already reported for this run'));
+      });
+
+      test('a closed golden issue is reopened', () async {
+        e.realGoldens();
+        e.issues([issue(610, 'closed', marker(goldenKey))]);
+        final r = await e.file(env: {'E2E_FAILED_PLATFORMS': 'goldens'});
+        expect(r.exitCode, 0, reason: '${r.stdout}${r.stderr}');
+        expect(e.callLines('gh issue reopen'), ['gh issue reopen 610 --repo o/r']);
+        expect(e.callLines('gh issue edit'), ['gh issue edit 610 --repo o/r --add-label agent-ready']);
+      });
+
+      test('a golden issue quoting another key mid-body never owns it', () async {
+        e.realGoldens();
+        e.issues([issue(593, 'open', 'Spec.\n\n${marker(goldenKey)}\n', title: '[ci] nightly E2E: failing goldens')]);
+        final r = await e.file(env: {'E2E_FAILED_PLATFORMS': 'goldens'});
+        expect(r.exitCode, 0, reason: '${r.stdout}${r.stderr}');
+        expect(e.callLines('gh issue comment'), isEmpty);
+        expect(e.callLines('gh issue create'), hasLength(1));
+      });
+
+      test('a golden that passes in a complete run gets a "passed" comment; a cut-off run gives none', () async {
+        final open = [
+          issue(610, 'open', '${marker('report_success_golden_test/report-success-default-light-phone')}\n'
+              '<!-- nightly-e2e-suite:report_success_golden_test -->'),
+          issue(611, 'open', marker('job:goldens')),
+        ];
+        e.realGoldens();
+        e.issues(open);
+        var r = await e.file();
+        expect(r.exitCode, 0, reason: '${r.stdout}${r.stderr}');
+        expect(e.callLines('gh issue comment').map((l) => l.split(' ')[3]), ['610', '611']);
+        expect(r.stdout, contains('- #610 `report_success_golden_test/report-success-default-light-phone` (goldens): passed in this run'));
+
+        e.dispose();
+        e = FilerEnv.create();
+        e.realGoldens(results: fixture('goldens_results.json').trimRight().split('\n').take(20).join('\n'));
+        e.issues(open);
+        r = await e.file();
+        expect(r.exitCode, 0, reason: '${r.stdout}${r.stderr}');
+        expect(e.callLines('gh issue comment'), isEmpty);
+      });
+
+      test('a failed goldens job without a failing test files job:goldens', () async {
+        e.issues([]);
+        final r = await e.file(env: {'E2E_FAILED_PLATFORMS': 'goldens'});
+        expect(r.exitCode, 0, reason: '${r.stdout}${r.stderr}');
+        expect(e.callLines('gh issue create').single,
+            contains('--title [nightly-e2e] Goldens job failed without a per-test result --label agent-ready'));
+        expect(e.body(1), startsWith('${marker('job:goldens')}\n${runMarker('job:goldens')}\n'));
+        expect(e.body(1), contains('scripts/e2e/run.sh goldens'));
+      });
+
+      test('an oversized golden failure stays below the GitHub body limit', () async {
+        final events = [
+          {'type': 'suite', 'suite': {'id': 0, 'path': '/w/app/test/goldens/home_golden_test.dart'}},
+          {'type': 'testStart', 'test': {'id': 2, 'name': 'home ${'n' * 5000} @someone', 'suiteID': 0}},
+          {'type': 'print', 'testID': 2, 'message': '══╡ EXCEPTION CAUGHT BY FLUTTER TEST FRAMEWORK ╞══\n${'x' * 200000}\n```'},
+          {'type': 'testDone', 'testID': 2, 'result': 'error', 'hidden': false},
+          {'type': 'done', 'success': false},
+        ];
+        e.writeArtifact('$goldensRun/goldens/results.json', events.map(jsonEncode).join('\n'));
+        e.issues([]);
+        final r = await e.file(env: {'E2E_FAILED_PLATFORMS': 'goldens'});
+        expect(r.exitCode, 0, reason: '${r.stdout}${r.stderr}');
+        expect(e.callLines('gh issue create').single, isNot(contains('@')));
+        final body = e.body(1);
+        expect(body.length, lessThan(30000));
+        expect(body.split('\n').map((l) => l.length).reduce((a, b) => a > b ? a : b), lessThan(400));
+        expect(body.split('\n').where((l) => l.startsWith('```')).length.isEven, isTrue);
+        expect(body.split('\n').first, startsWith('<!-- nightly-e2e-test:home_golden_test/home-nnnn'));
+      });
     });
   });
 }

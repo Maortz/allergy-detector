@@ -5,8 +5,11 @@
 #   nightly-e2e-tests.sh parse <artifacts dir> [failed platform ...]
 #     Offline. Prints {"failures": [...], "ran": [...]} as JSON. A failure is
 #     one "Failure in method:" block of a suite's flutter_drive.log
-#     (nightly-e2e-parse.jq), or a fallback when a FAIL suite has no such
-#     block (kind "suite") or a failed platform has no summary.txt (kind "job").
+#     (nightly-e2e-parse.jq), one failing test of goldens/results.json
+#     (nightly-goldens-parse.jq, platform "goldens", #593), or a fallback when
+#     a FAIL suite has no such block (kind "suite"), a failed web or android
+#     platform has no summary.txt, or a failed goldens job lists no failing
+#     test (kind "job"). Failed platforms: web, android, goldens.
 #   nightly-e2e-tests.sh file
 #     Per failure key (test id such as ADM-03; marker <!-- nightly-e2e-test:<key> -->
 #     on the FIRST line of the issue body): comment on the open issue, reopen a
@@ -18,7 +21,7 @@
 #     failed (the rest is still filed).
 #
 # Env for `file`: GH_REPO, E2E_RUN_ID, E2E_HEAD_SHA (required); E2E_ARTIFACTS_DIR,
-# E2E_SERVER_URL, E2E_FAILED_PLATFORMS ("web android"), E2E_RANGE_MD_FILE,
+# E2E_SERVER_URL, E2E_FAILED_PLATFORMS ("web android goldens"), E2E_RANGE_MD_FILE,
 # E2E_COMMITS_MD_FILE, E2E_MAX_NEW_ISSUES (default 10) (optional); GH_TOKEN.
 # Every `gh api` call passes only the endpoint (the test stub keys on it).
 # Tests: app/test/tool/nightly_e2e_tests_test.dart. Docs: docs/testing/e2e-ci.md
@@ -50,9 +53,18 @@ usage() {
 
 # fallback <kind> <platform> <suite or ""> <artifact or ""> <log or "">
 fallback() {
-  local tail_text="" exception
+  local tail_text="" exception have_log=false
   if [ -n "$5" ] && [ -f "$5" ]; then
+    have_log=true
     tail_text="$(grep -v '^[[:space:]]*$' "$5" | tail -n 20 || true)"
+  fi
+  if [ "$2" = goldens ]; then
+    if [ "$have_log" = true ]; then
+      exception='goldens/results.json lists no failing test (the run crashed, timed out or did not compile); the last lines of flutter_test.log are in the details.'
+    else
+      exception="No goldens/flutter_test.log in the artifacts: the goldens job failed before or outside the tests. See the job log."
+    fi
+  elif [ "$have_log" = true ]; then
     exception='flutter_drive.log has no "Failure in method:" block (the suite crashed, timed out or did not build); its last lines are in the details.'
   elif [ "$1" = suite ]; then
     exception="flutter_drive.log is missing from the artifact."
@@ -65,6 +77,7 @@ fallback() {
       key: (if $kind == "suite" then "suite:" + $suite else "job:" + $platform end),
       id: null,
       method: (if $kind == "suite" then "\($suite) (\($platform)) failed without a per-test result"
+               elif $platform == "goldens" then "Goldens job failed without a per-test result"
                else "E2E \($platform) job failed before any suite result" end),
       platform: $platform,
       suite: (if $suite == "" then null else $suite end),
@@ -76,6 +89,7 @@ fallback() {
 # parse_artifacts <dir> [failed platform ...]: prints the parse JSON.
 parse_artifacts() {
   local dir="$1" summary run_dir artifact status platform suite rest log parsed ok p a
+  local results goldens_dir diffs f
   shift
   : >"$tmp/failures.jsonl"
   : >"$tmp/ran.jsonl"
@@ -110,9 +124,47 @@ parse_artifacts() {
           '{platform: $platform, suite: $suite, status: $status, parsed: $parsed}' >>"$tmp/ran.jsonl"
       done <"$summary"
     done
+    # Goldens (#593): <artifact>/<timestamp>/goldens/results.json, with the
+    # diff images of a failing golden in goldens/failures/.
+    for results in "$dir"/*/*/goldens/results.json; do
+      [ -f "$results" ] || continue
+      goldens_dir="$(dirname "$results")"
+      run_dir="$(dirname "$goldens_dir")"
+      artifact="$(basename "$(dirname "$run_dir")")"
+      diffs=""
+      for f in "$goldens_dir"/failures/*; do
+        if [ -f "$f" ]; then diffs+="${f##*/}"$'\n'; fi
+      done
+      if parsed="$(jq -n -R -c --arg artifact "$artifact" --arg run_dir "$(basename "$run_dir")" \
+        --arg diffs "$diffs" -f "$here/nightly-goldens-parse.jq" "$results")"; then
+        jq -c '.failures[]' <<<"$parsed" >>"$tmp/failures.jsonl"
+        jq -c '.ran[]' <<<"$parsed" >>"$tmp/ran.jsonl"
+      else
+        echo "nightly-e2e-tests: could not parse $results" >&2
+      fi
+    done
   fi
   for p in "$@"; do
-    case "$p" in web | android) ;; *) continue ;; esac
+    case "$p" in
+      web | android) ;;
+      goldens)
+        # A failed goldens job with no failing test in any results.json
+        # (missing, cut off, or a crash outside the tests) files job:goldens
+        # with the last lines of flutter_test.log.
+        if ! jq -e -s 'any(.[]; .platform == "goldens")' "$tmp/failures.jsonl" >/dev/null; then
+          a=""
+          log=""
+          if [ -n "$dir" ] && [ -d "$dir" ]; then
+            for log in "$dir"/goldens-*/*/goldens/flutter_test.log; do [ -f "$log" ] && break; log=""; done
+            for a in "$dir"/goldens-*; do [ -d "$a" ] && break; a=""; done
+            [ -z "$a" ] || a="$(basename "$a")"
+          fi
+          fallback job goldens "" "$a" "$log" >>"$tmp/failures.jsonl"
+        fi
+        continue
+        ;;
+      *) continue ;;
+    esac
     if ! jq -e -s --arg p "$p" 'any(.[]; .platform == $p)' "$tmp/ran.jsonl" >/dev/null; then
       a=""
       if [ -n "$dir" ] && [ -d "$dir" ]; then

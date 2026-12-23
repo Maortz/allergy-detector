@@ -1,6 +1,7 @@
-# Renders the markdown of the per-test nightly E2E issues (issue #586).
+# Renders the markdown of the per-test nightly E2E issues (issues #586, #593).
 # Input: one failure group from nightly-e2e-tests.sh:
 #   {key, kind, id, suite, platforms, artifacts, records: [failure objects]}
+# A goldens record (platform "goldens") may also carry images and diffs.
 # Args: --arg mode new|comment|reopen|title, --arg repo, --arg run_id,
 # --arg run_url, --arg commit_url, --arg head, --rawfile range, --rawfile commits.
 # Pure: no network, so app/test/tool/nightly_e2e_tests_test.dart checks the
@@ -41,14 +42,24 @@ def details_max: 6000;
 def commits_max: 15000;
 def body_max: 60000;
 
+# A group of the goldens job (#593): its keys never collide with web or
+# Android ones (golden suites are test/goldens/*_golden_test.dart).
+def golden: .records[0].platform == "goldens";
+
 def title:
-  if .kind == "test" then "[nightly-e2e] " + (.records[0].method | gsub("@"; "") | .[0:100])
+  if .kind == "test" and golden then "[nightly-e2e] golden " + (.records[0].method | gsub("@"; "") | .[0:100])
+  elif .kind == "test" then "[nightly-e2e] " + (.records[0].method | gsub("@"; "") | .[0:100])
   elif .kind == "suite" then "[nightly-e2e] \(.suite) failed without a per-test result"
+  elif golden then "[nightly-e2e] Goldens job failed without a per-test result"
   else "[nightly-e2e] E2E \(.records[0].platform) job failed before any suite result" end;
+
+def suite_path:
+  if golden then "app/test/goldens/\(.suite).dart" else "app/integration_test/\(.suite).dart" end;
 
 def artifacts_line:
   if (.artifacts | length) == 0 then "Artifacts: none uploaded for this run; see the job logs."
-  else "Artifacts (screenshots and per-suite `flutter_drive.log`, kept 14 days): "
+  else (if golden then "Artifacts (`goldens/results.json`, `goldens/flutter_test.log` and the `goldens/failures/` diff images, kept 14 days): "
+        else "Artifacts (screenshots and per-suite `flutter_drive.log`, kept 14 days): " end)
     + (.artifacts | map(code) | join(", "))
     + ". Download one with `gh run download \($run_id) --repo \($repo) --name <artifact>`."
   end;
@@ -60,6 +71,12 @@ def failure_section($details):
        + (if .suite_line != null and .suite_line != .source then " (in the suite: \(.suite_line | clip(line_max) | code))" else "" end)
        + "\n\n"
      else "" end)
+  + (if (.images // [] | length) > 0 then
+       "Golden: " + (.images | .[0:10] | map(clip(line_max) | code) | join(", ")) + "\n\n"
+     else "" end)
+  + (if (.diffs // [] | length) > 0 then
+       "Diff images in the artifact: " + (.diffs | .[0:10] | map(clip(line_max) | code) | join(", ")) + "\n\n"
+     else "" end)
   + "```text\n"
   + (if (.exception | length) > 0 then .exception | map(clip(line_max)) | join("\n") else "(no exception text)" end | fenced)
   + "\n```\n"
@@ -69,7 +86,28 @@ def failure_section($details):
        + "\n```\n\n</details>\n"
      else "" end);
 
+# A shell word in single quotes.
+def shell_quote: "'" + gsub("'"; "'\\''") + "'";
+
+def golden_repro:
+  . as $g
+  | "### Reproduce locally\n\n"
+  + "Goldens are Linux-only with Flutter 3.47.7 (see `docs/testing/goldens.md`). "
+  + (if $g.suite != null then
+       "From `app/`:\n\n```bash\n"
+       + "flutter test --tags golden test/goldens/\($g.suite).dart"
+       + (if $g.kind == "test" then
+            " --plain-name " + ([$g.records[].method] | unique | .[0] | gsub("[\r\n]"; " ") | clip(line_max) | shell_quote | fenced)
+          else "" end)
+       + "\n```\n\n"
+       + "If the new image is intended, regenerate only this file's baselines with "
+       + "`flutter test --update-goldens test/goldens/\($g.suite).dart` and view each changed PNG before committing.\n"
+     else
+       "From the repository root:\n\n```bash\nscripts/e2e/run.sh goldens\n```\n"
+     end);
+
 def repro:
+  if golden then golden_repro else
   . as $g
   | "### Reproduce locally\n\n"
   + "From the repository root, against a throwaway Supabase stack, never the shared local stack on port 54321 "
@@ -80,7 +118,8 @@ def repro:
   + "sed -i -E -e 's/^project_id = \"allergy-detector\"/project_id = \"allergy-detector-scratch\"/' -e 's/^(port|shadow_port) = 54([0-9]{3})$/\\1 = 55\\2/' /tmp/e2e-stack/supabase/config.toml\n"
   + ([$g.platforms[] | "SUPABASE_WORKDIR=/tmp/e2e-stack E2E_ENV_FILE=/tmp/e2e-stack/e2e.env.json scripts/e2e/run.sh \(.)"
        + (if $g.suite != null then " integration_test/\($g.suite).dart" else "" end)] | join("\n"))
-  + "\n```\n";
+  + "\n```\n"
+  end;
 
 # Read back by nightly-e2e-tests.sh: a re-run of the report job skips a key
 # this run already reported.
@@ -94,7 +133,7 @@ def new_body:
   + "Filed by the nightly E2E report (`scripts/ci/nightly-e2e-tests.sh`, #586). Later nightlies comment here, "
   + "and reopen this issue if it was closed, instead of opening another one. The fix PR closes it.\n\n"
   + ([.records[].method] | unique | map("- Test: " + (clip(line_max) | code)) | join("\n")) + "\n"
-  + (if .suite != null then "- Suite: `app/integration_test/\(.suite).dart`\n" else "" end)
+  + (if .suite != null then "- Suite: `\(suite_path)`\n" else "" end)
   + "- Platforms: \(.platforms | join(", "))\n"
   + "- Run: \($run_url)\n"
   + "- Commit: \($commit_url)\n"
