@@ -146,8 +146,13 @@ gh pr checks <n>   # or read statusCheckRollup from step 1
 ```
 
 A PR is a **re-trigger candidate** when it passed the review gate AND the
-conflict gate (`mergeable == MERGEABLE`) but its required checks are not all
-`SUCCESS`/`NEUTRAL` on the current `headRefOid` (no run, stale, failed, or pending).
+conflict gate (`mergeable == MERGEABLE`) AND the CI on the current `headRefOid`
+has **finished** without being all `SUCCESS`/`NEUTRAL`: a completed run with a
+failed or cancelled required job, or no run at all for the current head (stale
+run on an older SHA only). A run that is still `queued`, `in_progress` or
+`pending` is **not** a candidate: leave it alone and re-check next pass (the
+workflow has `cancel-in-progress: true`, so pushing a commit while a run is
+about to finish would cancel it).
 
 If there are **zero** candidates, skip Phase C entirely — do not touch the
 workflow.
@@ -164,46 +169,69 @@ review marker and any READY marker stay valid and no re-review is needed:
 
 ```bash
 SHA=$(gh pr view <n> --repo Maortz/allergy-detector --json headRefOid -q .headRefOid)
-# the newest completed CI run for exactly this head SHA
+# all CI runs for exactly this head SHA, newest first
+gh run list --repo Maortz/allergy-detector --workflow CI --commit $SHA --json databaseId,status,conclusion
+# the newest COMPLETED one (the command prints an EMPTY line when there is none)
 RUN=$(gh run list --repo Maortz/allergy-detector --workflow CI --commit $SHA \
-        --json databaseId,status --jq '[.[] | select(.status=="completed")][0].databaseId')
-gh run rerun $RUN --repo Maortz/allergy-detector --failed
+        --json databaseId,status --jq '[.[] | select(.status=="completed")][0].databaseId // empty')
 ```
 
-Then confirm the run moved to a new attempt: `gh run view $RUN --json attempt,status`
-(attempt 2 or higher, status `queued`/`in_progress`/`pending`). Only the failed or
-cancelled jobs run again; the green web and APK jobs keep their results.
+**Guard `$RUN` before using it.** `$RUN` is empty when no completed run exists for
+the head, and `gh run rerun` with no id must never be executed (non-interactive it
+errors, interactive it opens a run picker). Decide with the list above:
+- `$RUN` set → run `gh run rerun $RUN --repo Maortz/allergy-detector --failed`.
+- `$RUN` empty and a run for the head is `queued`/`in_progress`/`pending` → **wait**,
+  do nothing this pass (not a candidate, and never an empty commit).
+- `$RUN` empty and the head has no run at all → Step C2.
 
-Use C1 for an iOS `CANCELLED` flake and for a failed job you have reason to
-believe is a flake. Do not use it to retry a job that failed on a real code
-error (that PR is NOT READY, see the CI workflow section).
+Then confirm the run moved to a new attempt: `gh run view $RUN --json attempt,status`
+(attempt 2 or higher, status `queued`/`in_progress`/`pending`). `--failed` re-runs
+the failed AND the cancelled jobs (verified 2026-12-23 on a run with cancelled web
+and iOS jobs and a green APK job: attempt 2 re-queued web and iOS, APK kept its
+result). The green jobs keep their results.
+
+Use C1 for a failed or cancelled job you have reason to believe is a flake,
+**except** the iOS capacity cancellation, which follows the wait rule below. Do
+not use it to retry a job that failed on a real code error: that PR is **NOT
+READY (CI failed)**, post that verdict naming the job and the failing step.
 
 **iOS capacity cancellation: say why, wait, then re-run only that job** (maintainer
 instruction, 2026-12-23). When the only non-green job is `Build iOS (no codesign)`
 cancelled because no macOS runner was available, do not re-run it straight away:
 every instant re-run joins the same queue and is cancelled again. Instead:
 
-1. **Confirm the reason.** The job's check-run annotation says "The job was not
-   acquired by Runner of type hosted even after multiple attempts":
-   `gh api repos/Maortz/allergy-detector/check-runs/<iOS job id>/annotations --jq '.[].message'`.
-   The iOS job id is `databaseId` in `gh run view $RUN --json jobs`.
+1. **Confirm the reason.** Read the job's annotations:
+   `gh api repos/Maortz/allergy-detector/check-runs/<iOS job id>/annotations --jq '.[].message'`
+   (the iOS job id is `databaseId` in `gh run view $RUN --json jobs`). Match on the
+   substring **"was not acquired by Runner of type hosted"**, nothing looser: a
+   green macOS job also carries a generic "capacity constraints" notice, and a
+   job cancelled by the workflow's `cancel-in-progress` concurrency (a newer push
+   superseded the run) carries a different message. Only the "not acquired"
+   message is a capacity cancellation. A concurrency cancellation on an old head
+   is not a candidate at all (the newest run for the current head is what
+   counts); any other cancelled iOS job without that message is treated as an
+   ordinary flaky cancelled job and re-run once via the C1 `--failed` command
+   without the 15-minute wait, never twice in a row without a human look.
 2. **Say so on the PR, once per cancelled attempt.** Post
    `⏳ **CI WAITING (macOS runner capacity)** — \`Build iOS (no codesign)\` was cancelled on \`{sha}\` (run $RUN, attempt <N>): "<annotation>". No macOS runner was available; web and APK are unaffected. Waiting for a free runner, then only the iOS job will be re-run (no new commit).`
    followed by the marker `<!-- ios-capacity:$RUN:<attempt> -->`. Skip the post if a comment with that marker exists.
 3. **Wait.** Re-run only when BOTH hold: the cancelled job finished at least 15
-   minutes ago (`completed_at` of the job), and no other CI run in the repo has an
-   iOS job `queued` or `in_progress` (check `gh run list --workflow CI --status queued`
-   and `--status in_progress`, then `gh run view <id> --json jobs`). Otherwise
-   leave it for the next pass; a queued iOS job of another PR is a reason to
-   wait, not to pile on.
+   minutes ago (the job's `completedAt` in `gh run view $RUN --json jobs`), and no
+   other CI run in the repo has an iOS job `queued` or `in_progress`. Check with
+   `gh run list --workflow CI --status queued` and `--status in_progress`, then
+   `gh run view <id> --json jobs` for each (a run-level `queued` status can hide
+   finished web and APK jobs, so look at the iOS job itself). Otherwise leave it
+   for the next pass; a queued iOS job of another PR is a reason to wait, not to
+   pile on.
 4. **Re-run only that job** (the web and APK results stay):
    `gh run rerun $RUN --repo Maortz/allergy-detector --job <iOS job id>`.
    Confirm with `gh run view $RUN --json attempt,status`, then post the
    `CI RE-RUN` verdict below naming the iOS job.
 
 **Step C2 — empty commit (fallback only).** Use it only when C1 is not possible:
-no CI run exists for the current head, or `gh run rerun` is refused (HTTP 403, a
-token without the Actions permission) or finds no completed run. Push an empty
+no CI run exists at all for the current head, or `gh run rerun` is refused
+(HTTP 403, a token without the Actions permission). A head whose run is merely
+`queued`, `in_progress` or `pending` is NOT a C2 case: wait. Push an empty
 commit via the Git refs API (no local checkout / working-tree churn). Same tree
 → empty commit. It advances `headRefOid`, so the PR needs a fresh review marker
 (a tree-identity re-review is enough) before it can be READY:
@@ -235,6 +263,7 @@ Verdict bodies:
 - `🔄 **CI RE-RUN** — review passed, no conflicts; the failed/cancelled job(s) on \`{sha}\` (<job names>, e.g. an iOS runner flake) were re-run as attempt <N> with \`gh run rerun --failed\`; no new commit, the head and review stay valid. Not ready until it goes green.` (Step C1.)
 - `⏳ **CI WAITING (macOS runner capacity)** — … ` with the marker `<!-- ios-capacity:<run id>:<attempt> -->`: the full text is in Step C1 ("iOS capacity cancellation"). Not ready until the iOS job has been re-run and is green.
 - `🔄 **CI RE-TRIGGERED** — review passed, no conflicts; CI was missing/stale/failed and could not be re-run, so an empty commit was pushed (new head \`{new sha}\`), fresh run queued. Not ready until it goes green and the new head is re-reviewed.` (Step C2, fallback only.)
+- `❌ **NOT READY (CI failed)** — \`<job name>\` failed on \`{sha}\` at step "<step>": <one-line cause>. This is a code or config problem, not a runner flake, so it is not re-run; it needs a fix.`
 - `⏳ **NOT READY (mergeability unknown)** — review passed and CI is green on head \`{sha}\`, but GitHub has not yet computed mergeability. Re-check next cycle.`
 - `❌ **NOT READY (conflicts)** — branch has merge conflicts with master; rebase or merge master in before CI can run / it can merge.`
 - `❌ **NOT READY (review)** — <reason: "no review yet" / "<N> unresolved blocking thread(s): <brief description — include whether agent replied with reasoning or thread is fully unaddressed>">`
@@ -303,7 +332,7 @@ in this pass; record the error in the summary.
 PR    | Title                  | Verdict
 ------|------------------------|--------
 #42   | feat: add X            | ✅ READY (review + no conflicts + CI green)
-#39   | feat: add Z            | 🔄 CI re-triggered (pending)
+#39   | feat: add Z            | 🔄 CI re-run (pending)
 #38   | fix: Y                 | ❌ review: 2 unresolved threads
 #36   | feat: add V            | ❌ conflicts: needs rebase
 #35   | chore: W               | ❌ review: no review yet
@@ -322,6 +351,7 @@ Verdict values:
   missing or could not be re-run, so an empty commit queued a fresh run
   (Step C2, fallback).
 - `⏳ mergeability unknown` — review passed, CI green, but `mergeable == UNKNOWN`; re-check next cycle.
+- `❌ CI failed: <job>` — a required job failed on a real code or config error; not re-run, needs a fix.
 - `❌ conflicts: needs rebase` — `mergeable == CONFLICTING`; needs master merged in
   before CI runs or it can merge (handled by the review-response loop, not here).
 - `❌ review: <reason>` — failed the review gate (one or more unresolved 🔴/🟠/🟡/🟢 threads, or no review yet).
