@@ -74,6 +74,8 @@ class ProductService {
             .insert({
               'name_he': brandName,
               'trust_score': 0.5,
+              // RLS lets a non-admin insert only unverified brands (#505).
+              'is_verified': false,
             })
             .select()
             .single();
@@ -122,7 +124,9 @@ class ProductService {
   /// Mirrors the brand auto-create already performed inside [addProduct] so the
   /// add-product wizard can create a vendor inline (#266). Reuses an existing
   /// brand with the same [nameHe] instead of inserting a duplicate row, since
-  /// there is no DB-level unique constraint on `name_he`.
+  /// there is no DB-level unique constraint on `name_he`. A new brand is stored
+  /// unverified (`is_verified = false`), the only kind RLS lets a non-admin
+  /// insert; an admin approves it in the admin brands screen (#505).
   Future<String> addBrand(String nameHe) async {
     final existing = await _client
         .from('brands')
@@ -133,7 +137,8 @@ class ProductService {
 
     final row = await _client
         .from('brands')
-        .insert({'name_he': nameHe, 'trust_score': 0.5})
+        // RLS lets a non-admin insert only unverified brands (#505).
+        .insert({'name_he': nameHe, 'trust_score': 0.5, 'is_verified': false})
         .select('name_he')
         .single();
     return row['name_he'] as String;
