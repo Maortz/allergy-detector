@@ -131,6 +131,11 @@ create policy "product_allergens_public_read" on product_allergens
 -- = public` pins schema resolution for the unqualified table references and
 -- blocks the search-path injection SECURITY DEFINER functions are otherwise
 -- vulnerable to.
+--
+-- The same transaction also queues the submission for community review
+-- (issue #506): one `pending_reviews` row with contributor_id = auth.uid() and
+-- allergen_reports from the contains / may-contain picks.
+-- Migration: supabase/migrations/20261223220000_add_product_queues_pending_review.sql (issue #506).
 create or replace function add_product_with_allergens(
   p_name_he text,
   p_barcode text default null,
@@ -171,6 +176,23 @@ begin
   union all
   select new_product_id, allergen_id, 'may_contain'
   from unnest(may_contain_ids) as allergen_id;
+
+  -- Queue the submission for community review (#506): one `pending` row,
+  -- authored by the calling session (auth.uid(); null without one), whose
+  -- allergen_reports are the contributor's contains / may-contain picks.
+  insert into pending_reviews (product_id, contributor_id, allergen_reports)
+  values (
+    new_product_id,
+    auth.uid(),
+    coalesce((
+      select jsonb_agg(jsonb_build_object('allergen_id', allergen_id, 'status', 'contains'))
+      from unnest(contain_ids) as allergen_id
+    ), '[]'::jsonb)
+    || coalesce((
+      select jsonb_agg(jsonb_build_object('allergen_id', allergen_id, 'status', 'may_contain'))
+      from unnest(may_contain_ids) as allergen_id
+    ), '[]'::jsonb)
+  );
 
   return query
   select
