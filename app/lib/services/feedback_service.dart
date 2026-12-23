@@ -2,6 +2,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/feedback_type.dart';
+import 'report_image_bytes.dart';
 
 /// Stores product reports in `feedback_reports` (report-issue.md §5.5, #509),
 /// with the optional picked image in the private `report-images` Storage
@@ -20,16 +21,6 @@ class FeedbackService {
   /// (`supabase/migrations/20261223000000_add_report_images.sql`).
   static const imageBucket = 'report-images';
 
-  /// Content types the bucket accepts, by lower-case file extension.
-  static const _contentTypes = {
-    'jpg': 'image/jpeg',
-    'jpeg': 'image/jpeg',
-    'png': 'image/png',
-    'webp': 'image/webp',
-    'heic': 'image/heic',
-    'heif': 'image/heif',
-  };
-
   /// Inserts one `feedback_reports` row.
   ///
   /// With an [image], uploads it first to `<user id>/<file>` in [imageBucket]
@@ -37,6 +28,13 @@ class FeedbackService {
   /// user to own the upload, fails the whole submit before the row is
   /// inserted, so the user never gets a success screen for a report whose
   /// image was dropped.
+  ///
+  /// The content type and extension come from the image's bytes, not its
+  /// name: the Android picker re-encodes a downscaled `.heic`/`.gif` pick to
+  /// JPEG but keeps the name. A format the bucket does not accept (GIF, AVIF,
+  /// ...) throws [UnsupportedReportImageException] before any request. The
+  /// uploaded bytes have their EXIF/GPS and other metadata removed
+  /// ([stripReportImageMetadata]).
   ///
   /// [type] must be a [FeedbackType.key]; any other string throws
   /// [ArgumentError] before a request is made. Supabase errors are rethrown,
@@ -63,31 +61,21 @@ class FeedbackService {
     if (userId == null) {
       throw StateError('No signed-in user to own the report image upload');
     }
-    // Mobile pickers usually leave mimeType null; web sets it and may give a
-    // name without an extension.
-    final mimeType = image.mimeType;
-    final contentType = _contentTypes.containsValue(mimeType)
-        ? mimeType!
-        : _contentTypes[_extensionOf(image.name)];
-    if (contentType == null) {
-      throw ArgumentError.value(
-        image.name,
-        'image',
-        'Unsupported report image type',
+    final bytes = await image.readAsBytes();
+    final format = sniffReportImageFormat(bytes);
+    if (format == null) {
+      throw UnsupportedReportImageException(
+        'not a JPEG, PNG, WebP or HEIC/HEIF image: ${image.name}',
       );
     }
+    final cleaned = stripReportImageMetadata(bytes, format);
     final path = '$userId/${DateTime.now().microsecondsSinceEpoch}.'
-        '${contentType.split('/').last}';
+        '${format.extension}';
     await _client.storage.from(imageBucket).uploadBinary(
           path,
-          await image.readAsBytes(),
-          fileOptions: FileOptions(contentType: contentType),
+          cleaned,
+          fileOptions: FileOptions(contentType: format.contentType),
         );
     return path;
-  }
-
-  static String _extensionOf(String name) {
-    final dot = name.lastIndexOf('.');
-    return dot < 0 ? '' : name.substring(dot + 1).toLowerCase();
   }
 }

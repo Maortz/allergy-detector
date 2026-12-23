@@ -6,6 +6,7 @@ import 'package:image_picker/image_picker.dart';
 
 import '../core/app_keys.dart';
 import '../models/feedback_type.dart';
+import '../services/report_image_bytes.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_typography.dart';
@@ -116,6 +117,16 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
               onHome: () => Navigator.of(context).pop(),
             ),
           ),
+        );
+      }
+    } on UnsupportedReportImageException catch (e) {
+      // Retrying cannot help: tell the user to pick another photo or remove
+      // it (review of #606).
+      debugPrint('FeedbackScreen submit failed: $e');
+      if (mounted) {
+        AppToast.error(
+          context,
+          'סוג התמונה אינו נתמך. בחר תמונה אחרת או הסר אותה.',
         );
       }
     } catch (e, st) {

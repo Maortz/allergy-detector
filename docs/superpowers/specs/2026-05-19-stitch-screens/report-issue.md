@@ -274,7 +274,7 @@ FeedbackScreen has no image-upload feature. The design prominently includes it a
 
 **Delta:** requires image_picker dependency and a Supabase Storage upload path. The onSubmit callback signature must accept XFile?.
 
-**Resolved (#582):** the form picks the photo downscaled (at most 1600 px, quality 85). `productReportRoute` passes it to `FeedbackService.submitFeedback`, which uploads it to the private `report-images` bucket at `<auth.uid()>/<timestamp>.<ext>` and then inserts the `feedback_reports` row with that path in the new `image_path` column. A failed upload fails the submit the same way a failed insert does: §5.5 error toast, form kept, no row. Only admins can read the images (moderation guide, "Report Images"). Migration: `supabase/migrations/20261223000000_add_report_images.sql`.
+**Resolved (#582):** the form picks the photo downscaled (at most 1600 px, quality 85). `productReportRoute` passes it to `FeedbackService.submitFeedback`, which uploads it to the private `report-images` bucket at `<auth.uid()>/<timestamp>.<ext>` and then inserts the `feedback_reports` row with that path in the new `image_path` column. A failed upload fails the submit the same way a failed insert does: §5.5 error toast, form kept, no row. Only admins can read the images (moderation guide, "Report Images"). Migration: `supabase/migrations/20261223000000_add_report_images.sql`. The content type and extension come from the file's bytes; an unsupported format (GIF, AVIF, ...) shows the toast "סוג התמונה אינו נתמך. בחר תמונה אחרת או הסר אותה." and keeps the form. EXIF/GPS is removed from JPEG, PNG and WebP before upload (HEIC: #609). Each user may upload at most 20 report images per UTC day.
 
 ### 7.4 Details field — required vs. optional — app delta
 

@@ -1,26 +1,30 @@
 // Issue #582: a product report's picked image goes to the private
 // `report-images` bucket, in the signed-in user's folder, before the
-// feedback_reports row (with its image_path) is inserted.
+// feedback_reports row (with its image_path) is inserted. Review of #606: the
+// content type comes from the bytes, and the uploaded bytes carry no EXIF.
 import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:app/services/feedback_service.dart';
+import 'package:app/services/report_image_bytes.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 /// Answers Storage uploads with [uploadStatus] and PostgREST inserts with 201,
-/// recording every request in order.
+/// recording every request, and its body bytes, in order.
 class _RecordingHttpClient extends http.BaseClient {
   _RecordingHttpClient({this.uploadStatus = 200});
 
   final int uploadStatus;
   final List<http.BaseRequest> requests = [];
+  final List<Uint8List> bodies = [];
 
   @override
   Future<http.StreamedResponse> send(http.BaseRequest request) async {
     requests.add(request);
+    bodies.add(await request.finalize().toBytes());
     final isUpload = request.url.path.startsWith('/storage/v1/');
     final status = isUpload ? uploadStatus : 201;
     final body = isUpload
@@ -52,14 +56,49 @@ FeedbackService _serviceWith(
       currentUserId: () => userId,
     );
 
+/// Marker bytes standing in for the photo's pixel data.
+const _pixels = [0x12, 0x34, 0x56, 0x78];
+
+/// A minimal JPEG; with [gps], an APP1 EXIF segment carrying a location.
+Uint8List _jpegBytes({bool gps = false}) {
+  final exif = [...'Exif'.codeUnits, 0, 0, ...'MM'.codeUnits, 0, 42,
+    0, 0, 0, 8, 0, 0, 0, 0, 0, 0, ...'GPS 32.08N 34.78E'.codeUnits];
+  return Uint8List.fromList([
+    0xFF, 0xD8, //
+    if (gps) ...[0xFF, 0xE1, 0, exif.length + 2, ...exif],
+    0xFF, 0xDA, 0, 2, ..._pixels, 0xFF, 0xD9,
+  ]);
+}
+
+final _pngBytes = Uint8List.fromList([
+  0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, //
+  0, 0, 0, 0, ...'IEND'.codeUnits, 0xAE, 0x42, 0x60, 0x82,
+]);
+
 /// A picked file. On IO `XFile.name` comes from the path (the `name`
 /// argument is web-only), so the test passes both.
-XFile _image({String name = 'label.jpg', String? mimeType}) => XFile.fromData(
-      Uint8List.fromList([1, 2, 3, 4]),
+XFile _image({
+  String name = 'label.jpg',
+  String? mimeType,
+  Uint8List? bytes,
+}) =>
+    XFile.fromData(
+      bytes ?? _jpegBytes(),
       name: name,
       path: name,
       mimeType: mimeType,
     );
+
+bool _contains(List<int> haystack, List<int> needle) {
+  outer:
+  for (var i = 0; i + needle.length <= haystack.length; i++) {
+    for (var j = 0; j < needle.length; j++) {
+      if (haystack[i + j] != needle[j]) continue outer;
+    }
+    return true;
+  }
+  return false;
+}
 
 void main() {
   group('FeedbackService report image (#582)', () {
@@ -94,20 +133,55 @@ void main() {
       });
     });
 
-    test('takes the content type from mimeType when the name has no extension '
-        '(web)', () async {
+    test('takes the content type and extension from the bytes, not the name '
+        '(Android keeps `scaled_x.gif` for a pick re-encoded to JPEG)',
+        () async {
       final httpClient = _RecordingHttpClient();
 
       await _serviceWith(httpClient).submitFeedback(
         productId: 'p1',
         type: 'other',
         message: '',
-        image: _image(name: 'blob', mimeType: 'image/png'),
+        image: _image(name: 'scaled_label.gif'),
+      );
+
+      final upload = httpClient.requests.first as http.MultipartRequest;
+      expect(upload.url.path, endsWith('.jpeg'));
+      expect(upload.files.single.contentType.mimeType, 'image/jpeg');
+    });
+
+    test('ignores a wrong mimeType and a name without an extension (web)',
+        () async {
+      final httpClient = _RecordingHttpClient();
+
+      await _serviceWith(httpClient).submitFeedback(
+        productId: 'p1',
+        type: 'other',
+        message: '',
+        image: _image(name: 'blob', mimeType: 'image/heic', bytes: _pngBytes),
       );
 
       final upload = httpClient.requests.first as http.MultipartRequest;
       expect(upload.url.path, endsWith('.png'));
       expect(upload.files.single.contentType.mimeType, 'image/png');
+    });
+
+    test('uploads the bytes without their EXIF location', () async {
+      final httpClient = _RecordingHttpClient();
+      final original = _jpegBytes(gps: true);
+      expect(_contains(original, 'GPS'.codeUnits), isTrue);
+
+      await _serviceWith(httpClient).submitFeedback(
+        productId: 'p1',
+        type: 'other',
+        message: '',
+        image: _image(bytes: original),
+      );
+
+      final body = httpClient.bodies.first;
+      expect(_contains(body, 'GPS'.codeUnits), isFalse);
+      expect(_contains(body, 'Exif'.codeUnits), isFalse);
+      expect(_contains(body, _pixels), isTrue);
     });
 
     test('a failed upload fails the submit and inserts no row', () async {
@@ -141,20 +215,33 @@ void main() {
       expect(httpClient.requests, isEmpty);
     });
 
-    test('a non-image file fails before any request', () async {
-      final httpClient = _RecordingHttpClient();
+    for (final (label, bytes) in [
+      ('a GIF', Uint8List.fromList('GIF89a\x01\x00\x01\x00'.codeUnits)),
+      ('a PDF', Uint8List.fromList('%PDF-1.7\n'.codeUnits)),
+      (
+        'an AVIF',
+        Uint8List.fromList([
+          0, 0, 0, 20, ...'ftyp'.codeUnits, ...'avif'.codeUnits, 0, 0, 0, 0,
+          ...'mif1'.codeUnits,
+        ]),
+      ),
+    ]) {
+      test('$label fails as unsupported before any request, whatever its name',
+          () async {
+        final httpClient = _RecordingHttpClient();
 
-      await expectLater(
-        _serviceWith(httpClient).submitFeedback(
-          productId: 'p1',
-          type: 'other',
-          message: '',
-          image: _image(name: 'notes.pdf', mimeType: 'application/pdf'),
-        ),
-        throwsArgumentError,
-      );
-      expect(httpClient.requests, isEmpty);
-    });
+        await expectLater(
+          _serviceWith(httpClient).submitFeedback(
+            productId: 'p1',
+            type: 'other',
+            message: '',
+            image: _image(name: 'label.jpg', mimeType: 'image/jpeg', bytes: bytes),
+          ),
+          throwsA(isA<UnsupportedReportImageException>()),
+        );
+        expect(httpClient.requests, isEmpty);
+      });
+    }
 
     test('without an image only the row is inserted, with no image_path',
         () async {
