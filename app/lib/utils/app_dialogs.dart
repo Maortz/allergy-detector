@@ -73,6 +73,11 @@ Future<bool> showBrandDeleteDialog(BuildContext context) async {
 /// `onSurface`, `bodySm` body in `onSurfaceVariant`, and the action row at
 /// the RTL start (right edge) — cancel rightmost, the destructive confirm to
 /// its left in `avoidText`.
+///
+/// The spec text writes the destructive colour as `#DC2626` (`avoid`); the
+/// "Visual conventions" list records `avoidText` instead, because the dark
+/// `avoid` (#EF4444) on the dark dialog surface (#323538) is about 3.3:1,
+/// below WCAG AA for text.
 class _ConfirmDialog extends StatelessWidget {
   const _ConfirmDialog({
     required this.title,

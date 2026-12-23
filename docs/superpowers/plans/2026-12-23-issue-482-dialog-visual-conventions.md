@@ -27,7 +27,7 @@
 - `actionsAlignment: MainAxisAlignment.start` (RTL start = right edge); action order unchanged (cancel first → rightmost).
 - Unchanged: shape (radius 12), the three paddings, `barrierDismissible: true`, the `Directionality(rtl)` wrapper, cancel foreground `onSurfaceVariant`, destructive foreground `avoidText`, every Hebrew string, every public signature and return value.
 - Goldens: regenerate only the 12 `dialog_*` images (3 dialogs × light/dark × phone/wide) from `dialogs_golden_test.dart`. No other golden may change.
-- Commit trailer, exactly: `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
+- Commit trailer, exactly: `Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>`.
 
 ## Review Focus
 
@@ -394,7 +394,7 @@ Expected: `No issues found!`
 git -C <repo> add app/lib/utils/app_dialogs.dart app/test/utils/app_dialogs_visual_test.dart
 ```
 ```
-git -C <repo> commit -m "fix(dialogs): shared confirmation dialogs follow the _dialogs.md visual conventions (#482)" -m "D-1 wizard exit, D-2 logout and D-3 brand delete now share a private _ConfirmDialog: title AppTypography.titleSm in onSurface, body AppTypography.bodySm in onSurfaceVariant (were Material defaults, which also fell back to the unbundled platform font), a white surfaceContainerLowest surface in light (was grey surfaceContainerHighest; dark keeps it), and the action row at the RTL start (right edge), cancel rightmost (was the RTL end). Copy, handlers, signatures and the avoidText destructive colour are unchanged." -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+git -C <repo> commit -m "fix(dialogs): shared confirmation dialogs follow the _dialogs.md visual conventions (#482)" -m "D-1 wizard exit, D-2 logout and D-3 brand delete now share a private _ConfirmDialog: title AppTypography.titleSm in onSurface, body AppTypography.bodySm in onSurfaceVariant (were Material defaults, which also fell back to the unbundled platform font), a white surfaceContainerLowest surface in light (was grey surfaceContainerHighest; dark keeps it), and the action row at the RTL start (right edge), cancel rightmost (was the RTL end). Copy, handlers, signatures and the avoidText destructive colour are unchanged." -m "Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>"
 ```
 
 ---
@@ -446,7 +446,7 @@ Read `<repo>/app/test/goldens/images/dialog_logout__open__light__phone.png` and 
 git -C <repo> add app/test/goldens/dialogs_golden_test.dart app/test/goldens/images
 ```
 ```
-git -C <repo> commit -m "test(goldens): regenerate the shared dialog goldens for #482" -m "Only the 12 dialog_{wizard_exit,logout,brand_delete}__open__* images change: titleSm/bodySm text (no more unbundled-font boxes), white surface in light, actions at the RTL start." -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+git -C <repo> commit -m "test(goldens): regenerate the shared dialog goldens for #482" -m "Only the 12 dialog_{wizard_exit,logout,brand_delete}__open__* images change: titleSm/bodySm text (no more unbundled-font boxes), white surface in light, actions at the RTL start." -m "Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>"
 ```
 
 ---
@@ -553,7 +553,7 @@ Expected: no output.
 git -C <repo> add docs/superpowers/specs/2026-05-19-stitch-screens/_dialogs.md docs/superpowers/specs/2026-05-19-stitch-screens/index.md docs/testing/goldens.md docs/superpowers/plans/2026-12-23-issue-482-dialog-visual-conventions.md
 ```
 ```
-git -C <repo> commit -m "docs(dialogs): record the #482 dialog visual conventions and status" -m "_dialogs.md: white surfaceContainerLowest in light (dark keeps surfaceContainerHighest), actionsAlignment start, titleSm/bodySm text tokens. index.md: the D-1/D-2/D-3 rows and their Stitch-table rows mark #482 resolved (V-Art back to ✓). goldens.md: dialog titles no longer show the unbundled-font artefact. Adds the implementation plan." -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+git -C <repo> commit -m "docs(dialogs): record the #482 dialog visual conventions and status" -m "_dialogs.md: white surfaceContainerLowest in light (dark keeps surfaceContainerHighest), actionsAlignment start, titleSm/bodySm text tokens. index.md: the D-1/D-2/D-3 rows and their Stitch-table rows mark #482 resolved (V-Art back to ✓). goldens.md: dialog titles no longer show the unbundled-font artefact. Adds the implementation plan." -m "Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>"
 ```
 
 ---
