@@ -8,25 +8,40 @@
 --
 -- Maintainer decision (2026-12-21): a signed-in client (role `authenticated`;
 -- every install signs in anonymously, so every app user has it) may insert a
--- brand only with is_verified = false; an admin approves it later in the
--- admin brands screen. Permissive policies are OR'd: admins still insert
--- verified rows through brands_admin_insert, a non-admin insert with
--- is_verified = true matches neither policy and is rejected, and the `anon`
--- role (no session) still cannot insert. There is no non-admin update policy,
--- so a contributor cannot verify the row afterwards either.
+-- brand only unverified; an admin approves it later in the admin brands
+-- screen. Permissive policies are OR'd: admins still insert any row through
+-- brands_admin_insert, and the `anon` role (no session) still cannot insert.
+-- There is no non-admin update policy, so a contributor cannot change the row
+-- afterwards either.
 --
--- Idempotent: `create policy` has no `if not exists`, so the create is guarded
--- and re-applying this migration, or applying it on a DB built from
--- schema.sql, is a no-op.
-do $$
-begin
-  if not exists (
-    select 1 from pg_policies
-    where schemaname = 'public' and tablename = 'brands'
-      and policyname = 'brands_contributor_insert_unverified'
-  ) then
-    execute 'create policy "brands_contributor_insert_unverified" on brands
-      for insert to authenticated with check (is_verified = false)';
-  end if;
-end
-$$;
+-- "Unverified" covers every column a contributor does not own, not only
+-- is_verified (PR #622 review): trust_score >= 0.7 draws the verified
+-- check-mark on product cards and details, so a contributor row must keep the
+-- column default 0.5; logo_url, notes and external_source_id are admin / sync
+-- data and stay null; created_at must be the column default (now() is fixed
+-- for the transaction, so a defaulted value equals it and a back-dated one
+-- does not). A contributor writes only name_he (and name_en). Any other value
+-- fails the check: 42501.
+--
+-- Idempotent: the policy is dropped and re-created, so re-applying this
+-- migration, applying it on a DB built from schema.sql, or applying it over
+-- the first version of this policy (is_verified only) all end with the
+-- definition below.
+drop policy if exists "brands_contributor_insert_unverified" on brands;
+create policy "brands_contributor_insert_unverified" on brands
+  for insert to authenticated
+  with check (
+    is_verified = false
+    and trust_score = 0.5
+    and logo_url is null
+    and notes is null
+    and external_source_id is null
+    and created_at = now()
+  );
+
+-- The DB owns brands.last_updated (issue #503): stamp it on insert as well as
+-- on update, so no client (contributor or other) can back-date a new row.
+drop trigger if exists brands_set_last_updated on brands;
+create trigger brands_set_last_updated
+  before insert or update on brands
+  for each row execute function public.set_brands_last_updated();

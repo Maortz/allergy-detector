@@ -539,6 +539,20 @@ void main() {
 
       // #505: a non-admin may insert a brand only unverified, and cannot verify it afterwards.
       await expectLater(app.from('brands').insert({'name_he': name, 'trust_score': 0.5, 'is_verified': true}), rls());
+      // PR #622 review: "unverified" pins every server-owned column, not only is_verified
+      // (trust_score >= 0.7 draws the verified check-mark).
+      for (final bypass in <Map<String, Object>>[
+        {'trust_score': 1.0},
+        {'logo_url': 'https://example.invalid/logo.png'},
+        {'notes': 'ADMIN APPROVED'},
+        {'external_source_id': 'off:1'},
+        {'created_at': '2000-01-01T00:00:00Z'},
+      ]) {
+        await expectLater(
+            app.from('brands').insert({'name_he': SuiteCData.brandName('rls-bypass'), 'is_verified': false, ...bypass}),
+            rls(),
+            reason: '$bypass');
+      }
       final contributed = SuiteCData.brandName('rls-unverified');
       await app.from('brands').insert({'name_he': contributed, 'trust_score': 0.5});
       expect(await suiteDb.brandVerified(contributed), isFalse);
@@ -548,6 +562,14 @@ void main() {
 
       await db.setAdmin(uid, isAdmin: true);
       await app.from('brands').insert({'name_he': name, 'trust_score': 0.5});
+      // An admin still inserts any row (brands_admin_insert).
+      await app.from('brands').insert({
+        'name_he': SuiteCData.brandName('rls-admin'),
+        'trust_score': 1.0,
+        'is_verified': true,
+        'logo_url': 'https://example.invalid/logo.png',
+        'notes': 'admin',
+      });
       final updated = await app.from('brands').update({'trust_score': 0.9}).eq('name_he', name).select('id');
       expect(updated, hasLength(1));
 
