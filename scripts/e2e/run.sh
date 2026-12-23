@@ -284,7 +284,7 @@ if [ "$external" -eq 1 ]; then
     fi
     harness_args=(--dart-define-from-file="$harness_env")
   else
-    echo "e2e: E2E_SERVICE_ROLE_KEY is not set — suites that use the harness service-role client (suite_c_test) fail with 'E2E_SERVICE_ROLE_KEY missing'; export it to run them (docs/testing/e2e-runner.md)"
+    echo "e2e: E2E_SERVICE_ROLE_KEY is not set — suites that use the harness service-role client (suite_c_test, suite_d_test's report cases) fail with 'E2E_SERVICE_ROLE_KEY missing'; export it to run them (docs/testing/e2e-runner.md)"
   fi
 else
   harness_dir="$(mktemp -d)"
