@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
-# Nightly E2E reporter (issues #529, #586). The last job of a scheduled e2e.yml
+# Nightly E2E reporter (issues #529, #586, #593). The last job of a scheduled e2e.yml
 # run runs it. Job-level continue-on-error makes the run (and needs.<job>.result)
 # report success even when a job failed, so this reads each job's own
 # conclusion from the Actions Jobs API.
 #
 # Two layers:
-# - Per test (#586): scripts/ci/nightly-e2e-tests.sh files or updates one
-#   issue per failing test and comments "passed" on open per-test issues. It
+# - Per test (#586, goldens #593): scripts/ci/nightly-e2e-tests.sh files or
+#   updates one "[e2e] …" issue per failing web or Android test and per
+#   golden test file with failing goldens, and comments "passed" on open
+#   per-test issues. It
 #   runs on every nightly, also when every job passed.
 # - The tracker (#529): one issue titled "[nightly-e2e] Nightly E2E run
 #   failed", labelled nightly-e2e-failure. On a failure it is opened, or
@@ -67,7 +69,7 @@ failing_tests() {
     [ -f "$f" ] || continue
     if out="$(jq -rs '(map(select(.type == "testStart")) | map({key: (.test.id | tostring), value: .test.name}) | from_entries) as $names
       | .[] | select(.type == "testDone" and .result != "success" and (.hidden | not))
-      | "- FAIL goldens `" + (($names[.testID | tostring] // "unknown test") | gsub("`"; "")) + "`"' "$f")"; then
+      | "- FAIL goldens `" + (($names[.testID | tostring] // "unknown test") | tostring | gsub("`"; "") | gsub("[\r\n]+"; " ")) + "`"' "$f")"; then
       [ -z "$out" ] || printf '%s\n' "$out"
     else
       echo "nightly-report: could not parse $f" >&2
@@ -83,6 +85,7 @@ for name in "${watched[@]}"; do
   if [ "$(conclusion "$jobs_json" "$name")" != success ]; then
     failed+=("$name")
     case "$name" in
+      "Goldens (non-blocking)") failed_platforms+=(goldens) ;;
       "E2E web (non-blocking)") failed_platforms+=(web) ;;
       "E2E Android (non-blocking)") failed_platforms+=(android) ;;
     esac
@@ -226,7 +229,7 @@ tests="$(failing_tests)"
   if [ -n "$per_test" ]; then
     echo "$per_test"
   else
-    echo "None filed: no failing web or Android test was found in the artifacts (goldens are listed above only)."
+    echo "None filed: no failing web, Android or golden test was found in the artifacts."
   fi
   if [ "$filer_status" -ne 0 ]; then
     echo
@@ -237,7 +240,7 @@ tests="$(failing_tests)"
   echo
   cat "$range_md"
   echo
-  echo "The per-test issues carry the failure details, the commits since the last green nightly and the pipeline labels. Failing goldens have no per-test issue: triage them here."
+  echo "The per-test issues (web, Android and goldens) carry the failure details, the commits since the last green nightly and the pipeline labels."
 } >"$body"
 
 if [ -n "$open_issue" ]; then

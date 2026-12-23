@@ -1,4 +1,4 @@
-// Tests for scripts/e2e/nightly-report.sh (issues #529, #586). They run the
+// Tests for scripts/e2e/nightly-report.sh (issues #529, #586, #593). They run the
 // REAL script with a stub `gh` first on PATH that serves canned API responses
 // (fixtures keyed by endpoint), so GitHub is never called and no issue,
 // comment or label is ever created. The per-test filer
@@ -286,6 +286,37 @@ void main() {
     expect(e.body, contains('- #99 `job:android` (android): new issue'));
   });
 
+  test('a failed goldens job is passed to the filer as the goldens platform (#593)', () async {
+    e.serve(jobsEndpoint(runId), jobsJson({goldens: 'failure', web: 'failure', android: 'success'}));
+    e.openIssue(545);
+    e.serveHistory();
+    final r = await e.run();
+    expect(r.exitCode, 0, reason: '${r.stdout}${r.stderr}');
+    expect(e.callLines('filer'), ['filer file platforms=[goldens web]']);
+  });
+
+  test('with the real per-test filer: a failing golden gets its own issue, linked from the tracker (#593)', () async {
+    e.serve(jobsEndpoint(runId),
+        jobsJson({goldens: 'failure', web: 'success', android: 'success'}, failedSteps: {goldens: ['Goldens']}));
+    e.openIssue(545);
+    e.serveHistory();
+    e.serve('repos/o/r/compare/$prevFailSha...$headSha', {'commits': <Object>[]});
+    e.serve('repos/o/r/issues?labels=nightly-e2e-failure&state=all&per_page=100&page=1',
+        [{'number': 545, 'state': 'open', 'title': trackerTitle, 'body': '## Nightly E2E failed'}]);
+    // The real output of a failing goldens run (see nightly_e2e_tests_test.dart).
+    e.writeArtifact('goldens-1000-1/20261222T092000Z/goldens/results.json',
+        File('test/tool/fixtures/nightly_e2e/goldens_results.json').readAsStringSync());
+    final r = await e.run(unset: {'E2E_TEST_FILER'});
+    expect(r.exitCode, 0, reason: '${r.stdout}${r.stderr}');
+    final create = e.callLines('gh issue create').single;
+    expect(create, contains('--title [e2e] golden contact_golden_test: contact form light__phone '));
+    expect(create, contains('--label agent-ready --label nightly-e2e-failure --label area:infra'));
+    expect(e.callLines('gh issue comment'), [startsWith('gh issue comment 545 ')]);
+    expect(e.body, contains('- FAIL goldens `contact form light__phone`'));
+    expect(e.body, contains('### Per-test issues\n\n- #99 `golden:contact_golden_test` (goldens): new issue'));
+    expect(e.body, isNot(contains('triage them here')));
+  });
+
   test('a failing filer still files the tracker, then exits 1', () async {
     e.serve(jobsEndpoint(runId), jobsJson(webFails));
     e.openIssue(545);
@@ -302,7 +333,7 @@ void main() {
     e.serve(jobsEndpoint(runId), jobsJson(webFails));
     e.serveHistory();
     e.serve(issuesEndpoint, [
-      {'number': 588, 'title': '[nightly-e2e] ADD-05 step-1 lookup offline', 'body': '<!-- nightly-e2e-test:ADD-05 -->'},
+      {'number': 588, 'title': '[e2e] ADD-05 step-1 lookup offline', 'body': '<!-- nightly-e2e-test:ADD-05 -->'},
       {'number': 545, 'title': trackerTitle, 'body': '## Nightly E2E failed'},
     ]);
     final r = await e.run();
@@ -392,7 +423,7 @@ void main() {
     e.serve(jobsEndpoint(runId), jobsJson(webFails));
     e.serveHistory();
     e.serve(issuesEndpoint, [
-      {'number': 588, 'title': '[nightly-e2e] ADD-05 step-1 lookup offline', 'body': '<!-- nightly-e2e-test:ADD-05 -->'},
+      {'number': 588, 'title': '[e2e] ADD-05 step-1 lookup offline', 'body': '<!-- nightly-e2e-test:ADD-05 -->'},
     ]);
     final r = await e.run();
     expect(r.exitCode, 0, reason: '${r.stdout}${r.stderr}');
