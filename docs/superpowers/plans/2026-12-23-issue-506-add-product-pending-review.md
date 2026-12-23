@@ -39,7 +39,7 @@
 - `gh` works here only through `gh api` (REST). `R=Maortz/allergy-detector`.
 - Never merge, approve, force-push or push to `master`. Don't touch any issue other than #506. Never write a bare `@name` in commits, PR body or comments. Never write an absolute local path into anything committed or published (write `<repo>`).
 - Do not install packages. No Docker daemon and no Supabase CLI here: schema parity (`scripts/e2e/check-schema-parity.sh`) and E2E Suite C are **left to CI** (E2E runs nightly and on PRs labelled `run-e2e`); the PR body must say so.
-- Commit trailer, exactly: `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
+- Commit trailer, exactly: `Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>`.
 
 ## Global Constraints
 
@@ -89,7 +89,7 @@ Run:
 ```bash
 git -C <repo> commit -m "docs(plan): issue #506 add-product submission queues a pending review
 
-Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>"
 ```
 
 ---
@@ -533,7 +533,7 @@ transaction: contributor_id = auth.uid(), allergen_reports from the
 contains / may-contain picks, status pending. Maintainer decision on #506
 (2026-12-21). Migration 20261223220000, schema.sql in sync, offline RPC test.
 
-Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>"
 ```
 
 ---
@@ -623,7 +623,7 @@ Run:
 ```bash
 git -C <repo> commit -m "test(e2e): un-skip ADD-01 (review queue) and MYR-01 (#506)
 
-Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>"
 ```
 
 ---
@@ -730,7 +730,7 @@ git -C <repo> commit -m "docs(add-product): a submission queues a pending review
 Step-1 spec section 6 (maintainer decision 2026-12-21), step-4 and success
 data notes, index row 9, and the ProductService.addProduct comment.
 
-Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>"
 ```
 
 ---
