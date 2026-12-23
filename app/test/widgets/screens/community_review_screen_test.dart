@@ -6,6 +6,7 @@ import 'package:app/models/allergen.dart';
 import 'package:app/models/pending_review.dart';
 import 'package:app/screens/community_review_screen.dart';
 import 'package:app/theme/app_theme.dart';
+import 'package:app/widgets/bottom_nav_bar.dart';
 
 void main() {
   const gluten = Allergen(id: '1', nameHe: 'גלוטן', emoji: '🌾');
@@ -454,5 +455,79 @@ void main() {
       expect(tester.takeException(), isNull);
       expect(find.text('מכיל בוודאות'), findsOneWidget);
     });
+  });
+
+  group('large text on a 320 dp phone (#602)', () {
+    void setSmallPhone(WidgetTester tester, double textScale) {
+      tester.view.physicalSize = const Size(320, 640);
+      tester.view.devicePixelRatio = 1.0;
+      tester.platformDispatcher.textScaleFactorTestValue = textScale;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    }
+
+    for (final textScale in const [1.3, 2.0]) {
+      testWidgets('empty state at ${textScale}x text: no overflow',
+          (tester) async {
+        setSmallPhone(tester, textScale);
+        await tester.pumpWidget(
+          host(const CommunityReviewScreen(queue: <PendingReview>[])),
+        );
+
+        expect(tester.takeException(), isNull);
+        expect(find.text('אין מוצרים לסקירה כרגע'), findsOneWidget);
+      });
+
+      testWidgets('queue state at ${textScale}x text: no overflow',
+          (tester) async {
+        setSmallPhone(tester, textScale);
+        await tester.pumpWidget(host(CommunityReviewScreen(
+          queue: [review('a', 'משקה שיבולת שועל')],
+        )));
+
+        expect(tester.takeException(), isNull);
+        expect(find.text('משקה שיבולת שועל'), findsOneWidget);
+      });
+    }
+
+    testWidgets('empty state at 2.0x scrolls the return button into reach',
+        (tester) async {
+      setSmallPhone(tester, 2.0);
+      var returned = 0;
+      await tester.pumpWidget(host(CommunityReviewScreen(
+        queue: const <PendingReview>[],
+        onReturnToCommunity: () => returned++,
+      )));
+
+      await tester.ensureVisible(find.text('חזרה לקהילה'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('חזרה לקהילה'));
+      await tester.pump();
+
+      expect(returned, 1);
+      expect(tester.takeException(), isNull);
+    });
+  });
+
+  testWidgets('empty state stays vertically centred when it fits (#602)',
+      (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      host(const CommunityReviewScreen(queue: <PendingReview>[])),
+    );
+
+    // Measure against the real body (AppBar bottom to BottomNavBar top), not
+    // the scroll view's own rect: without the `minHeight` box the scroll view
+    // shrinks to its content, so its rect would hide a top-pinned stack.
+    final bodyTop = tester.getBottomLeft(find.byType(AppBar)).dy;
+    final bodyBottom = tester.getTopLeft(find.byType(BottomNavBar)).dy;
+    final top = tester.getRect(find.byIcon(Icons.task_alt)).top;
+    final bottom =
+        tester.getRect(find.widgetWithText(FilledButton, 'חזרה לקהילה')).bottom;
+    expect(top - bodyTop, moreOrLessEquals(bodyBottom - bottom, epsilon: 1));
   });
 }
