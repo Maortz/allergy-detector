@@ -18,6 +18,7 @@ import 'services/theme_service.dart';
 import 'theme/app_colors.dart';
 import 'theme/app_fonts.dart';
 import 'theme/app_theme.dart';
+import 'widgets/max_content_width.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -94,6 +95,8 @@ class _MyAppState extends State<MyApp> {
           theme: buildAppTheme(),
           darkTheme: buildDarkAppTheme(),
           themeMode: _themeMode,
+          // One max content width for every screen on wide windows (#600).
+          builder: MaxContentWidth.appBuilder,
           home: AppShell(
             themeMode: _themeMode,
             onThemeModeChanged: _onThemeModeChanged,
