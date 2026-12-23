@@ -1,6 +1,7 @@
 // Review of #606: a report image's format comes from its magic bytes, and its
 // EXIF/GPS (and other metadata) is removed before upload.
 import 'dart:convert';
+import 'dart:io' show zlib;
 import 'dart:math';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
@@ -195,6 +196,37 @@ Future<(int, int)> _decodedSize(Uint8List bytes) async {
   return size;
 }
 
+/// The RGBA pixels the engine draws [bytes] as.
+Future<List<int>> _decodedPixels(Uint8List bytes) async {
+  final codec = await ui.instantiateImageCodec(bytes);
+  final frame = await codec.getNextFrame();
+  final data =
+      await frame.image.toByteData(format: ui.ImageByteFormat.rawRgba);
+  frame.image.dispose();
+  codec.dispose();
+  return data!.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
+}
+
+/// A real 6x4 baseline JPEG (Pillow 12.1.1): a JFIF APP0, then the tables,
+/// the frame and one scan.
+final _realJpeg = base64.decode(
+    '/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDABALDA4MChAODQ4SERATGCgaGBYWGDEjJR0oOj'
+    'M9PDkzODdASFxOQERXRTc4UG1RV19iZ2hnPk1xeXBkeFxlZ2P/2wBDARESEhgVGC8aGi9j'
+    'QjhCY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2'
+    'P/wAARCAAEAAYDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAL/xAAZEAEAAgMA'
+    'AAAAAAAAAAAAAAAABAUTM0H/xAAUAQEAAAAAAAAAAAAAAAAAAAAD/8QAGxEAAQQDAAAAAA'
+    'AAAAAAAAAAAgABAyEEEhP/2gAMAwEAAhEDEQA/AKr6qJj18AHIZbPafEkPiNuv/9k=');
+
+/// The length of the JFIF APP0 segment after the SOI of [_realJpeg].
+const _realJpegApp0End = 2 + 18;
+
+/// [_realJpeg] with [segments] inserted after its JFIF APP0.
+Uint8List _realJpegWith(List<List<int>> segments) => Uint8List.fromList([
+      ..._realJpeg.sublist(0, _realJpegApp0End),
+      for (final s in segments) ...s,
+      ..._realJpeg.sublist(_realJpegApp0End),
+    ]);
+
 final _throwsUnsupported = throwsA(isA<UnsupportedReportImageException>());
 
 void main() {
@@ -323,6 +355,57 @@ void main() {
 
       expect(out, _jpeg([_app0, _dqt]));
       expect(_contains(out, _secret.codeUnits), isFalse);
+    });
+
+    // Sixth review of #606: the engine applies the Orientation of the first
+    // APP1 that starts with `Exif\0` only, so a later EXIF is never used.
+    group('the Orientation comes from the first EXIF APP1, as the engine reads it',
+        () {
+      test('the real fixture strips to itself and is drawn 6x4', () async {
+        expect(stripReportImageMetadata(_realJpeg, ReportImageFormat.jpeg),
+            _realJpeg);
+        expect(await _decodedSize(_realJpeg), (6, 4));
+      });
+
+      test('a first EXIF without Orientation hides a second one with 6',
+          () async {
+        final input = _realJpegWith([_exifApp1(), _exifApp1(orientation: 6)]);
+        expect(_contains(input, _secret.codeUnits), isTrue);
+
+        final out = stripReportImageMetadata(input, ReportImageFormat.jpeg);
+
+        expect(out, _realJpeg); // no orientation written back
+        expect(await _decodedSize(input), (6, 4));
+        expect(await _decodedSize(out), (6, 4));
+      });
+
+      test('XMP then EXIF with Orientation 6 stays rotated', () async {
+        final input = _realJpegWith([_xmp, _exifApp1(orientation: 6)]);
+
+        final out = stripReportImageMetadata(input, ReportImageFormat.jpeg);
+
+        expect(out, _realJpegWith([
+          [0xFF, 0xE1, 0x00, 0x22, ...'Exif'.codeUnits, 0, 0, ..._minimalTiff(6)],
+        ]));
+        expect(await _decodedSize(input), (4, 6));
+        expect(await _decodedSize(out), (4, 6));
+      });
+
+      test(r'an Exif\0\xFF header is read too, as the engine checks 5 bytes',
+          () async {
+        final payload = [...'Exif'.codeUnits, 0, 0xFF, ..._exifTiff(orientation: 6)];
+        final input = _realJpegWith([_segment(0xE1, payload)]);
+        expect(_contains(input, _secret.codeUnits), isTrue);
+
+        final out = stripReportImageMetadata(input, ReportImageFormat.jpeg);
+
+        expect(_contains(out, _secret.codeUnits), isFalse);
+        expect(out, _realJpegWith([
+          [0xFF, 0xE1, 0x00, 0x22, ...'Exif'.codeUnits, 0, 0, ..._minimalTiff(6)],
+        ]));
+        expect(await _decodedSize(input), (4, 6));
+        expect(await _decodedSize(out), (4, 6));
+      });
     });
 
     // Third review of #606: the stripper is an allow-list. Every segment that
@@ -671,15 +754,11 @@ void main() {
           _ihdr(colourType: 3), _pngChunk('PLTE', List.filled(771, 1)),
           _idat, _iend,
         ],
-        'a PLTE over 2^bit depth entries': [
-          _ihdr(colourType: 3, bitDepth: 1),
-          _pngChunk('PLTE', List.filled(9, 1)), _idat, _iend,
-        ],
         'an empty PLTE': [
           _ihdr(colourType: 3), _pngChunk('PLTE', []), _idat, _iend,
         ],
-        'a PLTE in a greyscale image': [
-          _ihdr(colourType: 0), palette, _idat, _iend,
+        'a PLTE in a greyscale image that is not a multiple of 3': [
+          _ihdr(colourType: 0), _pngChunk('PLTE', [1, 2, 3, 4]), _idat, _iend,
         ],
         'a second PLTE': [_ihdr(colourType: 3), palette, palette, _idat, _iend],
         'a palette image without PLTE': [_ihdr(colourType: 3), _idat, _iend],
@@ -820,6 +899,82 @@ void main() {
         expect(out, _png([
           _ihdr(),
           _pngChunk('iCCP', [...'ICC profile'.codeUnits, 0, 0, ...stream]),
+          _idat, _iend,
+        ]));
+      });
+    });
+
+    // Sixth review of #606: libpng cuts a palette to 2^bit depth entries and
+    // ignores a PLTE in a greyscale image, so the engine draws both. They are
+    // rewritten the same way instead of refused, and the bytes the engine
+    // does not read (here GPS text) are gone.
+    group('a palette the engine cuts or ignores is rewritten, not refused', () {
+      final gps = _secret.codeUnits; // 21 bytes: 7 palette entries
+      /// A real 2x1 PNG: IHDR, [beforeIdat], one IDAT holding [row] (filter
+      /// byte and samples), IEND.
+      List<List<int>> realPng(int colourType, int bitDepth, List<int> row,
+              List<List<int>> beforeIdat) =>
+          [
+            _ihdr(colourType: colourType, bitDepth: bitDepth),
+            ...beforeIdat,
+            _pngChunk('IDAT', zlib.encode(row)),
+            _iend,
+          ];
+      // 16 distinct colours.
+      final colours = [
+        for (var k = 0; k < 16; k++) ...[k * 16, 255 - k * 16, 64 + k],
+      ];
+
+      // (name, bit depth, palette entries kept, entries after them, row)
+      for (final (name, bitDepth, keptEntries, extra, row) in [
+        ('a 1-bit image with 9 entries', 1, 2, gps, [0, 0x40]),
+        (
+          'a 4-bit image with 256 entries', 4, 16,
+          [...gps, ...List.filled(768 - 48 - gps.length, 7)], [0, 0x1F],
+        ),
+      ]) {
+        test('$name: the palette is cut to 2^bit depth', () async {
+          final kept = colours.sublist(0, 3 * keptEntries);
+          final input = _png(realPng(
+              3, bitDepth, row, [_pngChunk('PLTE', [...kept, ...extra])]));
+          expect(_contains(input, gps), isTrue);
+
+          final out = stripReportImageMetadata(input, ReportImageFormat.png);
+
+          expect(out, _png(realPng(3, bitDepth, row, [_pngChunk('PLTE', kept)])));
+          expect(_contains(out, gps), isFalse);
+          expect(await _decodedPixels(out), await _decodedPixels(input));
+        });
+      }
+
+      for (final (name, colourType, row) in [
+        ('greyscale', 0, [0, 10, 200]),
+        ('greyscale with alpha', 4, [0, 10, 255, 200, 128]),
+      ]) {
+        test('a PLTE in a $name image is dropped', () async {
+          final input =
+              _png(realPng(colourType, 8, row, [_pngChunk('PLTE', gps)]));
+          expect(_contains(input, gps), isTrue);
+
+          final out = stripReportImageMetadata(input, ReportImageFormat.png);
+
+          expect(out, _png(realPng(colourType, 8, row, [])));
+          expect(_contains(out, gps), isFalse);
+          expect(await _decodedPixels(out), await _decodedPixels(input));
+        });
+      }
+
+      test('tRNS and bKGD are bounded by the cut palette', () {
+        final kept = colours.sublist(0, 6);
+        final input = _png([
+          _ihdr(colourType: 3, bitDepth: 1),
+          _pngChunk('PLTE', [...kept, ...gps]),
+          _pngChunk('tRNS', [0, 255, 128]), // 3 entries: past the cut palette
+          _pngChunk('bKGD', [2]), // index 2: past the cut palette
+          _idat, _iend,
+        ]);
+        expect(stripReportImageMetadata(input, ReportImageFormat.png), _png([
+          _ihdr(colourType: 3, bitDepth: 1), _pngChunk('PLTE', kept),
           _idat, _iend,
         ]));
       });

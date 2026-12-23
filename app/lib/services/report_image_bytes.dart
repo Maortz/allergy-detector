@@ -1,3 +1,4 @@
+import 'dart:math' show min;
 import 'dart:typed_data';
 
 /// Byte-level handling of a picked report image (#582, review of #606):
@@ -97,14 +98,18 @@ ReportImageFormat? sniffReportImageFormat(Uint8List bytes) {
 ///   else: COM, EXIF and XMP (APP1), JFXX thumbnails (APP0), MPF (APP2),
 ///   IPTC (APP13), C2PA (APP11), every other APPn, DNL, TEM, unknown
 ///   segments, and all bytes after the first EOI.
-///   When the header EXIF had an Orientation other than 1, a minimal EXIF
-///   segment with only that tag is written back, so the photo is not shown
-///   rotated. Hierarchical JPEG (DHP, EXP, differential SOFn), which no
-///   platform decoder reads, is unsupported.
+///   When the header's first EXIF APP1 (the first that starts with `Exif\0`,
+///   the only one the engine reads) had an Orientation other than 1, a
+///   minimal EXIF segment with only that tag is written back, so the photo
+///   is not shown rotated. Hierarchical JPEG (DHP, EXP, differential SOFn),
+///   which no platform decoder reads, is unsupported.
 /// - PNG: every chunk's CRC is checked. Keeps `IHDR` (exactly 13 bytes),
-///   `PLTE` (a multiple of 3, at most 768 bytes and 2^bit depth entries),
-///   `IDAT` (consecutive) and `IEND` (empty); any other size, a bad CRC or
-///   order, or an unknown critical chunk makes the file unsupported. Keeps
+///   `PLTE` (1-256 entries of 3 bytes, before `IDAT`), `IDAT` (consecutive)
+///   and `IEND` (empty); any other size, a bad CRC or order, an indexed
+///   image without `PLTE`, or an unknown critical chunk makes the file
+///   unsupported. As libpng draws it, an indexed palette over 2^bit depth
+///   entries is cut to that many (a new chunk and CRC), and a `PLTE` in a
+///   greyscale image is dropped. Keeps
 ///   the rendering chunks `gAMA`, `cHRM`, `sRGB`, `iCCP`, `sBIT`, `cICP`,
 ///   `tRNS`, `bKGD` and `pHYs` only once each, before `IDAT`, in their
 ///   specified place, with a valid CRC and at the exact size the colour type
@@ -155,6 +160,9 @@ Uint8List stripReportImageMetadata(Uint8List bytes, ReportImageFormat format) {
 
 /// `Exif\0\0`, the header of a JPEG APP1 EXIF (and of some WebP EXIF chunks).
 const _exifHeader = [0x45, 0x78, 0x69, 0x66, 0x00, 0x00];
+
+/// `Exif\0`: the engine takes a JPEG APP1 as EXIF from these 5 bytes alone.
+const _exifId = [0x45, 0x78, 0x69, 0x66, 0x00];
 
 /// The Orientation (tag 0x0112, 1-8) in IFD0 of the TIFF block [tiff], or
 /// null when there is none, it is out of range, or [tiff] is not TIFF.
@@ -278,6 +286,7 @@ Uint8List _stripJpeg(Uint8List bytes) {
   var seenOther = false;
   var seenFrame = false;
   var seenScan = false;
+  var seenExif = false;
   int? orientation;
   var i = 2;
   while (true) {
@@ -362,9 +371,12 @@ Uint8List _stripJpeg(Uint8List bytes) {
         seenOther = true;
         adobe = _jpegSegment(
             _app14, Uint8List.sublistView(payload, 0, _adobeLength));
-      } else if (marker == _app1) {
-        // EXIF, XMP: dropped; the Orientation is written back below.
-        orientation ??= _exifOrientation(payload);
+      } else if (marker == _app1 && !seenExif && _startsWith(payload, _exifId)) {
+        // EXIF (like XMP and every other APP1) is dropped; its Orientation
+        // is written back below. The engine reads it only from the first
+        // APP1 that starts with `Exif\0`, so later ones are not looked at.
+        seenExif = true;
+        orientation = _exifOrientation(payload);
       }
     }
     // Anything else (COM, other APPn, DNL, reserved codes): dropped.
@@ -541,11 +553,12 @@ int _copyEntropyCoded(Uint8List bytes, int from, BytesBuilder out) {
   throw const FormatException('no JPEG EOI');
 }
 
-/// The Orientation in an APP1 payload that starts with `Exif\0\0`, or null
-/// when there is none or the payload is not EXIF.
-int? _exifOrientation(Uint8List payload) => _startsWith(payload, _exifHeader)
-    ? _tiffOrientation(Uint8List.sublistView(payload, _exifHeader.length))
-    : null;
+/// The Orientation in an EXIF APP1 payload: `Exif\0`, one more byte (the
+/// engine does not check it), then a TIFF block. Null when there is none.
+int? _exifOrientation(Uint8List payload) =>
+    payload.length > _exifHeader.length
+        ? _tiffOrientation(Uint8List.sublistView(payload, _exifHeader.length))
+        : null;
 
 // ── PNG ──────────────────────────────────────────────────────────────────────
 
@@ -619,17 +632,25 @@ Uint8List _stripPng(Uint8List bytes) {
         final entries = length ~/ 3;
         if (seen.contains(type) ||
             idat != 0 ||
-            header!.colourType == 0 ||
-            header.colourType == 4 ||
             length == 0 ||
             length % 3 != 0 ||
             entries > 256 ||
-            (header.colourType == 3 && entries > 1 << header.bitDepth) ||
             !crcOk) {
           throw const FormatException('bad PNG PLTE');
         }
-        paletteEntries = entries;
-        out.add(chunk);
+        final colourType = header!.colourType;
+        if (colourType == 0 || colourType == 4) {
+          break; // libpng ignores a PLTE in a greyscale image: dropped
+        }
+        // libpng cuts an indexed palette to 2^bit depth entries; the pixel
+        // indices cannot reach past that, so the image is drawn the same.
+        paletteEntries = colourType == 3
+            ? min(entries, 1 << header.bitDepth)
+            : entries;
+        out.add(paletteEntries == entries
+            ? chunk
+            : _pngChunk(
+                'PLTE', Uint8List.sublistView(data, 0, 3 * paletteEntries)));
       case 'IDAT':
         if (idat == 2 ||
             !crcOk ||
