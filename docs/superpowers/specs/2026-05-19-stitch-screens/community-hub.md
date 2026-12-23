@@ -247,6 +247,12 @@ SELECT COUNT(*) FROM products WHERE added_by = :userId;
 
 -- Pending peer-review queue (global)
 SELECT COUNT(*) FROM products WHERE status = 'pending_review';
+
+-- Insight cards (#614): table community_insights, public read (§7.6).
+-- The hub shows the newest row per type.
+SELECT type, title, body, target_url, published_at
+FROM community_insights
+ORDER BY type, published_at DESC;
 ```
 
 Insight cards may come from a `community_insights` table or be hardcoded in the MVP. If hardcoded, the weekly-tip body is: "איך לקרוא תוויות של יצרנים בינלאומיים בצורה בטוחה ומדויקת." and the discussion body is: "תחליפי חלב חדשים בשוק - האם הם בטוחים לאלרגיים לחלבון חלב?"
@@ -289,8 +295,29 @@ The screen HTML shows tabs: בית / סריקה / קהילה / מועדפים �
 ### 7.5 App icon for `barcode_scanner` vs `qr_code_scanner`
 The Stitch HTML uses `barcode_scanner` for the Scan tab icon; the glossary documents `qr_code_scanner`. This was already flagged as an open question in `home-dashboard.md §7`. Recorded here for completeness but not a new inconsistency.
 
-### 7.6 `CommunityStats` schema — no Supabase tables confirmed
-The `product_reviews`, `products.added_by`, and `products.status` columns suggested in §6.2 are inferred from product intent and do not appear in the existing `supabase/schema.sql`. Schema additions are required before the controller can be implemented.
+### 7.6 Community schema — `community_insights` exists; `CommunityStats` tables not confirmed
+**Insight cards — `community_insights` exists (#614).** Unlike the stats
+columns below, the insight-card table is in `supabase/schema.sql` (migration
+`supabase/migrations/20261223200000_add_community_insights.sql`):
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | `uuid` primary key, default `gen_random_uuid()` | |
+| `type` | `text not null`, check in (`weekly_tip`, `active_discussion`) | §6.1 `InsightType` |
+| `title` | `text not null` | e.g. "טיפ השבוע" |
+| `body` | `text not null` | |
+| `target_url` | `text`, nullable | §6.1 `targetUrl`; unused while the cards are non-tappable (§7.2) |
+| `published_at` | `timestamptz not null default now()` | the hub shows the newest row per type |
+
+Index `idx_community_insights_type_published` on `(type, published_at desc)`.
+RLS is on with one policy, `community_insights_public_read`: `select` for
+`anon` and `authenticated`. There is no insert, update or delete policy, so the
+app cannot write; rows are written with the service role (SQL Editor).
+`supabase/seed.sql` inserts the two §6.2 rows (`d0000000-…-000000000001`
+weekly tip, `…-000000000002` active discussion). The model, service, screen
+wiring and E2E are separate follow-up issues.
+
+**Stats:** The `product_reviews`, `products.added_by`, and `products.status` columns suggested in §6.2 are inferred from product intent and do not appear in the existing `supabase/schema.sql`. Schema additions are required before the controller can be implemented.
 
 ### 7.7 Hero card image asset — resolved (local AI-generated asset)
 Ship a local asset at `assets/images/community_hero.jpg` (AI-generated stock-
