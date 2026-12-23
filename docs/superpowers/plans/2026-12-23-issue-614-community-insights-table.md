@@ -19,7 +19,7 @@
 - Migration file name is fixed: `supabase/migrations/20261223200000_add_community_insights.sql` (later than open PR #606's `20261223000000_…` and PR #611's `20261223100000_…`).
 - Seed UUID prefix is `d0000000-…` (free; a/b/c/e are taken, and the E2E fixture range is `e2e00000-…`). Do not start it with `e`: `e2e_fixture_data_test.dart` matches every `('e0000000-…` literal in seed.sql as a pending review.
 - No Docker daemon and no Supabase CLI here: `scripts/e2e/check-schema-parity.sh`, `supabase db reset` and E2E are left to CI (the E2E workflow runs on a PR only with the `run-e2e` label, and in the nightly). Say so in the PR body. Task 4 is an optional local Postgres smoke test of the SQL.
-- Every commit message ends with exactly this one trailer line and no other `Co-Authored-By` line: `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`
+- Every commit message ends with exactly this one trailer line and no other `Co-Authored-By` line: `Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>`
 - Never merge, approve, force-push or push to master. Touch no issue other than #614. Never write a bare `@name` in GitHub text. Committed and published text uses `<repo>`, never an absolute local path.
 - Verify commands run one at a time, never chained with `&&`.
 
@@ -392,7 +392,7 @@ Expected: `All tests passed!`
 
 Run: `git -C <repo> add docs/superpowers/plans/2026-12-23-issue-614-community-insights-table.md app/test/tool/community_insights_schema_test.dart supabase/migrations/20261223200000_add_community_insights.sql supabase/schema.sql`
 
-Run: `git -C <repo> commit -m "feat(db): community_insights table with public-read RLS (#614)" -m "Adds the table behind the community hub insight cards (community-hub.md §4.6 / §6.2): migration 20261223200000_add_community_insights.sql and the matching schema.sql block. RLS is on with one select policy for anon and authenticated; no write policy, so rows are written with the service role. An offline test pins schema.sql and the migration to each other through the schema parity parser. Adds the issue #614 implementation plan." -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"`
+Run: `git -C <repo> commit -m "feat(db): community_insights table with public-read RLS (#614)" -m "Adds the table behind the community hub insight cards (community-hub.md §4.6 / §6.2): migration 20261223200000_add_community_insights.sql and the matching schema.sql block. RLS is on with one select policy for anon and authenticated; no write policy, so rows are written with the service role. An offline test pins schema.sql and the migration to each other through the schema parity parser. Adds the issue #614 implementation plan." -m "Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>"`
 
 Expected: one commit, 4 files.
 
@@ -448,7 +448,7 @@ Expected: `All tests passed!` (it parses `seed.sql` for `a…`, `c…` and `e…
 
 Run: `git -C <repo> add supabase/seed.sql`
 
-Run: `git -C <repo> commit -m "feat(db): seed the weekly tip and active discussion insights (#614)" -m "Two community_insights rows with the community-hub.md §6.2 copy, fixed ids under a new d… prefix (listed in the header) and a fixed published_at, so supabase db reset gives the local and E2E stacks both cards." -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"`
+Run: `git -C <repo> commit -m "feat(db): seed the weekly tip and active discussion insights (#614)" -m "Two community_insights rows with the community-hub.md §6.2 copy, fixed ids under a new d… prefix (listed in the header) and a fixed published_at, so supabase db reset gives the local and E2E stacks both cards." -m "Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>"`
 
 ---
 
@@ -594,7 +594,7 @@ Expected: exit status 0 (no conflict). If #618 has already merged (the fetch fai
 
 Run: `git -C <repo> add docs/superpowers/specs/2026-05-19-stitch-screens/community-hub.md`
 
-Run: `git -C <repo> commit -m "docs(community-hub): name the community_insights table, columns and RLS (#614)" -m "§6.2 gains the newest-per-type insight query; §7.6 documents the table, its index, its single public-read policy and the two seed rows. The §6.2 prose paragraph is left to PR #618." -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"`
+Run: `git -C <repo> commit -m "docs(community-hub): name the community_insights table, columns and RLS (#614)" -m "§6.2 gains the newest-per-type insight query; §7.6 documents the table, its index, its single public-read policy and the two seed rows. The §6.2 prose paragraph is left to PR #618." -m "Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>"`
 
 ---
 
