@@ -149,9 +149,12 @@ ReportImageFormat? sniffReportImageFormat(Uint8List bytes) {
 /// This fails closed: a container that does not parse completely
 /// (truncated, a bad segment, chunk or box length, a JPEG without EOI, a
 /// WebP RIFF size larger than the file, a HEIF without one `meta`, `iinf`
-/// and `iloc`, or an `Exif` or `mime` item whose data is not in this file's
-/// `mdat` or `idat`) throws [UnsupportedReportImageException], so no
-/// unparsed bytes are ever copied into an upload.
+/// and `iloc`, a HEIF item whose data is not in this file's `mdat` or
+/// `idat`, an `Exif` or `mime` item that overlaps another item, or more
+/// than 65,536 item extents) throws [UnsupportedReportImageException].
+/// For JPEG, PNG and WebP no unparsed bytes are ever copied into an
+/// upload; for HEIF every byte outside the `Exif` and `mime` items is
+/// copied as is.
 Uint8List stripReportImageMetadata(Uint8List bytes, ReportImageFormat format) {
   try {
     return switch (format) {
@@ -1145,23 +1148,42 @@ Uint8List _stripHeif(Uint8List bytes) {
 
   final exif = <List<_Extent>>[];
   final mime = <List<_Extent>>[];
+  // Every extent, once per metadata role it plays (so an item that is both
+  // `Exif` and `mime` overlaps itself), or once as other item data.
+  final spans = <({int start, int end, bool metadata})>[];
   final mdats = top.where((b) => b.type == 'mdat').toList();
   final iloc = _onlyBox(children, 'iloc');
-  for (final (id, extents) in _itemExtents(bytes, iloc, mdats, idats)) {
-    if (exifItems.contains(id)) exif.add(extents);
-    if (mimeItems.contains(id)) mime.add(extents);
-  }
-
-  // Overlapping metadata extents would make the result depend on the order
-  // of the writes below: unsupported.
-  final all = [...exif.expand((e) => e), ...mime.expand((e) => e)];
-  for (var a = 0; a < all.length; a++) {
-    for (var b = a + 1; b < all.length; b++) {
-      if (all[a].start < all[b].start + all[b].length &&
-          all[b].start < all[a].start + all[a].length) {
-        throw const FormatException('overlapping HEIF metadata items');
+  for (final (id, extents) in _itemExtents(bytes, iloc, children, mdats, idats)) {
+    final isExif = exifItems.contains(id);
+    final isMime = mimeItems.contains(id);
+    if (isExif) exif.add(extents);
+    if (isMime) mime.add(extents);
+    for (final e in extents) {
+      final end = e.start + e.length;
+      if (isExif) spans.add((start: e.start, end: end, metadata: true));
+      if (isMime) spans.add((start: e.start, end: end, metadata: true));
+      if (!isExif && !isMime) {
+        spans.add((start: e.start, end: end, metadata: false));
       }
     }
+  }
+
+  // A metadata extent that overlaps another metadata extent would make the
+  // result depend on the order of the writes below, and one that overlaps
+  // other item data (the image) would be overwritten: unsupported. Sorted
+  // by start, an extent overlaps an earlier one exactly when it starts
+  // before the furthest end so far (every length is at least 1), so one
+  // sweep finds every such pair in O(n log n), however many extents a
+  // crafted file declares. Two non-metadata extents may overlap.
+  spans.sort((a, b) => a.start.compareTo(b.start));
+  var metadataEnd = 0;
+  var anyEnd = 0;
+  for (final s in spans) {
+    if (s.start < metadataEnd || s.metadata && s.start < anyEnd) {
+      throw const FormatException('HEIF metadata that overlaps another item');
+    }
+    if (s.metadata && s.end > metadataEnd) metadataEnd = s.end;
+    if (s.end > anyEnd) anyEnd = s.end;
   }
 
   final out = Uint8List.fromList(bytes);
@@ -1217,13 +1239,22 @@ void _readItemTypes(
   }
 }
 
+/// The most item extents a HEIF may declare. A phone HEIC has a few dozen
+/// (one per grid tile, plus Exif and XMP); the cap keeps a crafted `iloc`
+/// from costing time or memory without bound.
+const _maxHeifExtents = 1 << 16;
+
 /// Each item of [iloc] with the extents of its data in the file. An extent
-/// in this file (data reference 0) must lie inside the payload of one of
-/// [mdats] (construction method 0) or of the `idat` in [idats] (method 1);
-/// anything else (method 2, an external file, a zero "to the end" length,
-/// an extent outside those boxes) throws.
-List<(int, List<_Extent>)> _itemExtents(
-    Uint8List bytes, _Box iloc, List<_Box> mdats, List<_Box> idats) {
+/// in this file (data reference 0, or a `dref` entry of the `dinf` among
+/// [metaChildren] that is a self-contained `url `) must lie inside the
+/// payload of one of [mdats] (construction method 0) or of the `idat` in
+/// [idats] (method 1); anything else (method 2, an external file, a zero
+/// "to the end" length, an extent outside those boxes, more than
+/// [_maxHeifExtents] extents) throws.
+List<(int, List<_Extent>)> _itemExtents(Uint8List bytes, _Box iloc,
+    List<_Box> metaChildren, List<_Box> mdats, List<_Box> idats) {
+  // Read only when an item names a data reference.
+  late final inThisFile = _selfContainedReferences(bytes, metaChildren);
   final r = _BoxReader(bytes, iloc.dataStart, iloc.end);
   final version = r.u8();
   r.u8();
@@ -1236,18 +1267,26 @@ List<(int, List<_Extent>)> _itemExtents(
   final indexSize = version == 0 ? 0 : sizes & 0x0F;
   final count = version < 2 ? r.u16() : r.u32();
   final items = <(int, List<_Extent>)>[];
+  var total = 0;
   for (var k = 0; k < count; k++) {
     final id = version < 2 ? r.u16() : r.u32();
     final method = version == 0 ? 0 : r.u16() & 0x0F;
     final dataReference = r.u16();
     final baseOffset = r.sized(baseOffsetSize);
     final extentCount = r.u16();
+    total += extentCount;
+    if (total > _maxHeifExtents) {
+      throw const FormatException('too many HEIF item extents');
+    }
     final extents = <_Extent>[];
     for (var x = 0; x < extentCount; x++) {
       r.sized(indexSize);
       final offset = r.sized(offsetSize);
       final length = r.sized(lengthSize);
-      if (dataReference != 0 || length == 0) {
+      if (length == 0 ||
+          dataReference != 0 &&
+              (dataReference > inThisFile.length ||
+                  !inThisFile[dataReference - 1])) {
         throw const FormatException('HEIF item data outside the file');
       }
       final List<_Box> holders;
@@ -1262,7 +1301,7 @@ List<(int, List<_Extent>)> _itemExtents(
         default:
           throw const FormatException('bad HEIF item construction');
       }
-      if (!holders.any((b) => start >= b.dataStart && start + length <= b.end)) {
+      if (!_inPayload(holders, start, start + length)) {
         throw const FormatException('HEIF item data outside mdat and idat');
       }
       extents.add((start: start, length: length));
@@ -1270,6 +1309,46 @@ List<(int, List<_Extent>)> _itemExtents(
     items.add((id, extents));
   }
   return items;
+}
+
+/// Whether `[start, end)` lies inside the payload of one of [boxes], which
+/// are siblings in file order (so sorted and disjoint). Only the last box
+/// whose payload starts at or before [start] can hold it, so a binary
+/// search finds it in O(log n), however many boxes a crafted file has.
+bool _inPayload(List<_Box> boxes, int start, int end) {
+  var lo = 0;
+  var hi = boxes.length;
+  while (lo < hi) {
+    final mid = (lo + hi) >> 1;
+    if (boxes[mid].dataStart <= start) {
+      lo = mid + 1;
+    } else {
+      hi = mid;
+    }
+  }
+  return lo > 0 && end <= boxes[lo - 1].end;
+}
+
+/// For each entry of the `dref` in the `dinf` among [metaChildren] (which
+/// `iloc` numbers from 1), whether it says "this file": a `url ` entry with
+/// the self-contained flag. Throws when there is no such `dref`, or it does
+/// not parse.
+List<bool> _selfContainedReferences(
+    Uint8List bytes, List<_Box> metaChildren) {
+  final dinf = _onlyBox(metaChildren, 'dinf');
+  final dref = _onlyBox(_boxes(bytes, dinf.dataStart, dinf.end), 'dref');
+  final r = _BoxReader(bytes, dref.dataStart, dref.end);
+  r.u32(); // version and flags
+  final count = r.u32();
+  final entries = _boxes(bytes, r.position, dref.end);
+  if (entries.length != count) throw const FormatException('bad HEIF dref');
+  return [
+    for (final e in entries)
+      e.type == 'url ' &&
+          e.end - e.dataStart >= 4 &&
+          bytes[e.dataStart] == 0 && // version
+          bytes[e.dataStart + 3] & 1 == 1, // flags: self-contained
+  ];
 }
 
 /// An empty big-endian TIFF block: no IFD0 entries, no next IFD.

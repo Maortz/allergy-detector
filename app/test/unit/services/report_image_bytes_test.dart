@@ -210,9 +210,10 @@ class _HeifItem {
 
 /// A HEIF file: `ftyp`, `meta` (`hdlr`, `pitm`, `iinf` with v2 `infe`s, a v1
 /// `iloc`, `iprp` with an `irot`, and an `idat` when an item uses it), then
-/// one `mdat`. Returns the bytes and, per item, the file offset of each of
-/// its extents.
-({Uint8List bytes, List<List<int>> at}) _heif(List<_HeifItem> items) {
+/// one `mdat`. [dinf] (a whole box) goes into `meta` after `pitm`. Returns
+/// the bytes and, per item, the file offset of each of its extents.
+({Uint8List bytes, List<List<int>> at}) _heif(List<_HeifItem> items,
+    {List<int> dinf = const []}) {
   final ftyp = _box('ftyp', [
     ...'heic'.codeUnits, 0, 0, 0, 0, ...'mif1'.codeUnits, ...'heic'.codeUnits,
   ]);
@@ -249,6 +250,7 @@ class _HeifItem {
     return _fullBox('meta', 0, [
       ..._fullBox('hdlr', 0, [0, 0, 0, 0, ...'pict'.codeUnits, ...List.filled(13, 0)]),
       ..._fullBox('pitm', 0, [0, 1]),
+      ...dinf,
       ..._fullBox('iinf', 0, [
         ..._u16(items.length, Endian.big),
         for (final i in items)
@@ -1559,6 +1561,15 @@ void main() {
       return [...head, ...List.filled(payload.length - head.length, 0)];
     }
 
+    /// A `dinf` whose `dref` holds [entries] (whole boxes), and two entries:
+    /// a `url ` flagged self-contained ("this file") and one naming a URL.
+    List<int> dinf(List<List<int>> entries) => _box('dinf', _fullBox('dref', 0, [
+          ..._u32(entries.length, Endian.big),
+          for (final e in entries) ...e,
+        ]));
+    final selfContainedUrl = _box('url ', [0, 0, 0, 1]);
+    final externalUrl = _box('url ', [0, 0, 0, 0, ...'https://x/'.codeUnits, 0]);
+
     for (final format in [ReportImageFormat.heic, ReportImageFormat.heif]) {
       test('${format.name}: GPS and XMP are gone, the image and irot are '
           'byte-identical', () {
@@ -1630,6 +1641,117 @@ void main() {
       expect(stripReportImageMetadata(bytes, ReportImageFormat.heic), bytes);
     });
 
+    // Review of #629: a `dref` entry that is a self-contained `url ` means
+    // "this file", just like data reference 0.
+    test('a data reference to a self-contained url entry is this file', () {
+      final exif = _heifExif(orientation: 6);
+      final items = [
+        _HeifItem(1, 'hvc1', [_hevc], dataReference: 2),
+        _HeifItem(2, 'Exif', [exif], dataReference: 2),
+      ];
+      final (:bytes, :at) = _heif(items,
+          dinf: dinf([externalUrl, selfContainedUrl]));
+
+      final out = stripReportImageMetadata(bytes, ReportImageFormat.heic);
+
+      expect(out, withItem(bytes, at[1], items[1].extents, cleanedExif(exif, 6)));
+      expect(_contains(out, gps), isFalse);
+      expect(stripReportImageMetadata(out, ReportImageFormat.heic), out);
+    });
+
+    test('image items that overlap each other are still stripped', () {
+      final exif = _heifExif(orientation: 6);
+      final items = [
+        _HeifItem(1, 'hvc1', [_hevc]),
+        _HeifItem(4, 'hvc1', [_hevc], shift: -8),
+        _HeifItem(2, 'Exif', [exif]),
+      ];
+      final (:bytes, :at) = _heif(items);
+
+      final out = stripReportImageMetadata(bytes, ReportImageFormat.heic);
+
+      expect(out, withItem(bytes, at[2], items[2].extents, cleanedExif(exif, 6)));
+    });
+
+    // Review of #629: the overlap and `mdat` checks were O(n²) and O(n × m),
+    // so a crafted `iloc` with many tiny extents froze the UI isolate for
+    // seconds to minutes (160,000 extents took 18 s). Each case took more
+    // than 2 s before the fix and takes milliseconds after it, so the bound
+    // is generous for a slow CI runner and still catches a regression.
+    group('a crafted HEIF with many extents or boxes finishes quickly', () {
+      const bound = Duration(seconds: 2);
+
+      Duration time(void Function() strip) {
+        final watch = Stopwatch()..start();
+        strip();
+        return watch.elapsed;
+      }
+
+      test('160,000 one-byte Exif extents are refused', () {
+        final items = [
+          _HeifItem(1, 'hvc1', [_hevc]),
+          for (var id = 2; id < 6; id++)
+            _HeifItem(id, 'Exif', List.generate(40000, (k) => [k & 0xFF])),
+        ];
+        final (:bytes, at: _) = _heif(items);
+
+        final elapsed = time(() => expect(
+            () => stripReportImageMetadata(bytes, ReportImageFormat.heic),
+            _throwsUnsupported));
+
+        expect(elapsed, lessThan(bound));
+      });
+
+      test('65,536 extents (the cap) are stripped', () {
+        final exif = [
+          ..._heifExif(orientation: 6),
+          ...List.filled(65535 - _heifExif(orientation: 6).length, 7),
+        ];
+        final items = [
+          _HeifItem(1, 'hvc1', [_hevc]),
+          _HeifItem(2, 'Exif', [for (final b in exif) [b]]),
+        ];
+        final (:bytes, :at) = _heif(items);
+
+        late Uint8List out;
+        final elapsed = time(
+            () => out = stripReportImageMetadata(bytes, ReportImageFormat.heic));
+
+        expect(elapsed, lessThan(bound));
+        expect(out, withItem(bytes, at[1], items[1].extents, cleanedExif(exif, 6)));
+      });
+
+      test('20,000 Exif extents after 100,000 empty mdat boxes are stripped',
+          () {
+        const mdats = 100000;
+        final exif = [
+          ..._heifExif(orientation: 6),
+          ...List.filled(20000 - _heifExif(orientation: 6).length, 7),
+        ];
+        final items = [
+          _HeifItem(1, 'hvc1', [_hevc], shift: mdats * 8),
+          _HeifItem(2, 'Exif', [for (final b in exif) [b]], shift: mdats * 8),
+        ];
+        final (bytes: base, :at) = _heif(items);
+        // Put the empty boxes right before the one `mdat`, which holds the
+        // items: their `iloc` offsets were shifted by as much.
+        final mdatAt = base.length - 8 - _hevc.length - exif.length;
+        final bytes = Uint8List.fromList([
+          ...base.sublist(0, mdatAt),
+          for (var k = 0; k < mdats; k++) ...[0, 0, 0, 8, ...'mdat'.codeUnits],
+          ...base.sublist(mdatAt),
+        ]);
+        final exifAt = [for (final a in at[1]) a + mdats * 8];
+
+        late Uint8List out;
+        final elapsed = time(
+            () => out = stripReportImageMetadata(bytes, ReportImageFormat.heic));
+
+        expect(elapsed, lessThan(bound));
+        expect(out, withItem(bytes, exifAt, items[1].extents, cleanedExif(exif, 6)));
+      });
+    });
+
     group('a container that does not parse is unsupported', () {
       final hevc = _HeifItem(1, 'hvc1', [_hevc]);
       final exif = _heifExif(orientation: 6);
@@ -1666,6 +1788,33 @@ void main() {
           hevc, _HeifItem(2, 'Exif', [exif]),
           _HeifItem(3, 'mime', [_xmpPacket], shift: -8),
         ]).bytes,
+        // Review of #629: the stripper would overwrite image bytes.
+        'Exif that overlaps the image item': _heif([
+          hevc, _HeifItem(2, 'Exif', [exif], shift: -8),
+        ]).bytes,
+        'an image item that overlaps the XMP item': _heif([
+          _HeifItem(3, 'mime', [_xmpPacket]),
+          _HeifItem(1, 'hvc1', [_hevc], shift: -8),
+        ]).bytes,
+        // Two `infe`s give item 2 both types, so each of its extents is
+        // written twice.
+        'one item ID that is both Exif and XMP': _heif([
+          hevc, _HeifItem(2, 'Exif', [exif]), _HeifItem(2, 'mime', [_xmpPacket]),
+        ]).bytes,
+        'Exif data in an external url entry': _heif([
+          hevc, _HeifItem(2, 'Exif', [exif], dataReference: 1),
+        ], dinf: dinf([externalUrl])).bytes,
+        'Exif data in a urn entry': _heif([
+          hevc, _HeifItem(2, 'Exif', [exif], dataReference: 1),
+        ], dinf: dinf([_box('urn ', [0, 0, 0, 1])])).bytes,
+        'a data reference past the dref entries': _heif([
+          hevc, _HeifItem(2, 'Exif', [exif], dataReference: 2),
+        ], dinf: dinf([selfContainedUrl])).bytes,
+        'a dref with fewer entries than it counts': _heif([
+          hevc, _HeifItem(2, 'Exif', [exif], dataReference: 1),
+        ], dinf: _box('dinf', _fullBox('dref', 0, [
+          ..._u32(2, Endian.big), ...selfContainedUrl,
+        ]))).bytes,
       };
       for (final MapEntry(key: name, value: bytes) in cases.entries) {
         test(name, () {
