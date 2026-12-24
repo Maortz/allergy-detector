@@ -48,13 +48,17 @@ gh pr list --repo Maortz/allergy-detector --state open --search "issue-<N>"
 - **Tier 2, failing E2E tests:** title starts with `[e2e]` AND the issue carries the label `nightly-e2e-failure` (e.g. #587, #588).
 - **Tier 3, other CI bug fixes:** title starts with `[ci]` without that label, including the `[ci]` issue the pipeline files for a red master job (agent-pipeline, "CI first").
 
-Within a tier: lowest issue number first. An `[e2e]` title WITHOUT the `nightly-e2e-failure` label (a product question such as #506, a coverage task such as #497) is not a CI tier: it ranks with all other issues, by:
+Within a CI tier: lowest issue number first. An `[e2e]` title WITHOUT the `nightly-e2e-failure` label (a product question such as #506, a coverage task such as #497) is not a CI tier.
+
+- **Tier 4, release blockers (maintainer, 2026-12-25):** the issue carries the label `release:blocker`. These come after the CI tiers and before every other issue (`release:internal`, `release:nice-to-have`, `release:post-launch` or no release label).
+
+Within tier 4, and then within all remaining issues, rank by:
 
 1. `phase:2-fix` > `phase:3-build` > `phase:4-verify`
 2. `effort:S` > `effort:M` > `effort:L`
 3. Tiebreak: lowest issue number
 
-The tiers never override the filters above: a CI issue still needs `agent-ready`, no `agent-in-progress`/`blocked`/`needs-human-decision`, no open PR, and must not be in the caller's `attempted` set. The `nightly-e2e-failure` label alone makes nothing claimable (the nightly tracker issue carries it without `agent-ready`).
+The tiers never override the filters above: a CI issue or a release blocker still needs `agent-ready`, no `agent-in-progress`/`blocked`/`needs-human-decision`, no open PR, and must not be in the caller's `attempted` set. The `nightly-e2e-failure` label alone makes nothing claimable (the nightly tracker issue carries it without `agent-ready`).
 
 Nothing qualifies → output `NONE` and stop.
 
