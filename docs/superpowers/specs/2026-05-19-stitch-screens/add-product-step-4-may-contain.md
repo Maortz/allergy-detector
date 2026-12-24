@@ -212,6 +212,7 @@ The Stitch render shows only the submit button and a non-canonical nav bar — s
 - `ProductService.addProduct(productName, barcode, brandName, description, containsAllergenIds, mayContainAllergenIds)` writes:
   1. `products` table: name, barcode, brand_id, description, created_by (anonymous/device ID for MVP).
   2. `product_allergens` table: one row per allergen ID with `relation_type = 'contains'` (from step 3) and one row per with `relation_type = 'may_contain'` (from step 4).
+  3. `pending_reviews` table (#506): one `pending` row for the new product, `contributor_id = auth.uid()`, `allergen_reports` = the step-3 and step-4 picks. All three writes happen in one `add_product_with_allergens` call (see `add-product-step-1-barcode.md` §6).
 - On success: dismiss wizard, navigate back, optionally trigger a cache invalidation on `SearchCache` so the new product appears in searches.
 
 **Callbacks / methods:**

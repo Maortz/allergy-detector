@@ -10,6 +10,8 @@
 //    (favorites, history) with `persona.applyTo` inside `E2eApp.launch`. The
 //    report cases write `feedback_reports` rows, so they assert deltas, never
 //    absolute counts, and a re-run on a DB that was not reset still passes.
+//    They read those rows with the service-role harness client (`E2eDb`):
+//    row level security (#607) hides reports from the app's own session.
 // 3. Network audit: every case runs under `runNetworkAudited` and every shot
 //    checks `expectNoRemoteImages` (support/suite_d/suite_d_network_audit.dart):
 //    a request or network image outside 127.0.0.1/localhost fails the case.
@@ -38,6 +40,7 @@ import 'package:integration_test/integration_test.dart';
 import 'support/fixtures/e2e_fixtures.dart';
 import 'support/harness/e2e_app.dart';
 import 'support/harness/e2e_backend.dart';
+import 'support/harness/e2e_db.dart';
 import 'support/harness/e2e_screenshots.dart';
 import 'support/harness/e2e_shot.dart';
 import 'support/harness/e2e_system.dart';
@@ -335,6 +338,21 @@ void main() {
     // filter hides Avoid from lists. The FDB cases assert the report flow only.
     const product = E2eProducts.containsPeanut;
 
+    // Only admins may read reports (#607), so the cases read feedback_reports
+    // with the service-role harness client. It needs the service-role key
+    // define that scripts/e2e/run.sh passes (docs/testing/e2e-runner.md).
+    late E2eDb db;
+    late SuiteDDb reports;
+
+    setUpAll(() async {
+      db = E2eDb.open();
+      reports = SuiteDDb(db);
+      // An admin session could read reports; FDB-03's RLS check needs a
+      // plain one.
+      await db.setAdmin(await E2eDb.appUid(), isAdmin: false);
+    });
+    tearDownAll(() => db.dispose());
+
     _case('FDB-01 the report screen shows the product context card and '
         'preselects allergens_wrong', (tester) async {
       final app = await E2eApp.launch(tester, persona: E2ePersona.peanutMilk);
@@ -357,7 +375,7 @@ void main() {
         'one feedback_reports row', (tester) async {
       final app = await E2eApp.launch(tester, persona: E2ePersona.peanutMilk);
       final report = ReportIssuePage(tester);
-      final before = await SuiteDDb.feedbackRows(product.id);
+      final before = await reports.feedbackRows(product.id);
 
       await ProductFlowPage(app).openByBarcode(product.barcode);
       await ProductFlowPage(app).openReport();
@@ -372,7 +390,7 @@ void main() {
       expect(report.screen, findsNothing); // §5.5 pushReplacement
       await _shot(tester, SuiteDShots.fdb02Success);
 
-      final rows = await SuiteDDb.feedbackRows(product.id);
+      final rows = await reports.feedbackRows(product.id);
       expect(rows, hasLength(before.length + 1));
       expect(
         rows.where((r) =>
@@ -395,11 +413,14 @@ void main() {
       final report = ReportIssuePage(tester);
       // Positive control: the reader must see a stored row, or the "no row"
       // check below could not fail.
-      final control = (await SuiteDDb.feedbackRows(product.id)).length;
+      final control = (await reports.feedbackRows(product.id)).length;
       await SuiteDDb.insertControlRow(
           product.id, SuiteDData.reportControlMessage);
-      final before = await SuiteDDb.feedbackRows(product.id);
+      final before = await reports.feedbackRows(product.id);
       expect(before, hasLength(control + 1));
+      // #607: the app's anonymous session stored that row but cannot read
+      // any report back.
+      expect(await SuiteDDb.rowsVisibleToApp(product.id), isEmpty);
 
       await ProductFlowPage(app).openByBarcode(product.barcode);
       await ProductFlowPage(app).openReport();
@@ -409,7 +430,7 @@ void main() {
       await report.cancel(); // §5.6
       expect(find.byType(ProductDetailsScreen), findsOneWidget);
       expect(find.text(ReportIssuePage.successHeadline), findsNothing);
-      expect(await SuiteDDb.feedbackRows(product.id), hasLength(before.length));
+      expect(await reports.feedbackRows(product.id), hasLength(before.length));
       expect(app.services.gitHub.issues, isEmpty);
     });
 
@@ -417,7 +438,7 @@ void main() {
         'on the form, and a retry succeeds', (tester) async {
       final app = await E2eApp.launch(tester, persona: E2ePersona.peanutMilk);
       final report = ReportIssuePage(tester);
-      final before = await SuiteDDb.feedbackRows(product.id);
+      final before = await reports.feedbackRows(product.id);
 
       await ProductFlowPage(app).openByBarcode(product.barcode);
       await ProductFlowPage(app).openReport();
@@ -434,7 +455,7 @@ void main() {
       await report.submit();
       await pumpUntilFound(tester, find.text(ReportIssuePage.successHeadline));
       await _shot(tester, SuiteDShots.fdb04RetrySuccess);
-      expect(await SuiteDDb.feedbackRows(product.id),
+      expect(await reports.feedbackRows(product.id),
           hasLength(before.length + 1));
     });
   });

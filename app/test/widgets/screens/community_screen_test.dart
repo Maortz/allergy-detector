@@ -12,6 +12,7 @@ import 'package:app/screens/review_all_clear_screen.dart';
 import 'package:app/screens/review_next_screen.dart';
 import 'package:app/services/community_review_controller.dart';
 import 'package:app/theme/app_colors.dart';
+import 'package:app/theme/app_gradients.dart';
 import 'package:app/theme/app_theme.dart';
 import 'package:app/widgets/profile_avatar.dart';
 import 'package:app/widgets/skeleton_box.dart';
@@ -217,6 +218,68 @@ void main() {
       await tester.tap(find.widgetWithText(ElevatedButton, 'הוספת מוצר חדש'));
       await tester.pump();
       expect(tapped, 1);
+    });
+
+    testWidgets(
+        'CH6: hero is gradient-only for now — primary fill, 30 % '
+        'community_hero.jpg photo slot, heroScrim on top (§4.4, #475)',
+        (tester) async {
+      final theme = buildAppTheme();
+      await tester.pumpWidget(MaterialApp(
+        theme: theme,
+        home: Scaffold(
+          body: CommunityScreen(
+            currentNavIndex: 0,
+            onNavIndexChanged: (_) {},
+          ),
+        ),
+      ));
+
+      // The hero card is the nearest Stack above its heading.
+      final hero = find
+          .ancestor(of: find.text('עזרו לקהילה'), matching: find.byType(Stack))
+          .first;
+
+      // Base fill: the card's own decoration is the primary colour.
+      final card = tester.widget<Container>(
+        find.ancestor(of: hero, matching: find.byType(Container)).first,
+      );
+      expect((card.decoration! as BoxDecoration).color,
+          theme.colorScheme.primary);
+
+      // Photo slot: the asset is wired (a 1x1 placeholder until #576).
+      final photoFinder =
+          find.descendant(of: hero, matching: find.byType(Image));
+      final photo = tester.widget<Image>(photoFinder);
+      expect(photo.image, isA<AssetImage>());
+      expect((photo.image as AssetImage).assetName,
+          'assets/images/community_hero.jpg');
+      expect(photo.fit, BoxFit.cover);
+      expect(photo.opacity!.value, 0.30);
+      expect(photo.excludeFromSemantics, isTrue);
+
+      // Scrim: the shared community hero gradient.
+      final scrimFinder = find.descendant(
+        of: hero,
+        matching: find.byWidgetPredicate((w) =>
+            w is DecoratedBox &&
+            w.decoration is BoxDecoration &&
+            (w.decoration as BoxDecoration).gradient != null),
+      );
+      final scrim = tester.widget<DecoratedBox>(scrimFinder);
+      expect((scrim.decoration as BoxDecoration).gradient,
+          AppGradients.heroScrim(theme.colorScheme));
+
+      // Paint order: a later Stack child paints over an earlier one, so the
+      // scrim's layer must come after the photo's.
+      final stack = tester.widget<Stack>(hero);
+      int layerOf(Finder layer) => stack.children.indexOf(tester.widget(
+            find.ancestor(of: layer, matching: find.byType(Positioned)).first,
+          ));
+      final photoLayer = layerOf(photoFinder);
+      final scrimLayer = layerOf(scrimFinder);
+      expect(photoLayer, isNonNegative);
+      expect(scrimLayer, greaterThan(photoLayer));
     });
 
     testWidgets('displays peer review bento with icon tile + count (CH7/CH8)',

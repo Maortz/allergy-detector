@@ -213,4 +213,121 @@ void main() {
       expect(results.last.allergens.single.allergenId, 'milk');
     });
   });
+
+  // PR #623 review / #175: the RPC attributes the queued review row to
+  // auth.uid() (#506), so addProduct must establish a session first and must
+  // not write anything when it cannot.
+  group('ProductService.addProduct session pre-flight (#623)', () {
+    test('a failed anonymous sign-in aborts before any write', () async {
+      final httpClient = _AuthAwareHttpClient(signInFails: true);
+
+      await expectLater(
+        _addProductWith(httpClient),
+        throwsA(isA<AddProductSessionException>()),
+      );
+
+      expect(httpClient.paths, [_signUpPath]);
+      expect(httpClient.paths, isNot(contains(_rpcPath)));
+      expect(httpClient.paths, isNot(contains(_brandsPath)));
+    });
+
+    test('without a session it signs in anonymously, then calls the RPC',
+        () async {
+      final httpClient = _AuthAwareHttpClient();
+
+      final product = await _addProductWith(httpClient);
+
+      expect(product.id, 'new-id');
+      expect(httpClient.paths, [_signUpPath, _brandsPath, _rpcPath]);
+      expect(
+        httpClient.requests.last.headers['Authorization'],
+        'Bearer ${_AuthAwareHttpClient.accessToken}',
+        reason: 'the RPC must run as the new session, so auth.uid() is set',
+      );
+    });
+  });
+}
+
+const _signUpPath = '/auth/v1/signup';
+const _rpcPath = '/rest/v1/rpc/add_product_with_allergens';
+const _brandsPath = '/rest/v1/brands';
+
+Future<Product> _addProductWith(_AuthAwareHttpClient httpClient) =>
+    ProductService(
+      SupabaseClient(
+        'http://localhost',
+        'anon-key',
+        httpClient: httpClient,
+        authOptions: const AuthClientOptions(autoRefreshToken: false),
+      ),
+    ).addProduct(
+      nameHe: 'מוצר חדש',
+      brandName: 'תנובה',
+      containAllergenIds: const ['milk'],
+    );
+
+/// Answers the anonymous sign-up (or fails it like an offline device), the
+/// brand lookup and the add-product RPC, recording every request in order.
+class _AuthAwareHttpClient extends http.BaseClient {
+  _AuthAwareHttpClient({this.signInFails = false});
+
+  final bool signInFails;
+  final List<http.Request> requests = [];
+
+  List<String> get paths => [for (final r in requests) r.url.path];
+
+  /// An unsigned JWT for an anonymous user; gotrue only decodes its payload.
+  static final accessToken = [
+    _b64({'alg': 'HS256', 'typ': 'JWT'}),
+    _b64({
+      'sub': 'anon-user-1',
+      'role': 'authenticated',
+      'is_anonymous': true,
+      'exp': DateTime.now().add(const Duration(hours: 1)).millisecondsSinceEpoch ~/
+          1000,
+    }),
+    'signature',
+  ].join('.');
+
+  static String _b64(Map<String, Object> json) =>
+      base64Url.encode(utf8.encode(jsonEncode(json))).replaceAll('=', '');
+
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    requests.add(request as http.Request);
+    final path = request.url.path;
+    if (path == _signUpPath) {
+      if (signInFails) throw http.ClientException('offline', request.url);
+      return _json(request, {
+        'access_token': accessToken,
+        'token_type': 'bearer',
+        'expires_in': 3600,
+        'refresh_token': 'refresh-token',
+        'user': {
+          'id': 'anon-user-1',
+          'aud': 'authenticated',
+          'role': 'authenticated',
+          'app_metadata': <String, Object>{},
+          'user_metadata': <String, Object>{},
+          'created_at': '2026-12-24T00:00:00Z',
+          'is_anonymous': true,
+        },
+      });
+    }
+    if (path == _brandsPath) return _json(request, {'id': 'brand-1'});
+    if (path == _rpcPath) {
+      return _json(request, [
+        {'id': 'new-id', 'name_he': 'מוצר חדש', 'brand_id': 'brand-1'},
+      ]);
+    }
+    return _json(request, <Object>[]);
+  }
+
+  http.StreamedResponse _json(http.BaseRequest request, Object body) =>
+      http.StreamedResponse(
+        Stream.value(utf8.encode(jsonEncode(body))),
+        200,
+        request: request,
+        headers: {'content-type': 'application/json'},
+      );
 }

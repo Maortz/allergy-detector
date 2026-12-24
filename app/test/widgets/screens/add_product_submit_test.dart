@@ -12,7 +12,7 @@ import 'package:app/services/product_service.dart';
 import 'package:app/widgets/profile_avatar.dart';
 
 class _FakeProductService extends ProductService {
-  _FakeProductService({this.error = false, this.gate})
+  _FakeProductService({this.error = false, this.gate, this.failure})
       : super(SupabaseClient(
           'http://localhost',
           'anon-key',
@@ -23,6 +23,9 @@ class _FakeProductService extends ProductService {
   /// successful retry (flip to false between taps).
   bool error;
   final Completer<void>? gate;
+
+  /// A specific error to throw instead of the generic one.
+  final Object? failure;
 
   int calls = 0;
   String? lastName;
@@ -45,6 +48,7 @@ class _FakeProductService extends ProductService {
     lastContains = containAllergenIds;
     lastMayContain = mayContainAllergenIds;
     if (gate != null) await gate!.future;
+    if (failure != null) throw failure!;
     if (error) throw Exception('write failed');
     return const Product(id: 'new-id', nameHe: 'x');
   }
@@ -252,6 +256,37 @@ void main() {
     expect(find.text('אירעה שגיאה בשמירת המוצר. נסה שוב.'), findsOneWidget);
     expect(find.widgetWithText(ElevatedButton, 'סיום ושליחה'), findsOneWidget);
   });
+
+  // PR #623 review: no session (failed sign-in pre-flight, or the RPC's 42501)
+  // gets its own Hebrew copy, not the generic retry message.
+  for (final (label, failure) in [
+    ('a failed session pre-flight', const AddProductSessionException('offline')),
+    (
+      'the RPC refusing a call without a session',
+      const PostgrestException(message: 'no session', code: '42501'),
+    ),
+  ]) {
+    testWidgets('$label shows the no-session error and stays on step 4',
+        (tester) async {
+      final service = _FakeProductService(failure: failure);
+      await tester.pumpWidget(host(service));
+      await goToStep4(tester, name: 'מוצר');
+
+      await tester
+          .ensureVisible(find.widgetWithText(ElevatedButton, 'סיום ושליחה'));
+      await tester.tap(find.widgetWithText(ElevatedButton, 'סיום ושליחה'));
+      await tester.pump();
+      await tester.pump();
+
+      expect(
+        find.text(
+            'לא הצלחנו להתחבר לשרת, ולכן המוצר לא נשמר. בדוק את החיבור ונסה שוב.'),
+        findsOneWidget,
+      );
+      expect(find.text('שלב 4 מתוך 4'), findsOneWidget);
+      expect(find.text('המוצר נוסף בהצלחה!'), findsNothing);
+    });
+  }
 
   testWidgets('retry after a failed submit re-attempts and navigates on success',
       (tester) async {

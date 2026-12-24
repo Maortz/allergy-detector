@@ -10,8 +10,9 @@ import 'feedback_screen.dart';
 ///
 /// [FeedbackScreen] awaits the submit: it shows the success screen only after
 /// the row is stored, and on an error shows its error toast and stays on the
-/// form (§5.5). The picked image is not stored: `feedback_reports` has no
-/// image column and no Storage upload path exists yet (§7.3).
+/// form (§5.5). A picked image is uploaded to the `report-images` bucket and
+/// its path stored with the row (§7.3, #582); a failed upload fails the
+/// submit the same way.
 ///
 /// [feedbackService] is for tests. When null, a Supabase-backed service is
 /// created at submit time, so building the route needs no Supabase.
@@ -25,12 +26,13 @@ Route<void> productReportRoute(
       productName: product.nameHe,
       productBarcode: product.barcode,
       productImageUrl: product.imageUrl,
-      onSubmit: (type, message, _) =>
+      onSubmit: (type, message, image) =>
           (feedbackService ?? FeedbackService(Supabase.instance.client))
               .submitFeedback(
                 productId: product.id,
                 type: type,
                 message: message,
+                image: image,
               ),
     ),
   );
