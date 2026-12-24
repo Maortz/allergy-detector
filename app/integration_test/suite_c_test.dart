@@ -578,6 +578,11 @@ void main() {
       final contributed = SuiteCData.brandName('rls-unverified');
       await app.from('brands').insert({'name_he': contributed, 'trust_score': 0.5});
       expect(await suiteDb.brandVerified(contributed), isFalse);
+      // One brand per name, compared as lower(btrim(name_he)) (#505): another case and padding
+      // spaces is the same name, so the insert fails with a unique violation.
+      await expectLater(
+          app.from('brands').insert({'name_he': ' ${contributed.toUpperCase()} ', 'trust_score': 0.5}),
+          throwsA(isA<PostgrestException>().having((e) => e.code, 'code', '23505')));
       final selfVerified = await app.from('brands').update({'is_verified': true}).eq('name_he', contributed).select('id');
       expect(selfVerified, isEmpty, reason: 'only admins verify a brand');
       expect(await suiteDb.brandVerified(contributed), isFalse);

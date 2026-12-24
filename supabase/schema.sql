@@ -22,6 +22,14 @@ create table brands (
   notes text
 );
 
+-- One brand per name (issue #505): the same name with other case or padding
+-- spaces is a duplicate. btrim + lower only. A duplicate insert fails 23505;
+-- addBrand / addProduct reuse the existing row, the admin form shows "already
+-- exists", the importer looks names up the same way.
+-- Migration: supabase/migrations/20261224000000_add_brands_name_he_unique_index.sql
+-- (stops with a list of existing duplicates; it never merges rows).
+create unique index brands_name_he_unique_idx on brands (lower(btrim(name_he)));
+
 create table allergens (
   id uuid primary key default uuid_generate_v4(),
   name_he text not null unique,

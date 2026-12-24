@@ -58,7 +58,7 @@ A photo attached to a report (issue #582) is stored in the private Storage bucke
 Set `is_archived = true` on the product row. Archived products are hidden from user search but never deleted.
 
 ### Adding a New Product
-1. Insert into `brands` first if the brand does not exist
+1. Insert into `brands` first if the brand does not exist. Brand names are unique: `lower(btrim(name_he))` has a unique index (`brands_name_he_unique_idx`, #505), so `אסם`, `אסם ` and `Asem`/`asem` are the same name and the second insert fails with `23505`. Reuse the existing row (a contributor's unverified copy of a name is the same row, not a second one). Applying the migration `20261224000000_add_brands_name_he_unique_index.sql` to a database that already holds duplicates stops with an error that lists them; merge each group by hand first (repoint `products.brand_id` to the row you keep, then delete the others).
 2. Insert into `products` with required fields (`name_he`)
 3. Insert into `product_allergens` for each allergen with `severity` = `contains` or `may_contain`
 

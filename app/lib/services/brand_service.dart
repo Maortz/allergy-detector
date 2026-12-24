@@ -1,6 +1,16 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../models/brand.dart';
 
+/// Thrown by [BrandService.saveBrand] when another brand already has the same
+/// name: `brands_name_he_unique_idx` compares `lower(btrim(name_he))`, so a
+/// name that differs only in case or padding spaces is a duplicate too (#505).
+class DuplicateBrandException implements Exception {
+  const DuplicateBrandException();
+
+  @override
+  String toString() => 'DuplicateBrandException: brand name already exists';
+}
+
 /// Reads and writes `brands` rows. `last_updated` is never sent: the DB owns
 /// it (column default on insert, `brands_set_last_updated` trigger on update).
 class BrandService {
@@ -31,13 +41,20 @@ class BrandService {
     }.toList();
   }
 
+  /// Inserts or updates [brand]. Throws [DuplicateBrandException] when its
+  /// name belongs to another brand (unique violation `23505`, #505).
   Future<Brand> saveBrand(Brand brand) async {
-    final response = await _client
-        .from('brands')
-        .upsert(brand.toJson(), onConflict: 'id')
-        .select()
-        .single();
-    return Brand.fromJson(response);
+    try {
+      final response = await _client
+          .from('brands')
+          .upsert(brand.toJson(), onConflict: 'id')
+          .select()
+          .single();
+      return Brand.fromJson(response);
+    } on PostgrestException catch (e) {
+      if (e.code == '23505') throw const DuplicateBrandException();
+      rethrow;
+    }
   }
 
   Future<void> updateVerification(String brandId, bool isVerified) async {

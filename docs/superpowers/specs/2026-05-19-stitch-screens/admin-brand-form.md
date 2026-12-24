@@ -66,7 +66,8 @@ Sheet height ~520 pt; expands with keyboard.
   - Add mode: insert new row; `id` is null → Supabase auto-generates.
   - Edit mode: update existing row by id.
 - On success: sheet dismisses, brand list refreshes, `SnackBar`: "המותג נשמר".
-- On error: stays open, `SnackBar`: "שגיאה בשמירת המותג" with a "נסה שנית" action.
+- Name already taken (#505): `brands` has a unique index on `lower(btrim(name_he))` (`brands_name_he_unique_idx`), so a name that another brand has, in any case and with or without padding spaces, fails with `23505`. `BrandService.saveBrand` throws `DuplicateBrandException`; the sheet stays open, the name field shows the error "מותג בשם הזה כבר קיים" (cleared as soon as the name changes) and no snackbar is shown. Saving works again after the name is changed.
+- On any other error: stays open, `SnackBar`: "שגיאה בשמירת המותג" with a "נסה שנית" action.
 
 ### 4.5 Delete flow (edit mode)
 - "מחק מותג" tap → opens `_dialogs.md#d-3` (brand delete confirmation).
@@ -115,7 +116,7 @@ class Brand {
 
 ### 6.3 BrandService methods used
 
-- `saveBrand(Brand brand) → Future<Brand>` — upsert; `last_updated = now()` on save.
+- `saveBrand(Brand brand) → Future<Brand>` — upsert; `last_updated = now()` on save. Throws `DuplicateBrandException` when the name is taken (unique violation `23505`, #505).
 - `deleteBrand(String id) → Future<void>`.
 
 ## 7. Open questions

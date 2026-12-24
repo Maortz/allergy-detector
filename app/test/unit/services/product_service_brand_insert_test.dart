@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:app/services/product_service.dart';
+import '../../helpers/anonymous_signup_response.dart';
 
 /// Records every PostgREST request. GETs answer with [brandRows] (none by
 /// default), cut to the request's `limit` as PostgREST would; POSTs answer
@@ -33,6 +34,9 @@ class _RecordingHttpClient extends http.BaseClient {
   @override
   Future<http.StreamedResponse> send(http.BaseRequest request) async {
     requests.add(request as http.Request);
+    if (request.url.path == anonymousSignUpPath) {
+      return anonymousSignUpResponse(request);
+    }
     final body =
         request.method == 'GET' ? _getBody(request.url) : _postBody(request.url);
     return http.StreamedResponse(
@@ -116,8 +120,8 @@ void main() {
       await _serviceWith(httpClient)
           .addProduct(nameHe: 'מוצר', brandName: 'אסם');
 
-      final rpc = httpClient.requests.singleWhere((r) => r.method == 'POST');
-      expect(rpc.url.path, endsWith('/rest/v1/rpc/add_product_with_allergens'));
+      final rpc = httpClient.requests.singleWhere(
+          (r) => r.url.path.endsWith('/rest/v1/rpc/add_product_with_allergens'));
       expect((jsonDecode(rpc.body) as Map)['p_brand_id'], 'b-verified');
     });
 
