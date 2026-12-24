@@ -214,26 +214,19 @@ class ProductCard extends StatelessWidget {
     }
   }
 
+  /// The brand on one ellipsized line (#500), with no mark beside it (#642).
   Widget _buildBrandRow(BuildContext context) {
     return Row(
       children: [
-        if (product.brandNameHe != null) ...[
+        if (product.brandNameHe != null)
           Flexible(
             child: Text(
               product.brandNameHe!,
               style: TextStyle(fontSize: 13, color: Theme.of(context).colorScheme.onSurfaceVariant),
+              maxLines: 1,
               overflow: TextOverflow.ellipsis,
             ),
           ),
-          if (product.brandTrustScore != null && product.brandTrustScore! >= 0.7) ...[
-            const SizedBox(width: 4),
-            Icon(
-              Icons.verified,
-              size: 14,
-              color: Theme.of(context).colorScheme.primary,
-            ),
-          ],
-        ],
       ],
     );
   }

@@ -259,6 +259,64 @@ void main() {
       final ctx = tester.element(find.byType(ProductCard));
       expect(fill.color, Theme.of(ctx).colorScheme.surfaceContainerHigh);
     });
+
+    // #642: the brand ✓ came from brands.trust_score, not from a check of the
+    // product, so it is gone. #500: a long brand stays one ellipsized line.
+    group('brand line (#642)', () {
+      const longBrand =
+          'החברה המאוחדת לייצור ושיווק מוצרי מזון טבעיים ואורגניים בע״מ';
+      const trustedLongBrand = Product(
+        id: 'prod-long-brand',
+        nameHe: 'חטיף דגנים',
+        brandNameHe: longBrand,
+        brandTrustScore: 0.95,
+      );
+
+      Widget rtlCard(Product p) => MaterialApp(
+            home: Directionality(
+              textDirection: TextDirection.rtl,
+              child: Scaffold(
+                body: ProductCard(
+                  product: p,
+                  userProfile: const UserProfile(selectedAllergenIds: {}),
+                ),
+              ),
+            ),
+          );
+
+      testWidgets('no check mark next to a trusted brand', (tester) async {
+        await tester.pumpWidget(rtlCard(trustedLongBrand));
+
+        expect(find.text(longBrand), findsOneWidget);
+        expect(find.byIcon(Icons.verified), findsNothing);
+      });
+
+      testWidgets('a long brand stays on one ellipsized line at 320 dp',
+          (tester) async {
+        tester.view.physicalSize = const Size(320, 800);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.reset);
+        await tester.pumpWidget(rtlCard(trustedLongBrand));
+
+        expect(tester.takeException(), isNull);
+        final brand = find.text(longBrand);
+        final text = tester.widget<Text>(brand);
+        expect(text.maxLines, 1);
+        expect(text.overflow, TextOverflow.ellipsis);
+        expect(tester.getRect(brand).left, greaterThanOrEqualTo(0));
+        expect(tester.getRect(brand).right, lessThanOrEqualTo(320));
+      });
+
+      testWidgets('a product without a brand renders no brand mark',
+          (tester) async {
+        await tester.pumpWidget(
+          rtlCard(const Product(id: 'prod-no-brand', nameHe: 'מוצר ללא מותג')),
+        );
+
+        expect(tester.takeException(), isNull);
+        expect(find.byIcon(Icons.verified), findsNothing);
+      });
+    });
   });
 
   group('ProductCard dark mode', () {
