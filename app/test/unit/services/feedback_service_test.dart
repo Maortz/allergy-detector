@@ -58,6 +58,20 @@ void main() {
       });
     });
 
+    test('submitFeedback does not ask for the stored row back: client roles '
+        'cannot select feedback_reports (#607)', () async {
+      final httpClient = _RecordingHttpClient();
+
+      await _serviceWith(httpClient).submitFeedback(
+        productId: 'p1',
+        type: 'other',
+        message: '',
+      );
+
+      final prefer = httpClient.requests.single.headers['Prefer'] ?? '';
+      expect(prefer, isNot(contains('return=representation')));
+    });
+
     test('submitFeedback rejects a pre-#509 label before any request',
         () async {
       final httpClient = _RecordingHttpClient();

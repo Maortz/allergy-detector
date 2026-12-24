@@ -16,7 +16,7 @@ Suite D files (all under `app/`):
 | `integration_test/support/suite_d/suite_d_url_launcher.dart` | `RecordingUrlLauncher`, `recordUrlLaunches()` |
 | `integration_test/support/suite_d/suite_d_data.dart` | Pure-Dart test data (`SuiteDData`) |
 | `integration_test/support/suite_d/suite_d_shots.dart` | `SuiteDShots`: every screenshot id |
-| `integration_test/support/suite_d/suite_d_db.dart` | `SuiteDDb.feedbackRows` and FDB-03's `insertControlRow` (the app's anonymous client) |
+| `integration_test/support/suite_d/suite_d_db.dart` | `SuiteDDb.feedbackRows` (service-role `E2eDb`), FDB-03's `insertControlRow` and `rowsVisibleToApp` (the app's anonymous client) |
 | `integration_test/support/suite_d/suite_d_history.dart` | `seedSyntheticHistory` (HIS-02) |
 | `integration_test/support/suite_d/suite_d_screens.dart` | `pushOnAppNavigator`, `scrollToEnd`, `expectNoFrameworkErrors` |
 | `integration_test/support/pages/favorites_page.dart` | Favorites tab |
@@ -48,7 +48,7 @@ Personas come from the fixture manifest (`E2ePersona`).
 | SAV-01 | `peanutMilk` | Saved products: empty state, then one favorite listed with its brand, which opens its details (nav-drawer-user §3 row 3) | run |
 | FDB-01 | `peanutMilk` | Report screen: product context card (name, barcode), `allergens_wrong` preselected (report-issue §4.2, §4.4, §6.2) | run |
 | FDB-02 | `peanutMilk` | Submit an `ingredients_wrong` report → success screen, one new `feedback_reports` row, no AI session, no GitHub issue (report-issue §5.5, §6.3) | run |
-| FDB-03 | `peanutMilk` | Cancel pops back to details; no row stored (report-issue §5.6). A positive control first stores one `other` row through the app's `FeedbackService` and checks that `SuiteDDb.feedbackRows` sees it, so the "no row" check can fail | run |
+| FDB-03 | `peanutMilk` | Cancel pops back to details; no row stored (report-issue §5.6). A positive control first stores one `other` row through the app's `FeedbackService` and checks that `SuiteDDb.feedbackRows` sees it, so the "no row" check can fail, and that the app's own session cannot read it (RLS, #607) | run |
 | FDB-04 | `peanutMilk`, backend down | Submit shows the error toast and stays on the form; a retry after `comeBack` succeeds (report-issue §5.5) | run |
 | AIF-01 | `peanutMilk` | AI assistant renders the scripted clarifying question and final markdown; "צור דיווח" files issue #9001 through the recording GitHub fake | run |
 | CNT-01 | `peanutMilk` | E-mail and phone rows ask the platform to launch `mailto:support@allergycare.co.il` and `tel:031234567`; the hours row does nothing (contact-us §5.7, §6.5) | run |
@@ -87,7 +87,7 @@ Limits:
 
 ## 5. Database access
 
-`SuiteDDb.feedbackRows` reads `feedback_reports` through `Supabase.instance.client`: the app's own anonymous session, through `E2eBackend.network`. On master `feedback_reports` has no row level security, so the anon role can read it (and FDB-03's positive control can insert through the app's `FeedbackService`). The report cases compare row counts before and after (deltas), never absolute counts, so a re-run on a stack that was not reset still passes. If RLS is added to `feedback_reports`, switch to #508's harness DB client.
+`feedback_reports` has row level security (#607): any client may file a report, but only admins may read, change or delete one. So `SuiteDDb.feedbackRows` reads it with the service-role harness client (`E2eDb`, #434), which bypasses RLS and does not go through `E2eBackend.network`. The "Product report" group opens that client in `setUpAll`, demotes the app's anonymous user (`profiles.is_admin = false`) and disposes the client in `tearDownAll`. It needs the `E2E_SERVICE_ROLE_KEY` define that `scripts/e2e/run.sh` passes; with `--external-backend`, export the key first (see [e2e-runner.md](e2e-runner.md#the-service-role-key-harness-only)), or FDB-01..04 fail with `E2E: E2E_SERVICE_ROLE_KEY missing …`. FDB-03's positive control still inserts through the app's `FeedbackService`, and then checks that the app's own session reads no report back (`SuiteDDb.rowsVisibleToApp`). The report cases compare row counts before and after (deltas), never absolute counts, so a re-run on a stack that was not reset still passes.
 
 ## 6. Running it
 
