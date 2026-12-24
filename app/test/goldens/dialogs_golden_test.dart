@@ -25,7 +25,7 @@ void main() {
   setUp(goldenAppSetUp);
 
   goldenCases('dialog_wizard_exit', <GoldenCase>[
-    // divergence: #482 title off AppTypography, grey background, left-aligned actions.
+    // #482: titleSm/bodySm text, white surface in light, actions at the RTL start.
     GoldenCase(
       'open',
       () => AddProductWizard(
@@ -46,7 +46,7 @@ void main() {
     ),
   ]);
   goldenCases('dialog_logout', <GoldenCase>[
-    // divergence: #482 title off AppTypography, grey background, left-aligned actions.
+    // #482: titleSm/bodySm text, white surface in light, actions at the RTL start.
     GoldenCase(
       'open',
       () => SettingsScreen(
@@ -65,7 +65,7 @@ void main() {
     ),
   ]);
   goldenCases('dialog_brand_delete', <GoldenCase>[
-    // divergence: #482 title off AppTypography, grey background, left-aligned actions.
+    // #482: titleSm/bodySm text, white surface in light, actions at the RTL start.
     GoldenCase(
       'open',
       () => AdminBrandsScreen.testable(

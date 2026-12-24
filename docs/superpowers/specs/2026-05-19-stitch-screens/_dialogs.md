@@ -4,7 +4,8 @@ Three modal `AlertDialog`s reused across the spec set. Each is RTL, uses
 `AppTypography` tokens, and follows the same structural pattern: title (Public
 Sans SemiBold 16 pt, `#1F2937`) → body (Inter Regular 14 pt, `#374151`) →
 `Row` of action `TextButton`s (right-aligned in RTL, destructive action gets
-`#DC2626` foreground).
+`#DC2626` foreground, implemented as the AA-safe `avoidText` token — see
+"Visual conventions" below).
 
 > No Stitch screen exists for these dialogs — they are derived from the
 > per-screen behavior specs (`add-product-step-* §5`, `nav-drawer-user §5.4`,
@@ -90,9 +91,12 @@ Shown when the admin taps "מחק מותג" in the brand edit form (`admin-brand
 ## Visual conventions (all dialogs)
 
 - `AlertDialog.shape`: `RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))`.
-- `AlertDialog.backgroundColor`: `Colors.white`.
+- `AlertDialog.backgroundColor`: white — `colorScheme.surfaceContainerLowest` (`#FFFFFF`) in light. Dark has no spec value and keeps the raised `surfaceContainerHighest`; the dark `surfaceContainerLowest` is darker than the page behind the scrim (#482).
 - `AlertDialog.titlePadding`: `EdgeInsets.fromLTRB(24, 24, 24, 8)`.
 - `AlertDialog.contentPadding`: `EdgeInsets.fromLTRB(24, 0, 24, 16)`.
 - `AlertDialog.actionsPadding`: `EdgeInsets.fromLTRB(8, 0, 8, 8)`.
+- `AlertDialog.actionsAlignment`: `MainAxisAlignment.start` — the action row starts at the RTL right edge, cancel rightmost. Material's default `end` puts it on the left in RTL (#482).
+- Text: title `AppTypography.titleSm` in `colorScheme.onSurface`, body `AppTypography.bodySm` in `colorScheme.onSurfaceVariant` — the app's roles for the `#1F2937` / `#374151` greys above (#482).
+- Destructive action foreground: `context.colors.avoidText` (light `#C5221F`, dark `#F2897F`), the AA-safe text role of the `#DC2626` written in D-1/D-2/D-3 above. `#DC2626` is the `avoid` token, whose dark value `#EF4444` on the dark dialog surface (`#323538`) is about 3.3:1, below WCAG AA for text (#482).
 - Wrap with `Directionality(textDirection: TextDirection.rtl, ...)` if not already inside an RTL context.
 - Dismissible by tapping the scrim (`barrierDismissible: true`) — equivalent to the cancel action.
