@@ -54,7 +54,7 @@ The maintainer approved this rule (2026-12-10): a `blocked` epic sub-issue whose
 
 ### Stage 1 — Implement issues
 
-The implementer drains the CI tiers before feature and visual issues, in the maintainer's order (2026-12-22, claim-issue C2): (1) automation that files failed E2E tests (`[ci]` title + `nightly-e2e-failure` label), (2) failing E2E tests (`[e2e]` title + `nightly-e2e-failure` label), (3) other CI bug fixes (`[ci]` title without that label, red-master issues included), then everything else. An `[e2e]` title without the label ranks as an ordinary issue.
+The implementer drains the CI tiers before feature and visual issues, in the maintainer's order (2026-12-22, claim-issue C2): (1) automation that files failed E2E tests (`[ci]` title + `nightly-e2e-failure` label), (2) failing E2E tests (`[e2e]` title + `nightly-e2e-failure` label), (3) other CI bug fixes (`[ci]` title without that label, red-master issues included), then (4) issues labelled `release:blocker` (maintainer, 2026-12-25), then everything else. An `[e2e]` title without the label is not a CI issue. Tier 4 sets the order only: unlike a claimable CI issue, it does not force a stage 1 dispatch.
 
 Dispatch a **fresh general-purpose (opus) agent** with this brief:
 > You are running the `issue-implementer` skill in Maortz/allergy-detector. Read `.claude/skills/issue-implementer/SKILL.md`. Execute it in **single-pass mode**: run the orchestrator loop (O1→O4) picking and implementing issues one at a time until O2 finds nothing qualifying. Then STOP — do NOT loop back. The outer pipeline handles cycling. Return exactly: `DONE` (nothing left), `STOPPED <reason>`, or `FAILED <reason>` as your last line.
