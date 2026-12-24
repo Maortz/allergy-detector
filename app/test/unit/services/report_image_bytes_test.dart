@@ -805,12 +805,16 @@ void main() {
         'an empty PLTE': [
           _ihdr(colourType: 3), _pngChunk('PLTE', []), _idat, _iend,
         ],
-        'a PLTE in a greyscale image that is not a multiple of 3': [
-          _ihdr(colourType: 0), _pngChunk('PLTE', [1, 2, 3, 4]), _idat, _iend,
-        ],
         'a second PLTE': [_ihdr(colourType: 3), palette, palette, _idat, _iend],
         'a palette image without PLTE': [_ihdr(colourType: 3), _idat, _iend],
-        'a PLTE after IDAT': [_ihdr(), _idat, palette, _iend],
+        'a PLTE after IDAT': [
+          _ihdr(colourType: 3), palette, _idat, palette, _iend,
+        ],
+        // A greyscale or RGB PLTE is dropped (#625), but only once its CRC
+        // proves it is the chunk the file says it is.
+        'a bad PLTE CRC in an RGB image': [
+          _ihdr(), _pngChunk('PLTE', [1, 2, 3], crc: 0), _idat, _iend,
+        ],
         'IDAT runs that are not consecutive': [
           _ihdr(), _idat, _pngChunk('tEXt', gps), _idat, _iend,
         ],
@@ -883,6 +887,8 @@ void main() {
         ('tRNS of 8 bytes in an RGB image', 2, [], [_pngChunk('tRNS', [0, 0, 0, 0, 0, 0, ...gps.take(2)])]),
         ('tRNS in an RGBA image', 6, [], [_pngChunk('tRNS', [0, 0, 0, 0, 0, 0])]),
         ('bKGD of 2 bytes in an RGB image', 2, [], [_pngChunk('bKGD', [0, 1])]),
+        // libpng counts the PLTE of an RGB image even though it is dropped.
+        ('gAMA after PLTE in an RGB image', 2, [], [_pngChunk('gAMA', [0, 0, 0xB1, 0x8F])]),
       ];
       for (final (name, colourType, before, after) in cases) {
         test(name, () {
@@ -891,9 +897,10 @@ void main() {
           final input = _png([
             ihdr, ...before, if (withPalette) palette, ...after, _idat, _iend,
           ]);
+          // Only an indexed image keeps its PLTE (#625).
           expect(
             stripReportImageMetadata(input, ReportImageFormat.png),
-            _png([ihdr, if (withPalette) palette, _idat, _iend]),
+            _png([ihdr, if (colourType == 3) palette, _idat, _iend]),
           );
         });
       }
@@ -1014,6 +1021,64 @@ void main() {
           _ihdr(colourType: 3, bitDepth: 1), _pngChunk('PLTE', kept),
           _idat, _iend,
         ]));
+      });
+    });
+
+    // #625: the engine draws a greyscale or truecolour PNG whose PLTE is
+    // malformed, repeated or after IDAT, so such a PLTE is dropped instead of
+    // the file being refused, and its bytes (here GPS text) are gone.
+    group('any PLTE in a greyscale or truecolour image is dropped', () {
+      final gps = _secret.codeUnits; // 21 bytes: 7 palette entries
+      final plte = _pngChunk('PLTE', gps);
+
+      final empty = _pngChunk('PLTE', []);
+
+      // (name, chunks between IHDR and IDAT, chunks between IDAT and IEND)
+      final cases = <(String, List<List<int>>, List<List<int>>)>[
+        ('a well-formed PLTE', [plte], []),
+        ('a PLTE after IDAT', [], [plte]),
+        ('a PLTE whose length is not a multiple of 3', [_pngChunk('PLTE', [...gps, 0x78])], []),
+        ('a second PLTE', [_pngChunk('PLTE', [1, 2, 3]), plte], []),
+        ('an empty PLTE', [empty], []),
+        ('a PLTE over 256 entries', [_pngChunk('PLTE', [...gps, ...List.filled(771 - gps.length, 7)])], []),
+        ('an empty PLTE, a second PLTE and one after IDAT', [empty, plte], [plte]),
+      ];
+
+      // (name, colour type, row: filter byte then two pixels)
+      for (final (image, colourType, row) in [
+        ('greyscale', 0, [0, 10, 200]),
+        ('RGB', 2, [0, 255, 0, 0, 0, 0, 255]),
+        ('greyscale with alpha', 4, [0, 10, 255, 200, 128]),
+        ('RGBA', 6, [0, 255, 0, 0, 255, 0, 0, 255, 128]),
+      ]) {
+        for (final (name, before, after) in cases) {
+          test('$image: $name', () async {
+            final ihdr = _ihdr(colourType: colourType);
+            final idat = _pngChunk('IDAT', zlib.encode(row));
+            final input = _png([ihdr, ...before, idat, ...after, _iend]);
+
+            final out = stripReportImageMetadata(input, ReportImageFormat.png);
+
+            expect(out, _png([ihdr, idat, _iend]));
+            expect(_contains(out, 'PLTE'.codeUnits), isFalse);
+            expect(_contains(out, gps), isFalse);
+            final pixels = await _decodedPixels(out);
+            // The engine refuses an empty PLTE in a truecolour image (it
+            // draws one in a greyscale image); the stripped file draws.
+            if (!(before.contains(empty) && (colourType == 2 || colourType == 6))) {
+              expect(pixels, await _decodedPixels(input));
+            }
+            expect(stripReportImageMetadata(out, ReportImageFormat.png), out);
+          });
+        }
+      }
+
+      test('the IDAT run still has to be consecutive', () {
+        expect(
+          () => stripReportImageMetadata(
+              _png([_ihdr(), _idat, plte, _idat, _iend]), ReportImageFormat.png),
+          _throwsUnsupported,
+        );
       });
     });
 
