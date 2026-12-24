@@ -45,7 +45,7 @@ Reserved for Suite C: barcodes `29904287xxxxx` and brand names `E2E-C …`. `app
 | ID | Asserted | Status |
 |---|---|---|
 | ADD-01 | Full wizard → success screen (`ממתין לאישור`); the `products` row has the trusted brand id and `product_allergens` = {peanut contains, milk may_contain} with catalog UUIDs | runs |
-| ADD-01 (review queue) | The submission creates one `pending_reviews` row: `pending`, `allergen_reports` = exactly {peanut contains, milk may_contain} with catalog UUIDs (#42) | skipped → #506 |
+| ADD-01 (review queue) | The submission creates one `pending_reviews` row: `pending`, `allergen_reports` = exactly {peanut contains, milk may_contain} with catalog UUIDs (#42); written by `add_product_with_allergens` (#506) | runs (unskipped by #506; first run against a live stack pending) |
 | ADD-01 (brand list) | Step 1's brand menu lists the catalog brands (spec §6) | skipped → #505 |
 | ADD-01 (new brand) | A contributor can add a brand that is not in the catalog | skipped → #505 |
 | ADD-02 | Continue disabled until name + brand are valid; §7.6 error copy; barcode takes digits only | runs |
@@ -59,7 +59,7 @@ Reserved for Suite C: barcodes `29904287xxxxx` and brand names `E2E-C …`. `app
 | CMR-04 | A fast double tap on `התחל בבדיקה` opens exactly one review session (#356) | runs |
 | CMR-05 | Backend down at start: error toast, no false All Clear, CTA re-enabled; retry opens the review (#354) | runs |
 | CMR-06 | Hub and review: one column at 390 px (the review's product name sits above the approve button in the same column), two columns at 1024 px with the RTL order (#392 / #410); the restored surface width equals the device's | runs |
-| MYR-01 | My Reviews lists the submitted product as pending | skipped → #506 |
+| MYR-01 | My Reviews lists the submitted product as pending; the review row's `contributor_id` is the app's session uid (#506) | runs (unskipped by #506; first run against a live stack pending) |
 | ADM-01 | Non-admin: user drawer only, no admin rows, no `נהל מותגים` in settings | runs |
 | ADM-01 (pushed screen) | The production admin brands screen shows the TB11 denied view to a non-admin | runs |
 | ADM-02 | Promoted uid after relaunch: admin drawer, `שלום, מנהל`, both section labels, all six rows | runs |

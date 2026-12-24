@@ -122,8 +122,8 @@ void main() {
       expect(row.allergens, {(_peanut, 'contains'), (_milk, 'may_contain')});
     });
 
-    // Skipped: spec divergence, see #506.
-    testWidgets('ADD-01 (review queue) submitting creates one pending_reviews row with catalog UUIDs', skip: true, (tester) async {
+    // #506: add_product_with_allergens queues the submission for review.
+    testWidgets('ADD-01 (review queue) submitting creates one pending_reviews row with catalog UUIDs', (tester) async {
       final w = await _wizardToStep4(tester, SuiteCData.add01Barcode, 'ADD-01');
       await w.submit();
       await w.waitForSuccess();
@@ -434,8 +434,8 @@ void main() {
   });
 
   group('My reviews', () {
-    // Skipped: spec divergence, see #506.
-    testWidgets('MYR-01 my reviews lists the submitted product as pending', skip: true, (tester) async {
+    // #506: the review row's contributor_id is the app's own session uid.
+    testWidgets('MYR-01 my reviews lists the submitted product as pending', (tester) async {
       final w = await _wizardToStep4(tester, SuiteCData.myr01Barcode, 'MYR-01');
       await w.submit();
       await w.waitForSuccess();

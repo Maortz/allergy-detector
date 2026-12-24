@@ -168,7 +168,7 @@ class AddProductSuccessScreen extends StatelessWidget {
 
 - **No controller or StatefulWidget needed.** The screen is entirely static display + one tap handler.
 - The wizard (`AddProductWizard` / `_AddProductWizardState`) drives navigation to this screen after the Step 4 Supabase insert completes successfully.
-- The wizard controller is responsible for the actual product save (Supabase `products` table insert + `product_allergens` inserts); the success screen is shown only after all inserts succeed.
+- The wizard controller is responsible for the actual product save (Supabase `products` table insert + `product_allergens` inserts + one `pending_reviews` row, #506); the success screen is shown only after all inserts succeed. The `pending_reviews` row is what the "ממתין לאישור" badge refers to: the product waits in the community review queue and in the contributor's My Reviews.
 
 ### 6.3 App-side delta
 

@@ -1,10 +1,34 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../models/product.dart';
+import 'auth_service.dart';
+
+/// Thrown by [ProductService.addProduct] when no Supabase session can be
+/// established before the submit (PR #623 review, issue #175).
+///
+/// The `add_product_with_allergens` RPC attributes the queued review row to
+/// the caller's `auth.uid()` (#506) and rejects a call without one, so the
+/// submit is aborted before any write. [cause] is the error
+/// [AuthService.ensureSession] threw (a gotrue/network error or an
+/// [AuthSessionException]).
+class AddProductSessionException implements Exception {
+  const AddProductSessionException(this.cause);
+
+  final Object cause;
+
+  @override
+  String toString() => 'AddProductSessionException: no session ($cause)';
+}
 
 class ProductService {
   final SupabaseClient _client;
+  final AuthService _authService;
 
-  ProductService(this._client);
+  /// Builds the [AuthService] pre-flight from the same [client] used for the
+  /// REST calls, so callers keep constructing
+  /// `ProductService(Supabase.instance.client)` unchanged.
+  ProductService(SupabaseClient client)
+      : _client = client,
+        _authService = AuthService(client);
 
   Future<List<Product>> searchProducts(String query, {int page = 0, int limit = 20}) async {
     var productQuery = _client
@@ -57,8 +81,19 @@ class ProductService {
     List<String> mayContainAllergenIds = const [],
     String? imageUrl,
   }) async {
+    // Pre-flight the session (issue #175) before any write: the RPC below
+    // attributes the queued review row to auth.uid() (#506), and the startup
+    // anonymous sign-in may have failed (e.g. the app launched offline). A
+    // no-op when a session exists; a retry otherwise. If it still fails,
+    // abort with a typed error before the brand insert or the RPC.
+    try {
+      await _authService.ensureSession();
+    } catch (e) {
+      throw AddProductSessionException(e);
+    }
+
     String? brandId;
-    
+
     if (brandName != null && brandName.isNotEmpty) {
       final brandResponse = await _client
           .from('brands')
@@ -86,7 +121,10 @@ class ProductService {
     // product and all product_allergens rows commit together — no more
     // client-side "insert product, then delete it if the allergen insert fails"
     // rollback dance, and no orphaned-product window if the process dies
-    // mid-call.
+    // mid-call. The same call queues the product for community review: one
+    // `pending_reviews` row whose contributor_id is the session's auth.uid()
+    // and whose allergen_reports are these picks (#506). The RPC rejects a
+    // call without a session (42501), hence the pre-flight above.
     final rows = await _client.rpc(
       'add_product_with_allergens',
       params: {
