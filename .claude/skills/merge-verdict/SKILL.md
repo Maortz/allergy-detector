@@ -62,6 +62,13 @@ current `headRefOid`. A PR with no run, a stale run (run SHA ≠ current head), 
 run, or a pending run is **not green** and (if it also passes review + conflict
 gates) is a candidate for re-trigger.
 
+**`SKIPPED` counts as green** for a required job, but only when the job
+`Detect code changes` in the same run is `SUCCESS`. `ci.yml` skips jobs on
+purpose: all three on a docs-only change, and the iOS job on every PR until
+2026-12-30T00:00:00Z (maintainer, 2026-12-25: the first release is Android
+only). A skipped job is never a re-trigger candidate. After that time `ci.yml`
+builds iOS on PRs again by itself. Pushes to master build iOS the whole time.
+
 ## The CI workflow
 
 - Gating workflow: **CI** (`.github/workflows/ci.yml`), always enabled (repo is public, GitHub-hosted runners). **All three jobs are required checks:** `Analyze, Test & Build (web)`, `Build debug APK`, and `Build iOS (no codesign)`. Every PR must keep the iOS build compiling.
@@ -326,7 +333,8 @@ can step in before a merge. Settings:
 A PR is an **auto-merge candidate** only when **every** condition holds:
 
 1. It is `✅ READY` in this pass: review gate, conflict gate (`MERGEABLE`) and
-   all three required CI jobs `SUCCESS`/`NEUTRAL` on the current `headRefOid`.
+   all three required CI jobs `SUCCESS`/`NEUTRAL` (or `SKIPPED` as defined under
+   Gates) on the current `headRefOid`.
 2. Its head branch starts with `agent/` (the only reliable sign of a pipeline
    PR; `author.login` is always the maintainer). Other PRs are the maintainer's
    to merge.
