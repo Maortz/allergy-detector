@@ -33,7 +33,7 @@ Viewport: 780 × 2390 px (mobile, RTL, Hebrew). Top-to-bottom column, no horizon
 │  בהצלחה"      │  נוספו"        │
 ├─────────────────────────────────┤
 │  Bento-Large: "עזרו לקהילה"     │  min 220 pt
-│  (image + gradient overlay)     │
+│  (gradient; photo slot §4.4)    │
 │  CTA button "הוספת מוצר חדש"    │
 ├─────────────────────────────────┤
 │  Bento-Medium: "בקרת עמיתים"    │  ~200 pt
@@ -58,7 +58,7 @@ Horizontal margins: 20 pt (`px-margin`). Vertical padding inside `<main>`: top 3
 | 1 | AppBar — community variant | see `_components-glossary.md#app-bar` | Title "קהילת בטיחות מזון", `menu` icon right-trailing; no avatar in this screen |
 | 2 | Intro block | screen-specific | h1 + body paragraph, right-aligned |
 | 3 | Impact stats row | screen-specific | 2-col grid of `StatCard` widgets |
-| 4 | Bento-Large hero card ("עזרו לקהילה") | screen-specific | Image + gradient overlay + CTA |
+| 4 | Bento-Large hero card ("עזרו לקהילה") | screen-specific | Primary fill + gradient overlay + CTA; gradient-only for now, the photo slot holds a 1×1 placeholder until #576 (§4.4) |
 | 5 | Bento-Medium peer-review card ("בקרת עמיתים") | screen-specific | Icon tile + CTA button |
 | 6 | Insight card — weekly tip | screen-specific | Tinted row with icon + text |
 | 7 | Insight card — active discussion | screen-specific | Neutral row with icon + text |
@@ -118,9 +118,18 @@ A full-width hero promotional card that motivates users to add new products.
 
 Structure:
 - Outer `Container` — background `AppColors.primary` `#00478D`, `BorderRadius.circular(24)` (rounded-3xl), padding 24 pt, `BoxShadow` md, `min-height` 220 pt, `clipBehavior: Clip.hardEdge`.
+- **Gradient-only for now (maintainer decision 2026-12-21, #475):** the card
+  shows no photograph. It renders as the primary fill under the gradient
+  overlay, in light and dark, phone and wide, and does not wait for a photo.
 - **Background layer (Stack, positioned):**
-  - `Image.network` — stock photo of fresh food ingredients, `BoxFit.cover`, `opacity: 0.30`.
-  - Gradient overlay: `LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Colors.transparent, primary.withOpacity(0.60), primary])`.
+  - Photo slot: `Image.asset('assets/images/community_hero.jpg')`,
+    `BoxFit.cover`, `opacity: 0.30`, `excludeFromSemantics: true`; its
+    `errorBuilder` paints the primary fill. The committed asset is a 1×1
+    placeholder, so no photograph shows. The real fresh-ingredients photo is
+    tracked in #576 and drops into this slot with no code change (§6.4).
+  - Gradient overlay: `LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Colors.transparent, primary.withValues(alpha: 0.60), primary])`,
+    shared in code as `AppGradients.heroScrim(colorScheme)`
+    (`lib/theme/app_gradients.dart`; the onboarding hero reuses it, #468).
 - **Foreground layer (Column, mainAxisAlignment: end, crossAxisAlignment: start):**
   1. **Heading:** "עזרו לקהילה" — Public Sans SemiBold 24 pt (h2), `#FFFFFF`.
   2. **Body:** "מצאתם מוצר חדש? הוסיפו אותו כדי שכולם יוכלו לדעת אם הוא בטוח." — Inter Regular 16 pt, `#FFFFFF`, opacity 0.90, `maxWidth` ~85 % of card width, 24 pt bottom margin.
@@ -189,7 +198,7 @@ All sections render with real data (stats, pending count, tip text). This is the
 On initial mount while awaiting Supabase data:
 - `StatCard` numbers show `--` or a `CircularProgressIndicator` (size 20 pt) in place of the digit.
 - Peer-review body shows "..." or skeleton text in place of the count.
-- Hero card and insight cards are static (no dynamic content — they render immediately).
+- Hero card is static (no dynamic content — it renders immediately). Insight cards: see §7.9.
 
 ### 5.3 Error / offline state
 If Supabase fetch fails:
@@ -249,7 +258,11 @@ SELECT COUNT(*) FROM products WHERE added_by = :userId;
 SELECT COUNT(*) FROM products WHERE status = 'pending_review';
 ```
 
-Insight cards may come from a `community_insights` table or be hardcoded in the MVP. If hardcoded, the weekly-tip body is: "איך לקרוא תוויות של יצרנים בינלאומיים בצורה בטוחה ומדויקת." and the discussion body is: "תחליפי חלב חדשים בשוק - האם הם בטוחים לאלרגיים לחלבון חלב?"
+Insight cards are read from a `community_insights` table (maintainer decision
+2026-12-21, #475). This reverses the #264 removal of the hardcoded cards,
+which had no data source. The work is split into #614 (table, RLS, seed),
+#615 (model and service), #616 (screen wiring and goldens) and #617 (E2E).
+The two seed rows carry the spec copy: weekly-tip body "איך לקרוא תוויות של יצרנים בינלאומיים בצורה בטוחה ומדויקת." and discussion body "תחליפי חלב חדשים בשוק - האם הם בטוחים לאלרגיים לחלבון חלב?"
 
 ### 6.3 Controller responsibilities
 
@@ -263,8 +276,15 @@ class CommunityController {
 
 `CommunityScreen` is a `StatefulWidget`. The controller is instantiated with a `SupabaseClient` injected inline in the screen (see CLAUDE.md architecture note: services are not singletons). Stats are cached in SharedPreferences with a short TTL (e.g. 5 min) to avoid re-fetching on every tab switch.
 
-### 6.4 Hero card image
-The background image in the Bento-Large card is a stock photo (fresh ingredients). In the app, use a local asset (`assets/images/community_hero.jpg`) rather than a remote URL, to avoid a network waterfall on tab switch.
+### 6.4 Hero card image — gradient-only for now (#475)
+No photo for now (maintainer decision 2026-12-21): the card is the gradient
+described in §4.4. The photo slot reads the local asset
+`assets/images/community_hero.jpg` (not a remote URL, to avoid a network
+waterfall on tab switch); the committed file is a 1×1 placeholder. The real
+photo (licence-clean, landscape, fresh ingredients) will be supplied by the
+maintainer and is tracked in #576. When it lands, the asset, the
+`community_hub__*` goldens and the photo wording in this spec (§3 row 4, §4.4,
+§6.4, §7.7) and in index.md row 11 change (see #576).
 
 ---
 
@@ -292,11 +312,14 @@ The Stitch HTML uses `barcode_scanner` for the Scan tab icon; the glossary docum
 ### 7.6 `CommunityStats` schema — no Supabase tables confirmed
 The `product_reviews`, `products.added_by`, and `products.status` columns suggested in §6.2 are inferred from product intent and do not appear in the existing `supabase/schema.sql`. Schema additions are required before the controller can be implemented.
 
-### 7.7 Hero card image asset — resolved (local AI-generated asset)
-Ship a local asset at `assets/images/community_hero.jpg` (AI-generated stock-
-photo of fresh ingredients) and register in `pubspec.yaml`. Replace the
-Stitch remote URL. The implementation reads the asset via `Image.asset(...)`
-to avoid network waterfall on tab switch.
+### 7.7 Hero card image asset — resolved (gradient-only for now, #475)
+Maintainer decision 2026-12-21: no photo for now. The hero keeps the gradient
+it renders today (§4.4) and does not wait for an asset. The code keeps the
+`Image.asset('assets/images/community_hero.jpg')` slot (registered through the
+`assets/images/` folder in `pubspec.yaml`); the committed file is a 1×1
+placeholder. The real photo is tracked in #576. This supersedes the earlier
+"ship an AI-generated asset" resolution: agents do not invent, download or
+generate images.
 
 ---
 
@@ -325,6 +348,14 @@ Aligned: Intro heading "הכוח שלנו הוא בידע" text, RTL `Directiona
 | CH13 | Loading and error states (§5.2, §5.3) | Not implemented |
 
 **Priority / quick wins:** CH1 (wrong intro copy) and CH9/CH10 (wrong insight card copy) are user-visible text bugs fixable in minutes. CH11/CH12 resolved. CH13 (loading/error states) still outstanding.
+
+### 7.9 Insight cards — not rendered yet; data source decided (#475)
+The code renders no insight cards: #264 removed the hardcoded pair because no
+data source backed them, so the page ends after "בקרת עמיתים" (phone and
+wide, every state). Maintainer decision 2026-12-21: build the data source
+(§6.2) rather than restore static copy. §4.6 and §7.2 stay the target design
+(two non-tappable cards). Tracked in #614, #615, #616 and #617;
+#616 also specifies the cards' loading, error and empty behaviour (§5).
 
 ---
 
