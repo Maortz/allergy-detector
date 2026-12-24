@@ -49,6 +49,15 @@ void main() {
       expect(find.text('טרה'), findsOneWidget);
     });
 
+    testWidgets('no check mark next to the brand (#642)', (tester) async {
+      // sampleProduct's brand has a high trust score; that is not a check
+      // of the product, so nothing is drawn beside the brand.
+      await tester.pumpWidget(createWidgetUnderTest());
+
+      expect(find.text('טרה'), findsOneWidget);
+      expect(find.byIcon(Icons.verified), findsNothing);
+    });
+
     testWidgets('displays kosher label when product is kosher', (tester) async {
       await tester.pumpWidget(createWidgetUnderTest());
 
@@ -80,7 +89,7 @@ void main() {
         id: 'p-long',
         nameHe: longName,
         brandNameHe: longBrand,
-        // Verified badge shown: the tightest brand row.
+        // A trusted brand: it drew a ✓ before #642.
         brandTrustScore: 0.95,
         isKosher: true,
       );
@@ -115,11 +124,8 @@ void main() {
           expect(brandRect.left, greaterThanOrEqualTo(0));
           expect(brandRect.right, lessThanOrEqualTo(width));
 
-          final badgeRect = tester.getRect(find.byIcon(Icons.verified));
-          expect(badgeRect.left, greaterThanOrEqualTo(0));
-          expect(badgeRect.right, lessThanOrEqualTo(width));
-          // RTL: the badge sits on the brand's leading (left) side.
-          expect(badgeRect.right, lessThanOrEqualTo(brandRect.left));
+          // #642: nothing beside the brand.
+          expect(find.byIcon(Icons.verified), findsNothing);
         });
       }
 
