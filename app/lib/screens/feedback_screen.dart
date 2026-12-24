@@ -6,6 +6,7 @@ import 'package:image_picker/image_picker.dart';
 
 import '../core/app_keys.dart';
 import '../models/feedback_type.dart';
+import '../services/report_image_bytes.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_typography.dart';
@@ -83,6 +84,10 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
   final _messageController = TextEditingController();
   final _picker = ImagePicker();
 
+  /// Longest edge (px) and JPEG quality of a picked report image (#582).
+  static const _imageMaxDimension = 1600.0;
+  static const _imageQuality = 85;
+
   /// Radio-group state — always one chip selected. Spec §6.2 default.
   String _selectedType = FeedbackType.allergensWrong.key;
 
@@ -114,6 +119,16 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
           ),
         );
       }
+    } on UnsupportedReportImageException catch (e) {
+      // Retrying cannot help: tell the user to pick another photo or remove
+      // it (review of #606).
+      debugPrint('FeedbackScreen submit failed: $e');
+      if (mounted) {
+        AppToast.error(
+          context,
+          'סוג התמונה אינו נתמך. בחר תמונה אחרת או הסר אותה.',
+        );
+      }
     } catch (e, st) {
       debugPrint('FeedbackScreen submit failed: $e\n$st');
       if (mounted) {
@@ -129,7 +144,14 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
   Future<void> _pickImage() async {
     final source = await showPhotoSourcePicker(context);
     if (source == null) return;
-    final file = await _picker.pickImage(source: source);
+    // Downscaled at pick time so the upload stays far below the report-images
+    // bucket's 5 MB limit while label text stays readable (#582).
+    final file = await _picker.pickImage(
+      source: source,
+      maxWidth: _imageMaxDimension,
+      maxHeight: _imageMaxDimension,
+      imageQuality: _imageQuality,
+    );
     if (file != null && mounted) {
       setState(() => _selectedImage = file);
     }

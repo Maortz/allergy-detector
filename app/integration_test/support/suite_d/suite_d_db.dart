@@ -6,10 +6,11 @@
 // report, but only admins may read one. So [SuiteDDb.feedbackRows] reads with
 // the service-role harness client ([E2eDb], #434), which bypasses RLS and
 // does not go through `E2eBackend.network`. Select explicit columns, never
-// `*`. FDB-03's positive-control write still goes through the app's own
-// [FeedbackService], the path a user's report takes. Callers compare counts
-// before and after (deltas), so a DB that was not reset between runs still
-// passes.
+// `*`: client roles may select only the granted columns (`image_path` is
+// withheld, #582). FDB-03's positive-control write still goes through the
+// app's own [FeedbackService], the path a user's report takes. Callers compare
+// counts before and after (deltas), so a DB that was not reset between runs
+// still passes.
 import 'package:app/services/feedback_service.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 

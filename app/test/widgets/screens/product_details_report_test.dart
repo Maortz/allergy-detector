@@ -2,6 +2,7 @@
 // FeedbackService, and the form follows report-issue.md §1 / §5.5: success
 // only after a stored row, error toast and stay on the form otherwise.
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:app/screens/feedback_screen.dart';
 import 'package:app/screens/product_details.dart';
@@ -9,6 +10,7 @@ import 'package:app/services/feedback_service.dart';
 import 'package:app/theme/app_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../helpers/recording_feedback_service.dart';
@@ -108,6 +110,22 @@ void main() {
 
       expect(service.calls, hasLength(2));
       expect(find.text(_successHeadline), findsOneWidget);
+    });
+
+    testWidgets('the picked image reaches FeedbackService (#582)',
+        (tester) async {
+      final service = RecordingFeedbackService();
+      await _openReport(tester, feedbackService: service);
+      final image = XFile.fromData(Uint8List(4), name: 'label.jpg');
+
+      // The picker is a platform channel; call the form's submit callback the
+      // way _submit does, with a picked file.
+      await tester
+          .widget<FeedbackScreen>(find.byType(FeedbackScreen))
+          .onSubmit('image_mismatch', '', image);
+
+      expect(service.calls.single.type, 'image_mismatch');
+      expect(service.images.single, same(image));
     });
   });
 }

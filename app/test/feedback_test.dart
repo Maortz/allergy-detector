@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:app/screens/feedback_screen.dart';
+import 'package:app/services/report_image_bytes.dart';
 import 'package:app/theme/app_theme.dart';
 import 'package:app/theme/app_typography.dart';
 
@@ -305,6 +306,30 @@ void main() {
     expect(find.text('שגיאה בשליחת המשוב. נסה שנית.'), findsOneWidget);
     expect(find.textContaining(leakedDetail), findsNothing);
     expect(find.textContaining('Exception'), findsNothing);
+  });
+
+  testWidgets(
+      'an unsupported image format shows its own error, not the generic one '
+      '(review of #606)', (tester) async {
+    await tester.pumpWidget(_wrap(FeedbackScreen(
+      productId: 'p1',
+      productName: 'חטיף',
+      productBarcode: null,
+      productImageUrl: null,
+      onSubmit: (type, msg, img) async =>
+          throw const UnsupportedReportImageException('a GIF'),
+    )));
+    await tester.ensureVisible(find.text('שלח דיווח לבדיקה'));
+    await tester.tap(find.text('שלח דיווח לבדיקה'));
+    await tester.pump(); // start async
+    await tester.pump(const Duration(milliseconds: 100)); // settle snackbar
+    expect(
+      find.text('סוג התמונה אינו נתמך. בחר תמונה אחרת או הסר אותה.'),
+      findsOneWidget,
+    );
+    expect(find.text('שגיאה בשליחת המשוב. נסה שנית.'), findsNothing);
+    // The form stays open so the user can remove or replace the photo.
+    expect(find.text('שלח דיווח לבדיקה'), findsOneWidget);
   });
 
   // ── Dark mode (#290) ─────────────────────────────────────────────────────

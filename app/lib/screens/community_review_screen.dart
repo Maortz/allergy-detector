@@ -742,49 +742,63 @@ class _CommunityReviewScreenState extends State<CommunityReviewScreen> {
     );
   }
 
+  /// Spec §7.3 empty queue: centred in the body when it fits, scrollable when
+  /// large text makes it taller than the body (#602: at 2.0x text on a 320 dp
+  /// phone the old non-scrolling `Column` overflowed). The `minHeight` box is
+  /// what keeps the stack centred, so the 1.0x layout is unchanged.
   Widget _buildEmptyState() {
     final colorScheme = Theme.of(context).colorScheme;
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(AppSpacing.lg),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(Icons.task_alt, size: 64, color: colorScheme.outline),
-            const SizedBox(height: AppSpacing.md),
-            Text(
-              'אין מוצרים לסקירה כרגע',
-              textAlign: TextAlign.center,
-              style: AppTypography.h3.copyWith(color: colorScheme.onSurface),
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 280),
-              child: Text(
-                'תודה על תרומתך לקהילה! נשלח לך הודעה כשיהיו מוצרים חדשים לסקירה.',
-                textAlign: TextAlign.center,
-                style:
-                    AppTypography.bodyMd.copyWith(color: colorScheme.outline),
-              ),
-            ),
-            const SizedBox(height: AppSpacing.lg),
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton(
-                onPressed: widget.onReturnToCommunity ??
-                  () => Navigator.of(context).maybePop(),
-                style: FilledButton.styleFrom(
-                  backgroundColor: colorScheme.primary,
-                  foregroundColor: colorScheme.onPrimary,
-                  padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
+    return LayoutBuilder(
+      builder: (context, constraints) => SingleChildScrollView(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minHeight: constraints.maxHeight),
+          child: Center(
+            child: Padding(
+              padding: const EdgeInsets.all(AppSpacing.lg),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.task_alt, size: 64, color: colorScheme.outline),
+                  const SizedBox(height: AppSpacing.md),
+                  Text(
+                    'אין מוצרים לסקירה כרגע',
+                    textAlign: TextAlign.center,
+                    style:
+                        AppTypography.h3.copyWith(color: colorScheme.onSurface),
                   ),
-                ),
-                child: const Text('חזרה לקהילה'),
+                  const SizedBox(height: AppSpacing.sm),
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 280),
+                    child: Text(
+                      'תודה על תרומתך לקהילה! נשלח לך הודעה כשיהיו מוצרים חדשים לסקירה.',
+                      textAlign: TextAlign.center,
+                      style: AppTypography.bodyMd
+                          .copyWith(color: colorScheme.outline),
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.lg),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton(
+                      onPressed: widget.onReturnToCommunity ??
+                          () => Navigator.of(context).maybePop(),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: colorScheme.primary,
+                        foregroundColor: colorScheme.onPrimary,
+                        padding: const EdgeInsets.symmetric(
+                          vertical: AppSpacing.md,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                      child: const Text('חזרה לקהילה'),
+                    ),
+                  ),
+                ],
               ),
             ),
-          ],
+          ),
         ),
       ),
     );
