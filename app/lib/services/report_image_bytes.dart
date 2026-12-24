@@ -105,12 +105,13 @@ ReportImageFormat? sniffReportImageFormat(Uint8List bytes) {
 ///   is not shown rotated. Hierarchical JPEG (DHP, EXP, differential SOFn),
 ///   which no platform decoder reads, is unsupported.
 /// - PNG: every chunk's CRC is checked. Keeps `IHDR` (exactly 13 bytes),
-///   `PLTE` (1-256 entries of 3 bytes, before `IDAT`), `IDAT` (consecutive)
-///   and `IEND` (empty); any other size, a bad CRC or order, an indexed
-///   image without `PLTE`, or an unknown critical chunk makes the file
-///   unsupported. As libpng draws it, an indexed palette over 2^bit depth
-///   entries is cut to that many (a new chunk and CRC), and a `PLTE` in a
-///   greyscale image is dropped. Keeps
+///   the `PLTE` of an indexed image (1-256 entries of 3 bytes, before
+///   `IDAT`), `IDAT` (consecutive) and `IEND` (empty); any other size, a bad
+///   CRC or order, an indexed image without `PLTE`, or an unknown critical
+///   chunk makes the file unsupported. As libpng draws it, an indexed
+///   palette over 2^bit depth entries is cut to that many (a new chunk and
+///   CRC), and any `PLTE` in a greyscale or truecolour image (well-formed or
+///   not, repeated, or after `IDAT`; #625) is dropped. Keeps
 ///   the rendering chunks `gAMA`, `cHRM`, `sRGB`, `iCCP`, `sBIT`, `cICP`,
 ///   `tRNS`, `bKGD` and `pHYs` only once each, before `IDAT`, in their
 ///   specified place, with a valid CRC and at the exact size the colour type
@@ -636,24 +637,26 @@ Uint8List _stripPng(Uint8List bytes) {
         header = _checkPngHeader(data);
         out.add(chunk);
       case 'PLTE':
+        if (!crcOk) throw const FormatException('bad PNG PLTE');
+        if (header!.colourType != 3) {
+          // Greyscale or truecolour (#625): the engine draws without the
+          // PLTE (at most a suggested palette), so any PLTE is dropped, even
+          // one that is malformed, repeated or after IDAT. Its bytes are
+          // never copied. One before IDAT still counts as seen, as libpng
+          // counts it, so the colour-space chunks after it stay dropped.
+          break;
+        }
         final entries = length ~/ 3;
         if (seen.contains(type) ||
             idat != 0 ||
             length == 0 ||
             length % 3 != 0 ||
-            entries > 256 ||
-            !crcOk) {
+            entries > 256) {
           throw const FormatException('bad PNG PLTE');
-        }
-        final colourType = header!.colourType;
-        if (colourType == 0 || colourType == 4) {
-          break; // libpng ignores a PLTE in a greyscale image: dropped
         }
         // libpng cuts an indexed palette to 2^bit depth entries; the pixel
         // indices cannot reach past that, so the image is drawn the same.
-        paletteEntries = colourType == 3
-            ? min(entries, 1 << header.bitDepth)
-            : entries;
+        paletteEntries = min(entries, 1 << header.bitDepth);
         out.add(paletteEntries == entries
             ? chunk
             : _pngChunk(
