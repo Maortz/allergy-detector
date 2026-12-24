@@ -12,8 +12,60 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Docs-only changes skip the build jobs below. A job skipped by its `if`
+  # reports success, so the required status checks still pass on a docs-only
+  # PR. Markdown anywhere and everything under docs/ count as docs, except the
+  # Stitch screen specs, which app tests read
+  # (test/e2e_fixtures/suite_c_manifest_test.dart, e2e_checkpoints_test.dart,
+  # test/tool/e2e_report_tracker_index_test.dart).
+  changes:
+    name: Detect code changes
+    runs-on: ubuntu-latest
+    outputs:
+      code: ${{ steps.filter.outputs.code }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Classify changed files
+        id: filter
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+          PUSH_AFTER: ${{ github.sha }}
+        run: |
+          if [ "$EVENT" = "pull_request" ]; then
+            base="$PR_BASE"; head="$PR_HEAD"; range="$base...$head"
+          else
+            base="$PUSH_BEFORE"; head="$PUSH_AFTER"; range="$base..$head"
+          fi
+          if [ -z "$base" ] || [ "$base" = "0000000000000000000000000000000000000000" ] \
+             || ! git cat-file -e "$base^{commit}" 2>/dev/null; then
+            echo "No usable base commit, running CI."
+            echo "code=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          code=false
+          while IFS= read -r f; do
+            [ -z "$f" ] && continue
+            case "$f" in
+              docs/superpowers/specs/2026-05-19-stitch-screens/*) code=true ;;
+              docs/*|*.md) ;;
+              *) code=true ;;
+            esac
+            echo "$f"
+          done < <(git diff --name-only "$range")
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          echo "code=$code"
+
   build:
     name: Analyze, Test & Build (web)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -70,6 +122,8 @@ jobs:
 
   apk:
     name: Build debug APK
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     # Blocking as of the 2026-05-18 Gradle clean-build fix (AGP 8 migration +
     # Kotlin-DSL dedupe): `flutter build apk` now passes from a clean checkout,
@@ -119,6 +173,8 @@ jobs:
 
   ios:
     name: Build iOS (no codesign)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: macos-latest
     # Blocking: every PR must keep the iOS build compiling. (It used to carry
     # `continue-on-error: true`, which let a real iOS compile error pass CI.)
