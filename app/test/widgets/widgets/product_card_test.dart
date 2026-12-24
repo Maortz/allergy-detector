@@ -265,11 +265,10 @@ void main() {
     group('brand line (#642)', () {
       const longBrand =
           'החברה המאוחדת לייצור ושיווק מוצרי מזון טבעיים ואורגניים בע״מ';
-      const trustedLongBrand = Product(
+      const longBrandProduct = Product(
         id: 'prod-long-brand',
         nameHe: 'חטיף דגנים',
         brandNameHe: longBrand,
-        brandTrustScore: 0.95,
       );
 
       Widget rtlCard(Product p) => MaterialApp(
@@ -284,8 +283,8 @@ void main() {
             ),
           );
 
-      testWidgets('no check mark next to a trusted brand', (tester) async {
-        await tester.pumpWidget(rtlCard(trustedLongBrand));
+      testWidgets('no check mark next to the brand', (tester) async {
+        await tester.pumpWidget(rtlCard(longBrandProduct));
 
         expect(find.text(longBrand), findsOneWidget);
         expect(find.byIcon(Icons.verified), findsNothing);
@@ -296,7 +295,7 @@ void main() {
         tester.view.physicalSize = const Size(320, 800);
         tester.view.devicePixelRatio = 1.0;
         addTearDown(tester.view.reset);
-        await tester.pumpWidget(rtlCard(trustedLongBrand));
+        await tester.pumpWidget(rtlCard(longBrandProduct));
 
         expect(tester.takeException(), isNull);
         final brand = find.text(longBrand);

@@ -33,7 +33,7 @@ class ProductService {
   Future<List<Product>> searchProducts(String query, {int page = 0, int limit = 20}) async {
     var productQuery = _client
         .from('products')
-        .select('*, brands(name_he, trust_score)')
+        .select('*, brands(name_he)')
         .eq('is_archived', false);
     if (query.trim().isNotEmpty) {
       productQuery = productQuery.like('name_he', '%$query%');
@@ -147,7 +147,6 @@ class ProductService {
       barcode: product['barcode'] as String?,
       brandId: product['brand_id'] as String?,
       brandNameHe: product['brand_name_he'] as String?,
-      brandTrustScore: (product['brand_trust_score'] as num?)?.toDouble(),
       imageUrl: product['image_url'] as String?,
       ingredients: product['ingredients'] as String?,
       isKosher: product['is_kosher'] as bool? ?? false,
@@ -187,7 +186,7 @@ class ProductService {
   Future<Product?> searchProduct(String barcode) async {
     final response = await _client
         .from('products')
-        .select('*, brands(name_he, trust_score)')
+        .select('*, brands(name_he)')
         .eq('barcode', barcode)
         .maybeSingle();
     
@@ -214,7 +213,7 @@ class ProductService {
   Future<Product?> getById(String id) async {
     final response = await _client
         .from('products')
-        .select('*, brands(name_he, trust_score)')
+        .select('*, brands(name_he)')
         .eq('id', id)
         .maybeSingle();
 

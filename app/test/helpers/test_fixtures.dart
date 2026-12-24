@@ -19,7 +19,6 @@ class TestFixtures {
     barcode: '7290123456789',
     brandId: 'brand-1',
     brandNameHe: 'טרה',
-    brandTrustScore: 0.85,
     imageUrl: 'https://example.com/pesto.jpg',
     ingredients: 'שמן זית, בזיליקום, גבינה, מלח',
     isKosher: true,

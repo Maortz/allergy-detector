@@ -86,8 +86,8 @@ No fixture has an image: network images are nondeterministic (same rule as `docs
 
 | Key | Name | Trust score | Purpose |
 |---|---|---|---|
-| `trusted` | מזון אמין | 0.95 | verified badge (`trust_score >= 0.7`) |
-| `unverified` | מותג חדש | 0.2 | no badge |
+| `trusted` | מזון אמין | 0.95 | high `trust_score` (not shown in the app since #642) |
+| `unverified` | מותג חדש | 0.2 | low `trust_score` |
 | `hebrewOnly` | מאפיית הכפר | 0.6 | no English name |
 | `englishName` | Northwind Snacks | 0.75 | Latin-script name |
 | `longName` | החברה המאוחדת לייצור ושיווק מוצרי מזון טבעיים ואורגניים בע״מ | 0.5 | truncation / wrapping |

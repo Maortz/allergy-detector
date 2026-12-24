@@ -69,7 +69,6 @@ abstract final class GoldenFixtures {
     nameHe: 'חטיף אורז מלא Organic Rice Cakes בטעם מלח ים',
     barcode: '7290000000011',
     brandNameHe: 'Natural Choice',
-    brandTrustScore: 0.92,
     ingredients: 'אורז מלא (98%), מלח ים, שמן חמניות',
     isKosher: true,
     allergens: <ProductAllergen>[
@@ -86,7 +85,6 @@ abstract final class GoldenFixtures {
     nameHe: 'שוקולד מריר 70% Lindt Excellence עם שקדים קלויים',
     barcode: '7290000000028',
     brandNameHe: 'Lindt',
-    brandTrustScore: 0.81,
     ingredients: 'מסת קקאו, סוכר, שקדים (8%), חמאת קקאו, תמצית וניל',
     isKosher: true,
     allergens: <ProductAllergen>[
@@ -108,7 +106,6 @@ abstract final class GoldenFixtures {
     nameHe: 'עוגיות חמאה Butter Cookies במילוי קרם בוטנים וטחינה',
     barcode: '7290000000035',
     brandNameHe: 'מאפיית השף',
-    brandTrustScore: 0.64,
     ingredients: 'קמח חיטה, חמאה (20%), סוכר, חמאת בוטנים, טחינה, ביצים',
     allergens: <ProductAllergen>[
       ProductAllergen(

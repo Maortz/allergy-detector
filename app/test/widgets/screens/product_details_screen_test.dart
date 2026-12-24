@@ -89,8 +89,6 @@ void main() {
         id: 'p-long',
         nameHe: longName,
         brandNameHe: longBrand,
-        // A trusted brand: it drew a ✓ before #642.
-        brandTrustScore: 0.95,
         isKosher: true,
       );
       const noAllergens = UserProfile(

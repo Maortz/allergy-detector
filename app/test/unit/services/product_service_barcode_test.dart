@@ -46,10 +46,8 @@ ProductService _serviceWith(_RecordingHttpClient httpClient) => ProductService(
       ),
     );
 
-/// A `products` row as `select('*, brands(name_he, trust_score)')` returns it:
-/// a kosher product from a trusted brand (trust_score >= 0.7).
-Map<String, dynamic> _kosherTrustedRow({
-  Object? trustScore = 0.9,
+/// A `products` row as `select('*, brands(name_he)')` returns it: a kosher product.
+Map<String, dynamic> _kosherRow({
   Object? isKosher = true,
   Object? isArchived = false,
 }) =>
@@ -58,7 +56,7 @@ Map<String, dynamic> _kosherTrustedRow({
       'name_he': 'במבה',
       'barcode': '7290000066318',
       'brand_id': 'b-osem',
-      'brands': {'name_he': 'אסם', 'trust_score': trustScore},
+      'brands': {'name_he': 'אסם'},
       'image_url': 'https://example.test/bamba.png',
       'ingredients': 'בוטנים, תירס',
       'is_kosher': isKosher,
@@ -79,11 +77,11 @@ const _milkMayContainRow = {
   'allergens': {'name_he': 'חלב', 'emoji': '🥛'},
 };
 
-/// Scans the kosher/trusted fixture whose `product_allergens` rows are
+/// Scans the kosher fixture whose `product_allergens` rows are
 /// [allergenRows].
 Future<Product> _scan(List<Map<String, Object?>> allergenRows) async {
   final product = await _serviceWith(_RecordingHttpClient(
-    productsBody: jsonEncode([_kosherTrustedRow()]),
+    productsBody: jsonEncode([_kosherRow()]),
     productAllergensBody: jsonEncode(allergenRows),
   )).searchProduct('7290000066318');
   return product!;
@@ -94,10 +92,9 @@ AllergenStatus _statusFor(Set<String> selected, Product product) =>
 
 void main() {
   group('ProductService.searchProduct (barcode lookup, #520)', () {
-    test('maps is_kosher and the brand trust_score of a kosher, trusted product',
-        () async {
+    test('maps is_kosher and the brand name of a kosher product', () async {
       final httpClient = _RecordingHttpClient(
-        productsBody: jsonEncode([_kosherTrustedRow()]),
+        productsBody: jsonEncode([_kosherRow()]),
         productAllergensBody: jsonEncode([_peanutRow]),
       );
 
@@ -106,7 +103,6 @@ void main() {
 
       expect(product, isNotNull);
       expect(product!.isKosher, isTrue);
-      expect(product.brandTrustScore, 0.9);
       expect(product.isArchived, isFalse);
       expect(product.id, 'p-bamba');
       expect(product.nameHe, 'במבה');
@@ -122,24 +118,12 @@ void main() {
       expect(productsRequest.url.path, endsWith('/rest/v1/products'));
       expect(productsRequest.url.queryParameters['barcode'], 'eq.7290000066318');
       expect(productsRequest.url.queryParameters['select'],
-          contains('brands(name_he,trust_score)'));
-    });
-
-    test('coerces a whole-number trust_score (int over the wire) to double',
-        () async {
-      final httpClient = _RecordingHttpClient(
-        productsBody: jsonEncode([_kosherTrustedRow(trustScore: 1)]),
-      );
-
-      final product =
-          await _serviceWith(httpClient).searchProduct('7290000066318');
-
-      expect(product!.brandTrustScore, 1.0);
+          contains('brands(name_he)'));
     });
 
     test('maps an archived product as archived', () async {
       final httpClient = _RecordingHttpClient(
-        productsBody: jsonEncode([_kosherTrustedRow(isArchived: true)]),
+        productsBody: jsonEncode([_kosherRow(isArchived: true)]),
       );
 
       final product =
@@ -148,7 +132,7 @@ void main() {
       expect(product!.isArchived, isTrue);
     });
 
-    test('a brand-less, non-kosher row maps to null trust score and no kosher mark',
+    test('a brand-less, non-kosher row maps to no brand and no kosher mark',
         () async {
       final httpClient = _RecordingHttpClient(
         productsBody: jsonEncode([
@@ -168,7 +152,6 @@ void main() {
           await _serviceWith(httpClient).searchProduct('7290000000002');
 
       expect(product!.isKosher, isFalse);
-      expect(product.brandTrustScore, isNull);
       expect(product.brandNameHe, isNull);
       expect(product.allergenIds, isEmpty);
       expect(product.allergens, isEmpty);
@@ -242,26 +225,25 @@ void main() {
   });
 
   group('shared row mapping stays in step across lookups (#520)', () {
-    test('getById maps kosher, trust score and allergen severities', () async {
+    test('getById maps kosher, brand name and allergen severities', () async {
       final httpClient = _RecordingHttpClient(
-        productsBody: jsonEncode([_kosherTrustedRow()]),
+        productsBody: jsonEncode([_kosherRow()]),
         productAllergensBody: jsonEncode([_peanutRow]),
       );
 
       final product = await _serviceWith(httpClient).getById('p-bamba');
 
       expect(product!.isKosher, isTrue);
-      expect(product.brandTrustScore, 0.9);
       expect(product.brandNameHe, 'אסם');
       expect(product.ingredients, 'בוטנים, תירס');
       expect(product.containsAllergens.single.allergenId, 'peanut');
       expect(product.containsAllergens.single.allergenNameHe, 'בוטנים');
     });
 
-    test('searchProducts maps kosher, trust score and allergen severities',
+    test('searchProducts maps kosher, brand name and allergen severities',
         () async {
       final httpClient = _RecordingHttpClient(
-        productsBody: jsonEncode([_kosherTrustedRow()]),
+        productsBody: jsonEncode([_kosherRow()]),
         productAllergensBody: jsonEncode([_peanutRow]),
       );
 
@@ -269,10 +251,38 @@ void main() {
 
       final product = results.single;
       expect(product.isKosher, isTrue);
-      expect(product.brandTrustScore, 0.9);
       expect(product.brandNameHe, 'אסם');
       expect(product.ingredients, 'בוטנים, תירס');
       expect(product.containsAllergens.single.allergenId, 'peanut');
+    });
+  });
+
+  group('no lookup reads the brand trust score (#642)', () {
+    Future<String?> selectOf(
+        Future<Object?> Function(ProductService service) lookup) async {
+      final httpClient = _RecordingHttpClient(
+        productsBody: jsonEncode([_kosherRow()]),
+      );
+      await lookup(_serviceWith(httpClient));
+      return httpClient.requests.first.url.queryParameters['select'];
+    }
+
+    test('searchProduct selects only the brand name', () async {
+      final select = await selectOf((s) => s.searchProduct('7290000066318'));
+      expect(select, contains('brands(name_he)'));
+      expect(select, isNot(contains('trust_score')));
+    });
+
+    test('getById selects only the brand name', () async {
+      final select = await selectOf((s) => s.getById('p-bamba'));
+      expect(select, contains('brands(name_he)'));
+      expect(select, isNot(contains('trust_score')));
+    });
+
+    test('searchProducts selects only the brand name', () async {
+      final select = await selectOf((s) => s.searchProducts('במבה'));
+      expect(select, contains('brands(name_he)'));
+      expect(select, isNot(contains('trust_score')));
     });
   });
 }
