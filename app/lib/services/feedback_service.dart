@@ -1,14 +1,41 @@
+import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/feedback_type.dart';
+import 'report_image_bytes.dart';
 
-/// Stores product reports in `feedback_reports` (report-issue.md §5.5, #509).
+/// Stores product reports in `feedback_reports` (report-issue.md §5.5, #509),
+/// with the optional picked image in the private `report-images` Storage
+/// bucket (§7.3, #582).
 class FeedbackService {
   final SupabaseClient _client;
 
-  FeedbackService(this._client);
+  /// The signed-in user's id, or null without a session. Defaults to the
+  /// client's current user; tests inject one instead of minting a session.
+  final String? Function() _currentUserId;
+
+  FeedbackService(this._client, {String? Function()? currentUserId})
+      : _currentUserId = currentUserId ?? (() => _client.auth.currentUser?.id);
+
+  /// The private Storage bucket for report images
+  /// (`supabase/migrations/20261223000000_add_report_images.sql`).
+  static const imageBucket = 'report-images';
 
   /// Inserts one `feedback_reports` row.
+  ///
+  /// With an [image], uploads it first to `<user id>/<file>` in [imageBucket]
+  /// and stores that path in `image_path`. An upload failure, or no signed-in
+  /// user to own the upload, fails the whole submit before the row is
+  /// inserted, so the user never gets a success screen for a report whose
+  /// image was dropped.
+  ///
+  /// The content type and extension come from the image's bytes, not its
+  /// name: the Android picker re-encodes a downscaled `.heic`/`.gif` pick to
+  /// JPEG but keeps the name. A format the bucket does not accept (GIF, AVIF,
+  /// ...) throws [UnsupportedReportImageException] before any request. A
+  /// JPEG, PNG or WebP is uploaded with only its image data, so EXIF/GPS and
+  /// all other metadata are removed ([stripReportImageMetadata]); HEIC/HEIF
+  /// is uploaded as is (#609).
   ///
   /// [type] must be a [FeedbackType.key]; any other string throws
   /// [ArgumentError] before a request is made. Supabase errors are rethrown,
@@ -17,12 +44,39 @@ class FeedbackService {
     required String productId,
     required String type,
     required String message,
+    XFile? image,
   }) async {
     final storedType = FeedbackType.fromKey(type);
+    final imagePath = image == null ? null : await _uploadImage(image);
     await _client.from('feedback_reports').insert({
       'product_id': productId,
       'type': storedType.key,
       'message': message,
+      'image_path': ?imagePath,
     });
+  }
+
+  /// Uploads [image] into the user's own folder and returns the object path.
+  Future<String> _uploadImage(XFile image) async {
+    final userId = _currentUserId();
+    if (userId == null) {
+      throw StateError('No signed-in user to own the report image upload');
+    }
+    final bytes = await image.readAsBytes();
+    final format = sniffReportImageFormat(bytes);
+    if (format == null) {
+      throw UnsupportedReportImageException(
+        'not a JPEG, PNG, WebP or HEIC/HEIF image: ${image.name}',
+      );
+    }
+    final cleaned = stripReportImageMetadata(bytes, format);
+    final path = '$userId/${DateTime.now().microsecondsSinceEpoch}.'
+        '${format.extension}';
+    await _client.storage.from(imageBucket).uploadBinary(
+          path,
+          cleaned,
+          fileOptions: FileOptions(contentType: format.contentType),
+        );
+    return path;
   }
 }
