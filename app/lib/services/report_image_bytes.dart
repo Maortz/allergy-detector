@@ -5,7 +5,8 @@ import 'dart:typed_data';
 /// detects the real format from the file's magic bytes, and keeps only the
 /// image data of a JPEG, PNG or WebP before upload (an allow-list), so EXIF
 /// (including GPS), XMP, IPTC, comments, text chunks, thumbnails and any
-/// other metadata are removed. HEIC/HEIF is not rewritten (#609).
+/// other metadata are removed. In a HEIC/HEIF the EXIF and XMP items are
+/// overwritten in place (#609).
 ///
 /// Pure Dart, no image codec: the picker has already re-encoded the photo,
 /// so only the container is rewritten and the pixel data is copied as is.
@@ -130,27 +131,34 @@ ReportImageFormat? sniffReportImageFormat(Uint8List bytes) {
 ///   An EXIF Orientation other than 1 that the engine applies (in the first
 ///   `EXIF` chunk, under the EXIF flag, a bare TIFF block) is written back
 ///   as a minimal `EXIF` chunk with only that tag, as for JPEG.
-/// - HEIC/HEIF: returned unchanged (#609). Its EXIF is an item addressed by
-///   byte offsets in the `meta` box, which cannot be removed safely without
-///   an ISO BMFF writer. The pickers re-encode to JPEG or PNG when
-///   downscaling, so HEIC bytes are rare here.
+/// - HEIC/HEIF (#609): its EXIF and XMP are items of the `meta` box, whose
+///   bytes `iloc` addresses by offset, so they are overwritten in place and
+///   no offset changes: the file keeps its size and every other byte. Each
+///   `Exif` item keeps its TIFF-header offset (and an `Exif\0\0` prefix) and
+///   gets a minimal TIFF block with only the Orientation (when it was not
+///   1) or an empty one; the rest of it is zeroed, GPS included. Each `mime`
+///   item (XMP) is zeroed. The image items, `irot`/`imir` (which carry the
+///   orientation a HEIF decoder applies) and every other box are untouched.
+///   The pickers re-encode to JPEG or PNG when downscaling, so HEIC bytes
+///   are rare here.
 ///
 /// The pixel data itself (JPEG entropy-coded data, PNG `IDAT` and palette
-/// entries, the WebP bitstreams) and the contents of the colour profile are
-/// copied as is, without decoding.
+/// entries, the WebP bitstreams, the HEIF image items) and the contents of
+/// the colour profile are copied as is, without decoding.
 ///
-/// For JPEG, PNG and WebP this fails closed: a container that does not parse
-/// completely (truncated, a bad segment or chunk length, a JPEG without EOI,
-/// a WebP RIFF size larger than the file) throws
-/// [UnsupportedReportImageException], so no unparsed bytes are ever copied
-/// into an upload.
+/// This fails closed: a container that does not parse completely
+/// (truncated, a bad segment, chunk or box length, a JPEG without EOI, a
+/// WebP RIFF size larger than the file, a HEIF without one `meta`, `iinf`
+/// and `iloc`, or an `Exif` or `mime` item whose data is not in this file's
+/// `mdat` or `idat`) throws [UnsupportedReportImageException], so no
+/// unparsed bytes are ever copied into an upload.
 Uint8List stripReportImageMetadata(Uint8List bytes, ReportImageFormat format) {
   try {
     return switch (format) {
       ReportImageFormat.jpeg => _stripJpeg(bytes),
       ReportImageFormat.png => _stripPng(bytes),
       ReportImageFormat.webp => _stripWebp(bytes),
-      ReportImageFormat.heic || ReportImageFormat.heif => bytes,
+      ReportImageFormat.heic || ReportImageFormat.heif => _stripHeif(bytes),
     };
   } on RangeError {
     throw UnsupportedReportImageException('truncated ${format.name} file');
@@ -1030,6 +1038,266 @@ Uint8List _riffChunkBytes(_RiffChunk chunk) {
   ByteData.sublistView(bytes).setUint32(4, size, Endian.little);
   bytes.setAll(8, chunk.payload);
   return bytes;
+}
+
+// ── HEIC/HEIF ────────────────────────────────────────────────────────────────
+
+/// An ISO BMFF box: its type, where its payload starts (after the size,
+/// type, any 64-bit size and any `uuid` extended type) and where it ends.
+typedef _Box = ({String type, int dataStart, int end});
+
+/// A run of bytes in the file: `[start, start + length)`.
+typedef _Extent = ({int start, int length});
+
+/// Every box in `bytes[from, to)`. Throws when a box does not fit exactly.
+List<_Box> _boxes(Uint8List bytes, int from, int to) {
+  final boxes = <_Box>[];
+  var i = from;
+  while (i < to) {
+    if (i + 8 > to) throw const FormatException('bad HEIF box');
+    var size = _u32be(bytes, i);
+    final type = String.fromCharCodes(bytes, i + 4, i + 8);
+    var header = 8;
+    if (size == 1) {
+      // A 64-bit size: an upload is at most a few MB, so its high half is 0.
+      if (i + 16 > to || _u32be(bytes, i + 8) != 0) {
+        throw const FormatException('bad HEIF box');
+      }
+      size = _u32be(bytes, i + 12);
+      header = 16;
+    } else if (size == 0) {
+      size = to - i; // to the end of the enclosing box or file
+    }
+    if (type == 'uuid') header += 16;
+    if (size < header || i + size > to) {
+      throw const FormatException('bad HEIF box');
+    }
+    boxes.add((type: type, dataStart: i + header, end: i + size));
+    i += size;
+  }
+  return boxes;
+}
+
+/// The only box of [type] in [boxes]; throws when there is none or several.
+_Box _onlyBox(List<_Box> boxes, String type) {
+  final found = boxes.where((b) => b.type == type).toList();
+  if (found.length != 1) throw FormatException('not one HEIF $type box');
+  return found.single;
+}
+
+/// Reads big-endian fields of one box, and throws when a field would run
+/// past the box's end.
+class _BoxReader {
+  _BoxReader(this._bytes, this._at, this._end);
+
+  final Uint8List _bytes;
+  int _at;
+  final int _end;
+
+  int get position => _at;
+
+  int _take(int n) {
+    if (_at + n > _end) throw const FormatException('bad HEIF box');
+    final at = _at;
+    _at += n;
+    return at;
+  }
+
+  int u8() => _bytes[_take(1)];
+  int u16() {
+    final at = _take(2);
+    return _bytes[at] << 8 | _bytes[at + 1];
+  }
+
+  int u32() => _u32be(_bytes, _take(4));
+  String fourCc() {
+    final at = _take(4);
+    return String.fromCharCodes(_bytes, at, at + 4);
+  }
+
+  /// An `iloc` field of [size] bytes (0, 4 or 8; a 64-bit value must fit in
+  /// 32 bits).
+  int sized(int size) => switch (size) {
+        0 => 0,
+        4 => u32(),
+        8 => u32() == 0 ? u32() : throw const FormatException('bad HEIF iloc'),
+        _ => throw const FormatException('bad HEIF iloc'),
+      };
+}
+
+/// [bytes] with the EXIF and XMP items of its `meta` box overwritten in
+/// place (see [stripReportImageMetadata]). Every other byte is copied as is.
+Uint8List _stripHeif(Uint8List bytes) {
+  final top = _boxes(bytes, 0, bytes.length);
+  if (top.isEmpty || top.first.type != 'ftyp') {
+    throw const FormatException('HEIF does not start with ftyp');
+  }
+  final meta = _onlyBox(top, 'meta');
+  // `meta` is a full box: version and flags, then its children.
+  if (meta.end - meta.dataStart < 4) throw const FormatException('bad HEIF meta');
+  final children = _boxes(bytes, meta.dataStart + 4, meta.end);
+  final idats = children.where((b) => b.type == 'idat').toList();
+  if (idats.length > 1) throw const FormatException('a second HEIF idat');
+
+  final exifItems = <int>{};
+  final mimeItems = <int>{};
+  _readItemTypes(bytes, _onlyBox(children, 'iinf'), exifItems, mimeItems);
+
+  final exif = <List<_Extent>>[];
+  final mime = <List<_Extent>>[];
+  final mdats = top.where((b) => b.type == 'mdat').toList();
+  final iloc = _onlyBox(children, 'iloc');
+  for (final (id, extents) in _itemExtents(bytes, iloc, mdats, idats)) {
+    if (exifItems.contains(id)) exif.add(extents);
+    if (mimeItems.contains(id)) mime.add(extents);
+  }
+
+  // Overlapping metadata extents would make the result depend on the order
+  // of the writes below: unsupported.
+  final all = [...exif.expand((e) => e), ...mime.expand((e) => e)];
+  for (var a = 0; a < all.length; a++) {
+    for (var b = a + 1; b < all.length; b++) {
+      if (all[a].start < all[b].start + all[b].length &&
+          all[b].start < all[a].start + all[a].length) {
+        throw const FormatException('overlapping HEIF metadata items');
+      }
+    }
+  }
+
+  final out = Uint8List.fromList(bytes);
+  for (final extents in mime) {
+    for (final e in extents) {
+      out.fillRange(e.start, e.start + e.length, 0);
+    }
+  }
+  for (final extents in exif) {
+    final data = BytesBuilder(copy: false);
+    for (final e in extents) {
+      data.add(Uint8List.sublistView(bytes, e.start, e.start + e.length));
+    }
+    final cleaned = _cleanHeifExif(data.takeBytes());
+    var at = 0;
+    for (final e in extents) {
+      out.setRange(e.start, e.start + e.length, cleaned, at);
+      at += e.length;
+    }
+  }
+  return out;
+}
+
+/// Adds to [exif] and [mime] the IDs of the `Exif` and `mime` (XMP) items
+/// that the `infe` entries of [iinf] declare.
+void _readItemTypes(
+    Uint8List bytes, _Box iinf, Set<int> exif, Set<int> mime) {
+  final r = _BoxReader(bytes, iinf.dataStart, iinf.end);
+  final version = r.u8();
+  r.u8();
+  r.u16(); // flags
+  final count = version == 0 ? r.u16() : r.u32();
+  final entries = _boxes(bytes, r.position, iinf.end);
+  if (entries.length != count || entries.any((b) => b.type != 'infe')) {
+    throw const FormatException('bad HEIF iinf');
+  }
+  for (final infe in entries) {
+    final e = _BoxReader(bytes, infe.dataStart, infe.end);
+    final v = e.u8();
+    e.u8();
+    e.u16(); // flags
+    // Versions 0 and 1 have no item type, so no Exif or mime item.
+    if (v < 2) continue;
+    if (v > 3) throw const FormatException('bad HEIF infe');
+    final id = v == 2 ? e.u16() : e.u32();
+    e.u16(); // item_protection_index
+    switch (e.fourCc()) {
+      case 'Exif':
+        exif.add(id);
+      case 'mime':
+        mime.add(id);
+    }
+  }
+}
+
+/// Each item of [iloc] with the extents of its data in the file. An extent
+/// in this file (data reference 0) must lie inside the payload of one of
+/// [mdats] (construction method 0) or of the `idat` in [idats] (method 1);
+/// anything else (method 2, an external file, a zero "to the end" length,
+/// an extent outside those boxes) throws.
+List<(int, List<_Extent>)> _itemExtents(
+    Uint8List bytes, _Box iloc, List<_Box> mdats, List<_Box> idats) {
+  final r = _BoxReader(bytes, iloc.dataStart, iloc.end);
+  final version = r.u8();
+  r.u8();
+  r.u16(); // flags
+  if (version > 2) throw const FormatException('bad HEIF iloc');
+  final sizes = r.u16();
+  final offsetSize = sizes >> 12;
+  final lengthSize = sizes >> 8 & 0x0F;
+  final baseOffsetSize = sizes >> 4 & 0x0F;
+  final indexSize = version == 0 ? 0 : sizes & 0x0F;
+  final count = version < 2 ? r.u16() : r.u32();
+  final items = <(int, List<_Extent>)>[];
+  for (var k = 0; k < count; k++) {
+    final id = version < 2 ? r.u16() : r.u32();
+    final method = version == 0 ? 0 : r.u16() & 0x0F;
+    final dataReference = r.u16();
+    final baseOffset = r.sized(baseOffsetSize);
+    final extentCount = r.u16();
+    final extents = <_Extent>[];
+    for (var x = 0; x < extentCount; x++) {
+      r.sized(indexSize);
+      final offset = r.sized(offsetSize);
+      final length = r.sized(lengthSize);
+      if (dataReference != 0 || length == 0) {
+        throw const FormatException('HEIF item data outside the file');
+      }
+      final List<_Box> holders;
+      final int start;
+      switch (method) {
+        case 0:
+          holders = mdats;
+          start = baseOffset + offset;
+        case 1 when idats.isNotEmpty:
+          holders = idats;
+          start = idats.single.dataStart + baseOffset + offset;
+        default:
+          throw const FormatException('bad HEIF item construction');
+      }
+      if (!holders.any((b) => start >= b.dataStart && start + length <= b.end)) {
+        throw const FormatException('HEIF item data outside mdat and idat');
+      }
+      extents.add((start: start, length: length));
+    }
+    items.add((id, extents));
+  }
+  return items;
+}
+
+/// An empty big-endian TIFF block: no IFD0 entries, no next IFD.
+const _emptyTiff = [0x4D, 0x4D, 0x00, 0x2A, 0, 0, 0, 8, 0, 0, 0, 0, 0, 0];
+
+/// The HEIF `Exif` item [data] with only its Orientation: the 4-byte offset
+/// of its TIFF header and an `Exif\0\0` prefix are kept, then a minimal TIFF
+/// block with the Orientation when it was not 1 (or an empty one), and zeros
+/// to the end. When that does not fit, every byte after the offset is zero.
+Uint8List _cleanHeifExif(Uint8List data) {
+  final out = Uint8List(data.length);
+  if (data.length < 4) return out;
+  out.setRange(0, 4, data);
+  final tiffStart = 4 + _u32be(data, 0);
+  if (tiffStart > data.length) return out;
+  final prefix = Uint8List.sublistView(data, 4, tiffStart);
+  if (prefix.length == _exifHeader.length && _startsWith(prefix, _exifHeader)) {
+    out.setRange(4, tiffStart, prefix);
+  }
+  final orientation =
+      _tiffOrientation(Uint8List.sublistView(data, tiffStart)) ?? 1;
+  for (final tiff in [if (orientation >= 2) _minimalTiff(orientation), _emptyTiff]) {
+    if (tiffStart + tiff.length <= data.length) {
+      out.setAll(tiffStart, tiff);
+      break;
+    }
+  }
+  return out;
 }
 
 int _u32be(Uint8List b, int at) =>

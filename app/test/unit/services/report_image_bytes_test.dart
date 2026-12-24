@@ -186,6 +186,125 @@ Uint8List _ftyp(String major, [List<String> compatible = const []]) {
   ]);
 }
 
+/// An ISO BMFF box, and a full box (version, zero flags).
+List<int> _box(String type, List<int> payload) =>
+    [..._u32(8 + payload.length, Endian.big), ...type.codeUnits, ...payload];
+List<int> _fullBox(String type, int version, List<int> payload) =>
+    _box(type, [version, 0, 0, 0, ...payload]);
+
+/// One item of a [_heif] file: its data, in one or more extents, goes into
+/// `mdat` (or `idat` when [inIdat]). [method], [dataReference] and [shift]
+/// (added to every extent offset) break the `iloc` entry on purpose.
+class _HeifItem {
+  const _HeifItem(this.id, this.type, this.extents,
+      {this.inIdat = false, this.method, this.dataReference = 0, this.shift = 0});
+
+  final int id;
+  final String type;
+  final List<List<int>> extents;
+  final bool inIdat;
+  final int? method;
+  final int dataReference;
+  final int shift;
+}
+
+/// A HEIF file: `ftyp`, `meta` (`hdlr`, `pitm`, `iinf` with v2 `infe`s, a v1
+/// `iloc`, `iprp` with an `irot`, and an `idat` when an item uses it), then
+/// one `mdat`. Returns the bytes and, per item, the file offset of each of
+/// its extents.
+({Uint8List bytes, List<List<int>> at}) _heif(List<_HeifItem> items) {
+  final ftyp = _box('ftyp', [
+    ...'heic'.codeUnits, 0, 0, 0, 0, ...'mif1'.codeUnits, ...'heic'.codeUnits,
+  ]);
+  final idatData = [
+    for (final i in items.where((i) => i.inIdat)) for (final e in i.extents) ...e,
+  ];
+  final mdatData = [
+    for (final i in items.where((i) => !i.inIdat)) for (final e in i.extents) ...e,
+  ];
+
+  List<int> meta(int mdatStart) {
+    final iloc = <int>[0x44, 0x00, ..._u16(items.length, Endian.big)];
+    var inMdat = 0;
+    var inIdat = 0;
+    for (final i in items) {
+      iloc.addAll([
+        ..._u16(i.id, Endian.big),
+        ..._u16(i.method ?? (i.inIdat ? 1 : 0), Endian.big),
+        ..._u16(i.dataReference, Endian.big),
+        ..._u16(i.extents.length, Endian.big),
+      ]);
+      for (final e in i.extents) {
+        final offset = i.inIdat ? inIdat : mdatStart + inMdat;
+        iloc.addAll([
+          ..._u32(offset + i.shift, Endian.big), ..._u32(e.length, Endian.big),
+        ]);
+        if (i.inIdat) {
+          inIdat += e.length;
+        } else {
+          inMdat += e.length;
+        }
+      }
+    }
+    return _fullBox('meta', 0, [
+      ..._fullBox('hdlr', 0, [0, 0, 0, 0, ...'pict'.codeUnits, ...List.filled(13, 0)]),
+      ..._fullBox('pitm', 0, [0, 1]),
+      ..._fullBox('iinf', 0, [
+        ..._u16(items.length, Endian.big),
+        for (final i in items)
+          ..._fullBox('infe', 2, [
+            ..._u16(i.id, Endian.big), 0, 0, ...i.type.codeUnits, 0,
+            if (i.type == 'mime') ...[...'application/rdf+xml'.codeUnits, 0],
+          ]),
+      ]),
+      ..._fullBox('iloc', 1, iloc),
+      ..._box('iprp', [
+        ..._box('ipco', _box('irot', [1])),
+        ..._fullBox('ipma', 0, [0, 0, 0, 1, 0, 1, 1, 0x81]),
+      ]),
+      if (idatData.isNotEmpty) ..._box('idat', idatData),
+    ]);
+  }
+
+  final metaLength = meta(0).length;
+  final mdatStart = ftyp.length + metaLength + 8;
+  final idatStart = ftyp.length + metaLength - idatData.length;
+  final at = <List<int>>[];
+  var inMdat = 0;
+  var inIdat = 0;
+  for (final i in items) {
+    final starts = <int>[];
+    for (final e in i.extents) {
+      if (i.inIdat) {
+        starts.add(idatStart + inIdat);
+        inIdat += e.length;
+      } else {
+        starts.add(mdatStart + inMdat);
+        inMdat += e.length;
+      }
+    }
+    at.add(starts);
+  }
+  return (
+    bytes: Uint8List.fromList(
+        [...ftyp, ...meta(mdatStart), ..._box('mdat', mdatData)]),
+    at: at,
+  );
+}
+
+/// A HEVC-like image item payload (opaque bytes to the stripper).
+final _hevc = List<int>.generate(40, (k) => k * 7 & 0xFF);
+
+/// A HEIF `Exif` item payload: the offset to the TIFF header (6), the
+/// `Exif\0\0` prefix, then a TIFF block with GPS (and [orientation]).
+List<int> _heifExif({int? orientation}) => [
+      0, 0, 0, 6, ...'Exif'.codeUnits, 0, 0,
+      ..._exifTiff(orientation: orientation),
+    ];
+
+/// An XMP packet with a GPS position.
+final _xmpPacket = '<x:xmpmeta exif:GPSLatitude="$_secret"/>'.codeUnits;
+
 bool _contains(List<int> haystack, List<int> needle) {
   outer:
   for (var i = 0; i + needle.length <= haystack.length; i++) {
@@ -1357,6 +1476,11 @@ void main() {
         _riffChunk('VP8 ', [1, 2, 3, 4, 5]),
         _riffChunk('EXIF', _exifTiff(orientation: 6)),
       ]),
+      ReportImageFormat.heic: _heif([
+        _HeifItem(1, 'hvc1', [_hevc]),
+        _HeifItem(2, 'Exif', [_heifExif(orientation: 6)]),
+        _HeifItem(3, 'mime', [_xmpPacket], inIdat: true),
+      ]).bytes,
     };
 
     for (final MapEntry(key: format, value: full) in samples.entries) {
@@ -1407,8 +1531,148 @@ void main() {
     });
   });
 
-  test('HEIC/HEIF is returned unchanged (follow-up issue)', () {
-    final heic = _ftyp('heic', ['mif1']);
-    expect(stripReportImageMetadata(heic, ReportImageFormat.heic), heic);
+  // #609: in a HEIF the EXIF and XMP are items that `iloc` addresses by
+  // offset, so they are overwritten in place and nothing else changes.
+  group('stripReportImageMetadata HEIC/HEIF', () {
+    final gps = _secret.codeUnits;
+
+    /// [input] with each extent of [extentsAt] (file offsets of the item's
+    /// extents in [items]) replaced by the matching slice of [content].
+    Uint8List withItem(Uint8List input, List<int> extentsAt,
+        List<List<int>> extents, List<int> content) {
+      final out = Uint8List.fromList(input);
+      var k = 0;
+      for (var x = 0; x < extents.length; x++) {
+        out.setRange(extentsAt[x], extentsAt[x] + extents[x].length, content, k);
+        k += extents[x].length;
+      }
+      return out;
+    }
+
+    /// The `Exif` item [payload] as the stripper leaves it: offset, prefix,
+    /// a minimal TIFF ([orientation] or empty), zeros.
+    List<int> cleanedExif(List<int> payload, int? orientation) {
+      final tiff = orientation == null
+          ? [0x4D, 0x4D, 0, 42, 0, 0, 0, 8, 0, 0, 0, 0, 0, 0]
+          : _minimalTiff(orientation);
+      final head = [0, 0, 0, 6, ...'Exif'.codeUnits, 0, 0, ...tiff];
+      return [...head, ...List.filled(payload.length - head.length, 0)];
+    }
+
+    for (final format in [ReportImageFormat.heic, ReportImageFormat.heif]) {
+      test('${format.name}: GPS and XMP are gone, the image and irot are '
+          'byte-identical', () {
+        final exif = _heifExif(orientation: 6);
+        final items = [
+          _HeifItem(1, 'hvc1', [_hevc]),
+          _HeifItem(2, 'Exif', [exif]),
+          _HeifItem(3, 'mime', [_xmpPacket]),
+        ];
+        final (:bytes, :at) = _heif(items);
+        expect(_contains(bytes, gps), isTrue);
+
+        final out = stripReportImageMetadata(bytes, format);
+
+        var expected = withItem(bytes, at[1], items[1].extents, cleanedExif(exif, 6));
+        expected = withItem(expected, at[2], items[2].extents,
+            List.filled(_xmpPacket.length, 0));
+        expect(out, expected);
+        expect(out.length, bytes.length);
+        expect(_contains(out, gps), isFalse);
+        expect(_contains(out, _hevc), isTrue);
+        expect(_contains(out, _box('irot', [1])), isTrue);
+        expect(stripReportImageMetadata(out, format), out);
+      });
+    }
+
+    test('an Exif item without Orientation gets an empty TIFF block', () {
+      final exif = _heifExif();
+      final items = [_HeifItem(1, 'hvc1', [_hevc]), _HeifItem(2, 'Exif', [exif])];
+      final (:bytes, :at) = _heif(items);
+
+      final out = stripReportImageMetadata(bytes, ReportImageFormat.heic);
+
+      expect(out, withItem(bytes, at[1], items[1].extents, cleanedExif(exif, null)));
+      expect(_contains(out, gps), isFalse);
+    });
+
+    test('an Exif item in idat, or split over two extents, is cleaned', () {
+      final exif = _heifExif(orientation: 3);
+      for (final item in [
+        _HeifItem(2, 'Exif', [exif], inIdat: true),
+        _HeifItem(2, 'Exif', [exif.sublist(0, 30), exif.sublist(30)]),
+      ]) {
+        final items = [_HeifItem(1, 'hvc1', [_hevc]), item];
+        final (:bytes, :at) = _heif(items);
+        expect(_contains(bytes, gps), isTrue);
+
+        final out = stripReportImageMetadata(bytes, ReportImageFormat.heic);
+
+        expect(out, withItem(bytes, at[1], item.extents, cleanedExif(exif, 3)));
+        expect(_contains(out, gps), isFalse);
+        expect(stripReportImageMetadata(out, ReportImageFormat.heic), out);
+      }
+    });
+
+    test('an Exif item with a bad TIFF offset is zeroed after the offset', () {
+      final exif = [0, 0, 0x10, 0, ..._exifTiff()]; // TIFF "at" 4100
+      final items = [_HeifItem(1, 'hvc1', [_hevc]), _HeifItem(2, 'Exif', [exif])];
+      final (:bytes, :at) = _heif(items);
+
+      final out = stripReportImageMetadata(bytes, ReportImageFormat.heic);
+
+      expect(out, withItem(bytes, at[1], items[1].extents,
+          [0, 0, 0x10, 0, ...List.filled(exif.length - 4, 0)]));
+    });
+
+    test('a HEIF without metadata items is returned byte-identical', () {
+      final (:bytes, at: _) = _heif([_HeifItem(1, 'hvc1', [_hevc])]);
+      expect(stripReportImageMetadata(bytes, ReportImageFormat.heic), bytes);
+    });
+
+    group('a container that does not parse is unsupported', () {
+      final hevc = _HeifItem(1, 'hvc1', [_hevc]);
+      final exif = _heifExif(orientation: 6);
+      final valid = _heif([hevc, _HeifItem(2, 'Exif', [exif])]).bytes;
+      // The `meta` box starts right after the 24-byte `ftyp`.
+      final ftyp = valid.sublist(0, 24);
+      final cases = <String, Uint8List>{
+        'only an ftyp': ftyp,
+        'no ftyp first': Uint8List.fromList(valid.sublist(24)),
+        'the old placeholder (an empty meta)': _ftyp('heic', ['mif1']),
+        'a second meta': Uint8List.fromList(
+            [...valid, ..._fullBox('meta', 0, [])]),
+        'a box past the end of the file': Uint8List.fromList(
+            [...valid, ..._u32(64, Endian.big), ...'free'.codeUnits]),
+        'Exif data outside mdat': _heif([
+          hevc, _HeifItem(2, 'Exif', [exif], shift: 4096),
+        ]).bytes,
+        'Exif data that starts in mdat and runs past it': _heif([
+          hevc, _HeifItem(2, 'Exif', [exif], shift: 1),
+        ]).bytes,
+        'Exif data in meta (an offset before mdat)': _heif([
+          hevc, _HeifItem(2, 'Exif', [exif], shift: -60),
+        ]).bytes,
+        'Exif data in another file': _heif([
+          hevc, _HeifItem(2, 'Exif', [exif], dataReference: 1),
+        ]).bytes,
+        'Exif data built from another item': _heif([
+          hevc, _HeifItem(2, 'Exif', [exif], method: 2),
+        ]).bytes,
+        'Exif data in idat when there is no idat': _heif([
+          hevc, _HeifItem(2, 'Exif', [exif], method: 1),
+        ]).bytes,
+        'XMP that overlaps the Exif item': _heif([
+          hevc, _HeifItem(2, 'Exif', [exif]),
+          _HeifItem(3, 'mime', [_xmpPacket], shift: -8),
+        ]).bytes,
+      };
+      for (final MapEntry(key: name, value: bytes) in cases.entries) {
+        test(name, () {
+          expect(() => stripReportImageMetadata(bytes, ReportImageFormat.heic),
+              _throwsUnsupported);
+        });
+      }
+    });
   });
 }
