@@ -1,5 +1,6 @@
 -- Seed IDs use readable, hex-safe UUID prefixes (every literal must be valid
--- hex — issue #448): a… allergens, b… brands, c… products, e… pending_reviews.
+-- hex — issue #448): a… allergens, b… brands, c… products, d… community_insights,
+-- e… pending_reviews.
 
 -- Brands must come first (no foreign keys)
 insert into brands (id, name_he, name_en, trust_score) values
@@ -46,3 +47,9 @@ insert into pending_reviews (id, product_id, contributor_note, allergen_reports)
     null,
     '[{"allergen_id":"a0000000-0000-0000-0000-000000000003","status":"contains"},{"allergen_id":"a0000000-0000-0000-0000-000000000005","status":"may_contain"}]'::jsonb
   );
+
+-- Community hub insight cards (no foreign keys) — issue #614, copy from
+-- community-hub.md §6.2. Fixed timestamps keep goldens and E2E deterministic.
+insert into community_insights (id, type, title, body, published_at) values
+  ('d0000000-0000-0000-0000-000000000001', 'weekly_tip', 'טיפ השבוע', 'איך לקרוא תוויות של יצרנים בינלאומיים בצורה בטוחה ומדויקת.', '2026-12-21T00:00:00Z'),
+  ('d0000000-0000-0000-0000-000000000002', 'active_discussion', 'דיון פעיל', 'תחליפי חלב חדשים בשוק - האם הם בטוחים לאלרגיים לחלבון חלב?', '2026-12-21T00:00:00Z');
