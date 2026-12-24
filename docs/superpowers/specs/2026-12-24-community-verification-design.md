@@ -111,50 +111,50 @@ The pipeline picks `release:blocker` issues before all other work, after its CI 
 
 ### Wave 1: safe with today's data (start at once)
 
-| Key | Work | Size |
-| --- | --- | --- |
-| A1 | Products nobody checked show grey, never green | M |
-| A2 | Recent scans recompute the verdict (after A1) | M |
-| A3 | Remove the brand-trust ✓ from products | S |
-| A4 | Unknown barcode leads to "add product" with the barcode filled in | S |
-| A5 | Allergen catalog: the full list of 14 | M |
+| Key | Issue | Work | Size |
+| --- | --- | --- | --- |
+| A1 | #640 | Products nobody checked show grey, never green | M |
+| A2 | #641 | Recent scans recompute the verdict (after A1) | M |
+| A3 | #642 | Remove the brand-trust ✓ from products | S |
+| A4 | #643 | Unknown barcode leads to "add product" with the barcode filled in | S |
+| A5 | #644 | Allergen catalog: the full list of 14 | M |
 
 ### Wave 2: verification core
 
-| Key | Work | After | Size |
-| --- | --- | --- | --- |
-| B1 | Tables, columns, guards and RLS (§4.2) | † | M |
-| B2 | Functions: submit, propose, vote, apply, queue (§4.3) | B1 | M |
-| B3 | Email-code sign-in and in-place upgrade of the anonymous user | † | L |
-| B4 | Real photo upload (product and label) in the wizard | B2 | M |
-| B5 | Review queue on revisions, label photo beside the allergen list | B2, B4 | M |
-| B6 | "My contributions" and community counters on revisions | B2 | S |
-| B7 | Product page: check status, label photo, "matches the package?" ✓ | B2, B4 | M |
-| B8 | Product page: ✗ "what is wrong?" correction flow | B7 | M |
-| B9 | Community writes need a registered account; daily limits | B2, B3 | M |
-| B10 | In-app account deletion | B3 | M |
-| B11 | Drop `pending_reviews` and direct writes; abuse tests (#626) | B5, B6 | M |
-| B12 | Country, manufacturer and importer in search, product page and wizard | B2 | M |
-| B13 | Admin CLI and runbook: founders, merge, remove, restore, discontinue, revert | B2 | M |
-| B14 | E2E: two founders take a product from added to green, and a correction takes it back | B8, B9, B11 | M |
+| Key | Issue | Work | After | Size |
+| --- | --- | --- | --- | --- |
+| B1 | #645 | Tables, columns, guards and RLS (§4.2) | † | M |
+| B2 | #646 | Functions: submit, propose, vote, apply, queue (§4.3) | B1 | M |
+| B3 | #647 | Email-code sign-in and in-place upgrade of the anonymous user | † | L |
+| B4 | #648 | Real photo upload (product and label) in the wizard | B2 | M |
+| B5 | #649 | Review queue on revisions, label photo beside the allergen list | B2, B4 | M |
+| B6 | #650 | "My contributions" and community counters on revisions | B2 | S |
+| B7 | #651 | Product page: check status, label photo, "matches the package?" ✓ | A1, B2, B4 | M |
+| B8 | #652 | Product page: ✗ "what is wrong?" correction flow | B7 | M |
+| B9 | #653 | Community writes need a registered account; daily limits | B2, B3, B4 | M |
+| B10 | #654 | In-app account deletion | B1, B3 | M |
+| B11 | #626 | Drop `pending_reviews` and direct writes; abuse tests | B5, B6 | M |
+| B12 | #655 | Country, manufacturer and importer in search, product page and wizard | B5, B8 | M |
+| B13 | #656 | Admin CLI and runbook: founders, merge, remove, restore, discontinue, revert | B2 | M |
+| B14 | #657 | E2E: two founders take a product from added to green, and a correction takes it back | B8, B9, B11 | M |
 
 ### Wave 3: founder round (maintainer)
 
-| Key | Work | After |
-| --- | --- | --- |
-| M1 | Custom SMTP on the hosted project (the built-in sender allows 2 emails per hour) | – |
-| M2 | Founder round and release gate | B9–B14, M1, #631, #633, #635 |
+| Key | Issue | Work | After |
+| --- | --- | --- | --- |
+| M1 | #658 | Custom SMTP on the hosted project (the built-in sender allows 2 emails per hour) | – |
+| M2 | #659 | Founder round and release gate | B9–B14, M1, #631, #633, #635 |
 
 **Release gate (decided 2026-12-25; the 30-product spot check is proposed):** no open `release:blocker`, 300 checked products, no wrong allergen found in a spot check of 30 random checked products, 14 days of closed testing.
 
 ### Not needed for the release
 
-| Key | Work | Label |
-| --- | --- | --- |
-| C1 | Founder badge and real reputation instead of the per-session points | nice to have |
-| C2 | Remove the Open Food Facts importer (after PR #622) | internal |
-| C3 | Earning and losing reputation, so new users become trusted | post-launch |
-| #637 | Brand, manufacturer and importer as entities with trust | post-launch |
+| Key | Issue | Work | Label |
+| --- | --- | --- | --- |
+| C1 | #660 | Founder badge and real reputation instead of the per-session points | nice to have |
+| C2 | #661 | Remove the Open Food Facts importer (after PR #622) | internal |
+| C3 | #662 | Earning and losing reputation, so new users become trusted | post-launch |
+| – | #637 | Brand, manufacturer and importer as entities with trust | post-launch |
 
 C3 matters soon after launch: until it ships, only founders can turn a product green.
 
