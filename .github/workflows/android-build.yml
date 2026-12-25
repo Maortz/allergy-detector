@@ -13,7 +13,17 @@ on:
         type: string
         default: 'debug'
       flutter_version:
-        description: 'Flutter version (empty = latest stable)'
+        description: 'Flutter version (empty = 3.47.7, the version ci.yml pins)'
+        required: false
+        type: string
+        default: ''
+      supabase_url:
+        description: 'Supabase API URL baked into the APK (https:// for release). Empty = repository variable SUPABASE_URL'
+        required: false
+        type: string
+        default: ''
+      supabase_key:
+        description: 'Supabase publishable (anon) key, never the service-role key. Empty = repository variable SUPABASE_KEY'
         required: false
         type: string
         default: ''
@@ -40,12 +50,12 @@ jobs:
         uses: subosito/flutter-action@v2
         id: setup-flutter
         with:
-          flutter-version: ${{ inputs.flutter_version || '' }}
+          flutter-version: ${{ inputs.flutter_version || '3.47.7' }}
           channel: stable
           cache: true
 
       # Cache keys embed the Flutter version *resolved* by setup-flutter (concrete
-      # even when flutter_version is empty = latest stable), so dispatches on
+      # whatever flutter_version holds), so dispatches on
       # different SDKs never share pub/Gradle caches (#418). The `android-build-`
       # prefix keeps ci.yml's broad `pub-` / `gradle-<os>-` restore-keys from
       # falling back onto entries written here under another Flutter version.
@@ -70,22 +80,16 @@ jobs:
       - name: Flutter pub get
         run: flutter pub get
 
+      # Validates the inputs (a release needs an https backend; secret and
+      # service-role keys are refused) and bakes the backend in with
+      # --dart-define (#635).
       - name: Build APK
         env:
           BUILD_ID: ${{ inputs.build_id }}
           BUILD_TYPE: ${{ inputs.build_type }}
-        run: |
-          set -e
-          if [ "$BUILD_TYPE" = "release" ]; then
-            flutter build apk --release
-            SRC="build/app/outputs/flutter-apk/app-release.apk"
-          else
-            flutter build apk --debug
-            SRC="build/app/outputs/flutter-apk/app-debug.apk"
-          fi
-          mkdir -p build/dist
-          cp "$SRC" "build/dist/${BUILD_ID}.apk"
-          echo "APK: build/dist/${BUILD_ID}.apk ($(du -h "build/dist/${BUILD_ID}.apk" | cut -f1))"
+          SUPABASE_URL: ${{ inputs.supabase_url || vars.SUPABASE_URL }}
+          SUPABASE_KEY: ${{ inputs.supabase_key || vars.SUPABASE_KEY }}
+        run: ../scripts/ci/android-build-apk.sh
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
@@ -104,14 +108,27 @@ jobs:
             ~/.gradle/wrapper
           key: android-build-gradle-${{ runner.os }}-${{ steps.setup-flutter.outputs.VERSION }}-${{ hashFiles('app/android/**/*.gradle*', 'app/android/gradle/wrapper/gradle-wrapper.properties') }}
 
+      # Expressions go through env, never into the script (no injection). The
+      # key is never written.
       - name: Build summary
         if: always()
+        env:
+          BUILD_ID: ${{ inputs.build_id }}
+          BUILD_TYPE: ${{ inputs.build_type }}
+          JOB_STATUS: ${{ job.status }}
+          GRADLE_CACHE: ${{ steps.gradle-cache.outputs.cache-hit == 'true' && 'Hit' || 'Miss' }}
+          FLUTTER_VERSION: ${{ steps.setup-flutter.outputs.VERSION }}
+          SUPABASE_URL: ${{ inputs.supabase_url || vars.SUPABASE_URL }}
         run: |
-          echo "## Android Build Summary" >> $GITHUB_STEP_SUMMARY
-          echo "- **Build ID:** ${{ inputs.build_id }}" >> $GITHUB_STEP_SUMMARY
-          echo "- **Status:** ${{ job.status }}" >> $GITHUB_STEP_SUMMARY
-          echo "- **Build Type:** ${{ inputs.build_type }}" >> $GITHUB_STEP_SUMMARY
-          echo "- **Gradle Cache:** ${{ steps.gradle-cache.outputs.cache-hit == 'true' && 'Hit' || 'Miss' }}" >> $GITHUB_STEP_SUMMARY
-          if [ -f "build/dist/${{ inputs.build_id }}.apk" ]; then
-            echo "- **APK Size:** $(du -h "build/dist/${{ inputs.build_id }}.apk" | cut -f1)" >> $GITHUB_STEP_SUMMARY
-          fi
+          {
+            echo "## Android Build Summary"
+            echo "- **Build ID:** $BUILD_ID"
+            echo "- **Status:** $JOB_STATUS"
+            echo "- **Build Type:** $BUILD_TYPE"
+            echo "- **Flutter:** $FLUTTER_VERSION"
+            echo "- **Backend:** ${SUPABASE_URL:-none}"
+            echo "- **Gradle Cache:** $GRADLE_CACHE"
+            if [ -f "build/dist/$BUILD_ID.apk" ]; then
+              echo "- **APK Size:** $(du -h "build/dist/$BUILD_ID.apk" | cut -f1)"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
