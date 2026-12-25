@@ -19,8 +19,10 @@ tab 4 (see §7.1).
 
 **Exit paths:**
 - Back arrow / system-back → returns to the screen that opened the drawer.
-- "התנתק מהחשבון" logout button → clears local profile and navigates to
-  onboarding or a signed-out state.
+- "התנתק מהחשבון" logout button → a signed-in account signs out to a guest
+  session and keeps the local profile (#647); a guest's logout clears the local
+  profile and returns to onboarding (§5.6).
+- "התחברות" on the account card → the sign-in screen (sign-in.md).
 - Any menu row → navigates to the corresponding sub-screen (manage allergies,
   app preferences, contribution history, help center, about).
 
@@ -43,6 +45,11 @@ The canonical 390 pt logical-pixel width is assumed (2× density).
 │    Email: israel.i@example.com (Inter)  │
 │    Scan-count chip (hidden until §7.3)  │
 │    "ערוך פרופיל" text button            │
+├─────────────────────────────────────────┤
+│  Account card (≈ 120 pt, #647, §4.5)    │
+│    Icon tile · "חשבון" · subtitle       │
+│    Guest: "התחברות" button              │
+│    Signed in: the account's email (LTR) │
 ├─────────────────────────────────────────┤
 │  Product-filter section (≈ 112 pt)      │
 │    Section label: רמת סינון מוצרים      │
@@ -80,6 +87,7 @@ body (the screen is taller than the viewport).
 | 4 | Settings menu row (icon + label + chevron) | — | Yes — §4.3 |
 | 5 | Logout button | — | Yes — §4.4 |
 | 6 | Bottom navigation bar | see _components-glossary.md#bottom-nav | No — shared (delta noted §7.2) |
+| 7 | Account card (guest: "התחברות"; signed in: the account's email) | — | Yes — §4.5 |
 
 No `status-pill`, `allergen-chip`, `primary-button`, or `wizard-chrome` appear
 on this screen.
@@ -238,7 +246,31 @@ bottom nav.
 - Pressed state: background `#FEE2E2`.
 - Tapping triggers a confirmation dialog before clearing the local profile
   (SharedPreferences `has_completed_onboarding = false`, allergen IDs cleared)
-  and navigating to `OnboardingScreen`.
+  and navigating to `OnboardingScreen`. For a signed-in account (#647) confirming signs out to a new guest session instead: the local profile is kept, Settings stays open and shows "התנתקת מהחשבון. הפרופיל נשמר במכשיר.". The drawer and admin logouts follow the same rule (performLogout).
+
+### 4.5 Account card (#647)
+
+Sits between the profile block (or its loading skeleton) and the
+product-filter section. No Stitch art: built from the filter section's tokens.
+
+- Container: `colorScheme.surfaceContainerLowest`, radius 16, the same soft
+  shadow as the filter section, 16 pt padding.
+- Header row: 40 pt icon tile (`primaryContainer`, radius 8) with
+  `Icons.account_circle` in `primary`; title "חשבון" (`labelBold`,
+  `onSurface`).
+- Guest: subtitle "גולשים כאורח. התחברות עם קוד במייל שומרת את התרומות שלך בכל
+  מכשיר." (`labelSm`, `onSurfaceVariant`), then a full-width
+  `FilledButton.icon` (`Icons.login`, label "התחברות", min height 48, radius
+  12) with id `AppKeys.settingsSignIn`. Tap → `requireSignIn` → the sign-in
+  screen (sign-in.md); on success Settings shows the toast "התחברת בהצלחה".
+- Signed in: subtitle "החשבון מחובר לכתובת" and the account's address below it
+  (`bodyMdBold`, `onSurface`, LTR). The address comes only from
+  `AccountAuth.registeredEmail`; the profile block's local `email` (§4.1) is
+  unrelated.
+- The card follows every auth change (sign-in, sign-out) while Settings is
+  open. It never contains "התנתק מהחשבון" (that label stays unique to §4.4).
+- Hidden when no `AccountAuth` is wired (widget tests only; the app always
+  wires one when Supabase is initialised).
 
 ---
 
@@ -285,7 +317,7 @@ bottom nav.
   - Actions (RTL row):
     - "ביטול" — `TextButton`, `#374151`.
     - "התנתק" — `TextButton`, `#DC2626`.
-- Confirming "התנתק" clears local profile data and navigates to onboarding.
+- Confirming "התנתק" clears local profile data and navigates to onboarding. For a signed-in account (#647) confirming signs out to a new guest session instead: the local profile is kept, Settings stays open and shows "התנתקת מהחשבון. הפרופיל נשמר במכשיר.". The drawer and admin logouts follow the same rule (performLogout).
 
 ### 5.7 Error / no-profile state
 - If `UserProfile` is null or not yet loaded, the profile block shows skeleton
@@ -327,10 +359,13 @@ emits updates via `ValueChanged<UserProfile> onProfileChanged`.
   list as a constructor parameter and passes it to the allergen-management
   sub-screen.
 
-### 6.4 No authentication / no server writes
-- MVP has no authentication. There is no Supabase user record to update.
-- All writes are to SharedPreferences only.
-- "התנתק" (logout) means clearing local preferences, not an OAuth signout.
+### 6.4 Account (#647)
+- Every install has an anonymous Supabase session.
+- A guest may sign in with an email code (sign-in.md); a new address keeps the
+  same user id (the anonymous user is upgraded in place).
+- The profile stays in SharedPreferences in every case: sign-in and sign-out
+  never touch it.
+- Logout per §5.6.
 
 ### 6.5 Controller pattern
 - `SettingsScreen` is a `StatefulWidget`.

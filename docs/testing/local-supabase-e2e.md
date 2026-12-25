@@ -99,3 +99,21 @@ supabase --workdir /tmp/e2e-stack stop --no-backup
 ```
 
 The copy's API is then on `http://127.0.0.1:55321` (on Android: `just adb-reverse <serial> 55321`), and the parity check targets `supabase_db_allergy-detector-scratch`.
+
+## Email sign-in against the mail catcher (#647)
+
+`scripts/auth/check-email-otp.sh` sends the same auth requests as the app's `AuthService` and reads the codes from the stack's mail catcher (Mailpit; the Inbucket API as a fallback). It prints one line per check and never prints a token or a code:
+
+- `OK 1` a guest's email change is not applied before the code (fails when `[auth.email] enable_confirmations = false`)
+- `OK 2` a wrong code is refused
+- `OK 3` a resent code upgrades the same guest in place (same user id)
+- `OK 4` a second guest using that address signs in to the existing account
+- `OK 5` the sign-in route never creates an account
+
+It creates users, so run it on a scratch stack, never on a shared one: a `SUPABASE_WORKDIR`-style copy with its own `project_id` and ports (see "Isolated stack" above; raise `[auth.rate_limit] email_sent` in the copy, since the check sends several emails), stopped with `--no-backup` afterwards. It refuses any non-local URL.
+
+```bash
+supabase status -o env --workdir <scratch> | scripts/auth/check-email-otp.sh
+```
+
+`MAIL_URL` overrides the mail catcher URL. For manual tries, run the app with `flutter run --dart-define-from-file=e2e.env.json`, sign in from Settings → "התחברות", and read the code in the mail catcher UI at the stack's `[inbucket]` port (54324 by default).
