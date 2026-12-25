@@ -1,6 +1,7 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../models/product.dart';
 import 'auth_service.dart';
+import 'product_photo_url.dart';
 
 /// Thrown by [ProductService.addProduct] when no Supabase session can be
 /// established before the submit (PR #623 review, issue #175).
@@ -143,7 +144,7 @@ class ProductService {
       barcode: product['barcode'] as String?,
       brandId: product['brand_id'] as String?,
       brandNameHe: product['brand_name_he'] as String?,
-      imageUrl: product['image_url'] as String?,
+      imageUrl: resolveProductImageUrl(product['image_url'] as String?),
       ingredients: product['ingredients'] as String?,
       isKosher: product['is_kosher'] as bool? ?? false,
       isArchived: product['is_archived'] as bool? ?? false,

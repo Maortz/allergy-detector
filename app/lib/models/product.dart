@@ -1,3 +1,5 @@
+import '../services/product_photo_url.dart';
+
 class Product {
   final String id;
   final String nameHe;
@@ -49,7 +51,7 @@ class Product {
       barcode: json['barcode'] as String?,
       brandId: json['brand_id'] as String?,
       brandNameHe: json['brands']?['name_he'] as String?,
-      imageUrl: json['image_url'] as String?,
+      imageUrl: resolveProductImageUrl(json['image_url'] as String?),
       ingredients: json['ingredients'] as String?,
       isKosher: json['is_kosher'] as bool? ?? false,
       isArchived: json['is_archived'] as bool? ?? false,
