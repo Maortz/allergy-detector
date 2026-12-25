@@ -34,6 +34,8 @@ class ProductCard extends StatelessWidget {
         return context.colors.cautionText;
       case AllergenStatus.safe:
         return context.colors.safeText;
+      case AllergenStatus.unchecked:
+        return context.colors.uncheckedText;
     }
   }
 
@@ -45,6 +47,8 @@ class ProductCard extends StatelessWidget {
         return 'זהירות';
       case AllergenStatus.safe:
         return 'בטוח';
+      case AllergenStatus.unchecked:
+        return ProductVerdict.uncheckedLabel;
     }
   }
 
@@ -56,6 +60,8 @@ class ProductCard extends StatelessWidget {
         return Icons.warning;
       case AllergenStatus.safe:
         return Icons.check_circle;
+      case AllergenStatus.unchecked:
+        return Icons.help;
     }
   }
 
@@ -211,6 +217,8 @@ class ProductCard extends StatelessWidget {
         return context.colors.cautionText;
       case AllergenStatus.avoid:
         return context.colors.avoidText;
+      case AllergenStatus.unchecked:
+        return context.colors.uncheckedText;
     }
   }
 

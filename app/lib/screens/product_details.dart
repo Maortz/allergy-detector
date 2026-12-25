@@ -4,6 +4,7 @@ import '../core/app_keys.dart';
 import '../core/app_services_scope.dart';
 import '../models/allergen.dart';
 import '../models/product.dart';
+import '../models/product_verdict.dart';
 import '../models/user_profile.dart';
 import '../services/favorites_service.dart';
 import '../services/feedback_service.dart';
@@ -52,10 +53,13 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
   /// The user's monitored allergens resolved to catalog entries, in catalog
   /// order for a stable layout. Empty when no catalog is plumbed in or in the
   /// avoid state (SF5 covers the Safe/Caution states — the avoid banner and
-  /// detected-allergen section already communicate the hazard there).
-  List<Allergen> _monitoredAllergens() {
-    if (widget.allergenCatalog.isEmpty) return const [];
-    if (_computeStatus(product, userProfile) == AllergenStatus.avoid) {
+  /// detected-allergen section already communicate the hazard there). Also
+  /// empty on an unverified product: the "אלרגנים שנבדקו" heading claims a
+  /// check, so it appears only on a verified product (#640).
+  List<Allergen> _monitoredAllergens(AllergenStatus status) {
+    if (widget.allergenCatalog.isEmpty ||
+        !product.verified ||
+        status == AllergenStatus.avoid) {
       return const [];
     }
     final monitoredIds = userProfile.selectedAllergenIds;
@@ -112,11 +116,12 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final appColors = context.colors;
-    final status = _computeStatus(product, userProfile);
+    // The only verdict source (#640): UserProfile.verdictFor decides.
+    final status = userProfile.statusFor(product);
     final isFavorite = _isFavorite ?? false;
     // Resolve the monitored allergens once — both the section guard below and
     // the section builder need it, and each call rescans the whole catalog.
-    final monitoredAllergens = _monitoredAllergens();
+    final monitoredAllergens = _monitoredAllergens(status);
 
     return Directionality(
       textDirection: TextDirection.rtl,
@@ -246,7 +251,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                     ],
                     if (product.ingredients != null) ...[
                       const SizedBox(height: AppSpacing.lg),
-                      _buildIngredientsSection(),
+                      _buildIngredientsSection(status),
                     ],
                     const SizedBox(height: AppSpacing.lg),
                     _buildFeedbackRow(),
@@ -265,16 +270,31 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
   /// Status indicator below the app bar.
   ///
   /// Per glossary `#status-pill` + DD-1: only the **avoid** state uses a
-  /// full-width solid-red banner; safe and caution use a compact inline pill
-  /// (the fixed verdict label, DD-3) followed by separate adjacent text.
+  /// full-width solid-red banner; safe, caution and unchecked (DD-20) use a
+  /// compact inline pill (the fixed verdict label, DD-3) followed by separate
+  /// adjacent text.
   Widget _buildStatusIndicator(AllergenStatus status) {
     if (status == AllergenStatus.avoid) return _buildAvoidBanner();
 
     final appColors = context.colors;
-    final (label, adjacent) = switch (status) {
-      AllergenStatus.caution => ('זהירות', 'עלול להכיל אלרגנים'),
-      AllergenStatus.safe => ('בטוח', 'ללא אלרגנים עבורך'),
-      AllergenStatus.avoid => ('', ''), // unreachable — handled above
+    final (label, adjacent, adjacentColor) = switch (status) {
+      AllergenStatus.caution => (
+          'זהירות',
+          'עלול להכיל אלרגנים',
+          appColors.cautionText,
+        ),
+      AllergenStatus.safe => (
+          'בטוח',
+          'ללא אלרגנים עבורך',
+          appColors.safeText,
+        ),
+      AllergenStatus.unchecked => (
+          ProductVerdict.uncheckedLabel,
+          ProductVerdict.uncheckedPageNote,
+          appColors.uncheckedText,
+        ),
+      // Unreachable — handled above.
+      AllergenStatus.avoid => ('', '', appColors.avoidText),
     };
 
     return Padding(
@@ -292,11 +312,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
           Flexible(
             child: Text(
               adjacent,
-              style: AppTypography.bodyXs.copyWith(
-                color: status == AllergenStatus.caution
-                    ? appColors.cautionText
-                    : appColors.safeText,
-              ),
+              style: AppTypography.bodyXs.copyWith(color: adjacentColor),
             ),
           ),
         ],
@@ -414,9 +430,8 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
     );
   }
 
-  Widget _buildIngredientsSection() {
+  Widget _buildIngredientsSection(AllergenStatus status) {
     final colorScheme = Theme.of(context).colorScheme;
-    final status = _computeStatus(product, userProfile);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.end,
       children: [
@@ -476,10 +491,10 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
   /// Splits [text] into [TextSpan]s, colouring any substring that matches a
   /// monitored allergen's Hebrew name. Avoid → `context.colors.avoid` bold for
   /// `contains ∩ user`; caution → `context.colors.cautionHighlight` bold for
-  /// `mayContain ∩ user`; safe → no highlight. Case-insensitive verbatim
-  /// substring match per product-details-safe §7.8.
+  /// `mayContain ∩ user`; safe and unchecked → no highlight. Case-insensitive
+  /// verbatim substring match per product-details-safe §7.8.
   List<TextSpan> _highlightIngredients(String text, AllergenStatus status) {
-    if (status == AllergenStatus.safe) {
+    if (status != AllergenStatus.avoid && status != AllergenStatus.caution) {
       return [TextSpan(text: text)];
     }
 
@@ -678,21 +693,6 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
         AppToast.error(context, 'שגיאה לא צפויה. נסה שוב.');
     }
   }
-
-  AllergenStatus _computeStatus(Product product, UserProfile profile) {
-    final userAllergenIds = profile.selectedAllergenIds;
-    for (final a in product.containsAllergens) {
-      if (userAllergenIds.contains(a.allergenId)) {
-        return AllergenStatus.avoid;
-      }
-    }
-    for (final a in product.mayContainAllergens) {
-      if (userAllergenIds.contains(a.allergenId)) {
-        return AllergenStatus.caution;
-      }
-    }
-    return AllergenStatus.safe;
-  }
 }
 
 /// Neutral placeholder shown in the hero-image slot when the product has no
@@ -728,7 +728,7 @@ class _ProductImagePlaceholder extends StatelessWidget {
 }
 
 /// Compact inline status pill — glossary `#status-pill`.
-/// Safe/caution variants only (avoid uses the full-width banner). Radius 20,
+/// Safe/caution/unchecked variants (avoid uses the full-width banner). Radius 20,
 /// `EdgeInsets.symmetric(horizontal: 12, vertical: 4)` per DD-17, 16 pt icon,
 /// 4 pt gap, fixed verdict label (DD-3).
 class _StatusPill extends StatelessWidget {
@@ -750,6 +750,11 @@ class _StatusPill extends StatelessWidget {
           appColors.cautionBackground,
           appColors.cautionText,
           Icons.info,
+        ),
+      AllergenStatus.unchecked => (
+          appColors.uncheckedBackground,
+          appColors.uncheckedText,
+          Icons.help,
         ),
       // Avoid never reaches the pill — fall back to caution styling defensively.
       AllergenStatus.avoid => (

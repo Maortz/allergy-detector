@@ -12,10 +12,12 @@ enum ProductFilterLevel {
   /// Show everything — including products tagged "avoid".
   showAll('avoid_only'),
 
-  /// Show safe + caution; hide "avoid" products. Default.
+  /// Show safe + caution; hide "avoid" products; unchecked stays visible.
+  /// Default.
   cautionAndAbove('caution_and_above'),
 
-  /// Show only fully-safe products; hide both "caution" and "avoid".
+  /// Show only checked, fully-safe products; hides caution, avoid and
+  /// unchecked.
   safeOnly('safe_only');
 
   const ProductFilterLevel(this.storageValue);
@@ -124,7 +126,10 @@ class UserProfile {
 
   /// The safety verdict for [product] plus the first matched selected
   /// allergen, in the product's own list order (active-search-results §6.4).
-  /// Any `contains` match wins over `may_contain`.
+  /// Any `contains` match wins over `may_contain`. With no match, a checked
+  /// product (`Product.verified`) is Safe and an unchecked one is Unchecked
+  /// (#640). This is the only place that decides the verdict, including
+  /// unchecked.
   ProductVerdict verdictFor(Product product) {
     for (final a in product.containsAllergens) {
       if (selectedAllergenIds.contains(a.allergenId)) {
@@ -136,6 +141,9 @@ class UserProfile {
         return ProductVerdict.caution(a.allergenNameHe);
       }
     }
-    return const ProductVerdict.safe();
+    // Warnings never depend on checking; only green does (#640).
+    return product.verified
+        ? const ProductVerdict.safe()
+        : const ProductVerdict.unchecked();
   }
 }
