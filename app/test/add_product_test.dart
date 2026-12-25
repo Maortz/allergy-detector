@@ -376,11 +376,11 @@ void main() {
       find.byType(AddProductWizard),
     );
     state.handleBarcodeScan(
-      const BarcodeCapture(barcodes: [Barcode(rawValue: '7290000000001')]),
+      const BarcodeCapture(barcodes: [Barcode(rawValue: '7290000000015')]),
     );
     await tester.pump();
 
-    expect(find.text('7290000000001'), findsOneWidget);
+    expect(find.text('7290000000015'), findsOneWidget);
   });
 
   // Issue #330: the step-2 "דילוג והזנה ידנית" link must do something distinct

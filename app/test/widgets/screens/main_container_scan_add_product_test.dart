@@ -20,7 +20,7 @@ Future<void> _settle(WidgetTester tester) async {
   }
 }
 
-const _barcode = '7290000000099';
+const _barcode = '7290000000091';
 
 Future<MainContainerState> _pumpOnScanTab(WidgetTester tester) async {
   await tester.pumpWidget(MaterialApp(
