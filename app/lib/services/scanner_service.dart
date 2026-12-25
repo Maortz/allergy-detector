@@ -46,6 +46,9 @@ final class GalleryScanFound extends GalleryScanResult {
 /// releases the claim, which resumes (restarts) the scanner below if its
 /// camera was live before it was suspended.
 ///
+/// The owning screen reports its visibility through [setVisible], so the
+/// camera runs only while that screen is on screen (#681).
+///
 /// Ordering in [dispose] is load-bearing: the controller is disposed **first**
 /// and the claim released **second**. `MobileScannerController.dispose()`
 /// takes the platform-session lock synchronously, so the resumed controller's
@@ -77,6 +80,11 @@ class ScannerService implements CameraSessionClient {
   /// Whether the camera was live (or starting) when suspended, so it should
   /// be restarted when the camera is handed back.
   bool _resumeOnRelease = false;
+
+  /// Whether the screen that owns this scanner is visible (#681). Starts true
+  /// so a scanner that never calls [setVisible] (Add Product) behaves as
+  /// before.
+  bool _visible = true;
 
   static MobileScannerController _defaultControllerFactory() =>
       MobileScannerController(
@@ -164,7 +172,7 @@ class ScannerService implements CameraSessionClient {
   /// camera owner suspended — synchronously, before this screen's
   /// [MobileScanner] mounts and starts.
   Future<void> initialize() async {
-    _controller = _controllerFactory()..addListener(_enforceSuspension);
+    _controller = _controllerFactory()..addListener(_enforceCameraState);
     _suspended = false;
     _coordinator.acquire(this);
     // Note: the controller starts automatically when a MobileScanner widget
@@ -177,6 +185,39 @@ class ScannerService implements CameraSessionClient {
   Future<void> restart() {
     _disposeController();
     return initialize();
+  }
+
+  /// Reports whether the screen that owns this scanner is visible (#681).
+  ///
+  /// `false` stops the camera and keeps it stopped on hand-back. `true`
+  /// restarts a camera that has been started before
+  /// (`controller.value.isInitialized`), never a never-started one: that
+  /// first start is `MobileScanner`'s autoStart. While another scanner owns
+  /// the camera it starts nothing and only sets whether the coordinator's
+  /// resume restarts it. A scanner that never calls this behaves as before.
+  Future<void> setVisible(bool visible) async {
+    _visible = visible;
+    final controller = _controller;
+    if (controller == null) return;
+    final state = controller.value;
+    if (_suspended) {
+      // Another scanner owns the camera: only decide whether the hand-back
+      // restarts this one (#420 ordering is kept).
+      _resumeOnRelease = visible && state.isInitialized;
+      return;
+    }
+    if (!visible) {
+      await controller.stop();
+      return;
+    }
+    // The first start belongs to MobileScanner's autoStart: a controller no
+    // MobileScanner has started yet is left alone.
+    if (!state.isInitialized || state.isRunning || state.isStarting) return;
+    try {
+      await controller.start();
+    } on MobileScannerException catch (e) {
+      debugPrint('ScannerService: camera start failed: $e');
+    }
   }
 
   @override
@@ -206,15 +247,18 @@ class ScannerService implements CameraSessionClient {
     }
   }
 
-  /// Controller listener: a start that was in flight when we were suspended
-  /// (stop() was a no-op then) is stopped the moment it lands.
-  void _enforceSuspension() {
+  /// Controller listener: a start that was in flight when this scanner was
+  /// suspended or hidden (stop() was a no-op then) is stopped the moment it
+  /// lands.
+  void _enforceCameraState() {
     final controller = _controller;
-    if (!_suspended || controller == null || !controller.value.isRunning) {
-      return;
+    if (controller == null || !controller.value.isRunning) return;
+    if (_suspended) {
+      _resumeOnRelease = _visible;
+      unawaited(controller.stop());
+    } else if (!_visible) {
+      unawaited(controller.stop());
     }
-    _resumeOnRelease = true;
-    unawaited(controller.stop());
   }
 
   void _disposeController() {
@@ -222,7 +266,7 @@ class ScannerService implements CameraSessionClient {
     _controller = null;
     _resumeOnRelease = false;
     if (controller == null) return;
-    controller.removeListener(_enforceSuspension);
+    controller.removeListener(_enforceCameraState);
     unawaited(controller.dispose());
   }
 

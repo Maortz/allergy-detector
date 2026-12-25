@@ -117,4 +117,80 @@ void main() {
     expect(scanController.startCalls, 1,
         reason: 'restart must not hand the camera back to the Scan tab');
   });
+
+  group('setVisible (#681)', () {
+    test('hiding stops the camera and showing starts it again', () async {
+      final scanController = FakeScannerController();
+      final scan = serviceFor(scanController);
+      await scan.initialize();
+      await scanController.start(); // MobileScanner autoStart
+
+      await scan.setVisible(false);
+      expect(scanController.value.isRunning, isFalse);
+
+      await scan.setVisible(true);
+      expect(scanController.value.isRunning, isTrue);
+      expect(scanController.startCalls, 2);
+    });
+
+    test('showing leaves a never-started camera to MobileScanner autoStart',
+        () async {
+      final scanController = FakeScannerController();
+      final scan = serviceFor(scanController);
+      await scan.initialize();
+
+      await scan.setVisible(true);
+      expect(scanController.startCalls, 0);
+    });
+
+    test('a scanner hidden while another owns the camera is not resumed on '
+        'hand-back', () async {
+      final scanController = FakeScannerController();
+      final scan = serviceFor(scanController);
+      await scan.initialize();
+      await scanController.start();
+      final add = serviceFor(FakeScannerController());
+      await add.initialize();
+
+      await scan.setVisible(false);
+      add.dispose();
+      await Future<void>.delayed(Duration.zero);
+
+      expect(scanController.value.isRunning, isFalse);
+      expect(scanController.startCalls, 1);
+    });
+
+    test('a scanner shown again while another owns the camera resumes on '
+        'hand-back', () async {
+      final scanController = FakeScannerController();
+      final scan = serviceFor(scanController);
+      await scan.initialize();
+      await scanController.start();
+      await scan.setVisible(false); // e.g. the not-found sheet covers Scan
+      final add = serviceFor(FakeScannerController());
+      await add.initialize();
+
+      await scan.setVisible(true); // wizard pop starts: Scan is top again
+      expect(scanController.value.isRunning, isFalse,
+          reason: 'the wizard still owns the camera until it is disposed');
+
+      add.dispose();
+      await Future<void>.delayed(Duration.zero);
+      expect(scanController.value.isRunning, isTrue);
+      expect(scanController.startCalls, 2);
+    });
+
+    test('a start that lands while hidden is stopped', () async {
+      final scanController = FakeScannerController();
+      final scan = serviceFor(scanController);
+      await scan.initialize();
+      scanController.beginStart();
+
+      await scan.setVisible(false);
+      scanController.completeStart(); // platform start finishes late
+      await Future<void>.delayed(Duration.zero);
+
+      expect(scanController.value.isRunning, isFalse);
+    });
+  });
 }
