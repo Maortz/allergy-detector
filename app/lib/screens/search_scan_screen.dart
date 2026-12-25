@@ -13,12 +13,13 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../models/allergen.dart';
 import '../models/recent_scan.dart';
 import '../models/user_profile.dart';
+import '../services/barcode_lookup.dart';
 import '../services/product_service.dart';
-import '../services/search_cache.dart';
 import '../services/scan_history_service.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_typography.dart';
+import '../widgets/barcode_not_found_sheet.dart';
 import '../widgets/e2e_target.dart';
 import '../widgets/search_input.dart';
 import '../widgets/state_view.dart';
@@ -63,6 +64,10 @@ class SearchScanScreen extends StatefulWidget {
 
   final ValueChanged<UserProfile>? onProfileUpdated;
 
+  /// Opens the add-product wizard for a barcode the catalog lacks (#643,
+  /// search-scan.md §7.9). Null hides the sheet's "הוספת המוצר" action.
+  final ValueChanged<String>? onAddProduct;
+
   /// Height of the full-bleed camera viewfinder (search-scan.md §2 "~320 pt",
   /// SS5). Fixed, so wide screens keep the sections below in view (#470).
   static const double viewfinderHeight = 320;
@@ -86,6 +91,7 @@ class SearchScanScreen extends StatefulWidget {
     this.mobileScannerBuilder,
     this.recentScans,
     this.onScanRecorded,
+    this.onAddProduct,
   });
 
   @override
@@ -105,6 +111,9 @@ class SearchScanScreenState extends State<SearchScanScreen>
   /// (e.g. in widget tests mounting this screen or any [MainContainer]).
   ProductService? _productService;
   bool _scanBusy = false;
+
+  /// Cache → catalog barcode resolution (#643); a failed lookup throws.
+  late final BarcodeLookup _barcodeLookup;
 
   ProductService get _resolvedProductService =>
       _productService ??= ProductService(Supabase.instance.client);
@@ -151,6 +160,10 @@ class SearchScanScreenState extends State<SearchScanScreen>
     super.initState();
     _services = AppServicesScope.of(context);
     _productService = widget.productService;
+    // The closure keeps the Supabase client lazy (see _productService).
+    _barcodeLookup = BarcodeLookup(
+      fetch: (code) => _resolvedProductService.searchProduct(code),
+    );
 
     if (!kIsWeb && _services.cameraEnabled) {
       // Use injected service (tests) or create a fresh one (production).
@@ -201,7 +214,9 @@ class SearchScanScreenState extends State<SearchScanScreen>
   /// [MobileScanner.onDetect] would in production, so tests can exercise the
   /// scan → product-details → history-record path without real camera
   /// hardware. Tests obtain the state via
-  /// `tester.state<SearchScanScreenState>(...)` and call this directly.
+  /// `tester.state<SearchScanScreenState>(...)` and call this directly. The
+  /// future completes only after a pushed details route pops or the
+  /// not-found sheet closes.
   @visibleForTesting
   Future<void> handleBarcodeScan(BarcodeCapture capture) =>
       _handleBarcodeScan(capture);
@@ -212,43 +227,34 @@ class SearchScanScreenState extends State<SearchScanScreen>
     final now = _services.clock.now();
     setState(() => _scanBusy = true);
     try {
-      // Serve from the barcode cache first; on a miss, hit Supabase and cache
-      // the result so a repeat scan of the same product skips the round-trip
-      // (issue #81). A "not found" is left uncached on purpose.
-      var product = await SearchCache.loadBarcode(barcode, now: now);
-      if (product == null) {
-        product = await _resolvedProductService.searchProduct(barcode);
-        if (product != null) {
-          await SearchCache.saveBarcode(barcode, product, now: now);
-        }
-      }
+      // Barcode cache first, then the catalog (issue #81). A failed lookup
+      // throws into the catch below, never into the not-found branch (#643).
+      final result = await _barcodeLookup.lookup(barcode, now: now);
       if (!mounted) return;
-      final resolved = product;
-      if (resolved != null) {
-        // Resolving a scanned barcode to its details is a "scan" event for
-        // history purposes (#134) — mirrors the search → details path in
-        // SearchScreenContent.
-        await ScanHistoryService.record(
-          resolved,
-          widget.userProfile,
-          now: now,
-        );
-        if (!mounted) return;
-        widget.onScanRecorded?.call();
-        await Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (_) => ProductDetailsScreen(
-              product: resolved,
-              userProfile: widget.userProfile,
-              allergenCatalog: widget.allergens,
+      switch (result) {
+        case BarcodeFound(:final product):
+          // Resolving a scanned barcode to its details is a "scan" event for
+          // history purposes (#134) — mirrors the search → details path in
+          // SearchScreenContent.
+          await ScanHistoryService.record(
+            product,
+            widget.userProfile,
+            now: now,
+          );
+          if (!mounted) return;
+          widget.onScanRecorded?.call();
+          await Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (_) => ProductDetailsScreen(
+                product: product,
+                userProfile: widget.userProfile,
+                allergenCatalog: widget.allergens,
+              ),
             ),
-          ),
-        );
-      } else {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('מוצר לא נמצא במאגר')),
-        );
+          );
+        case BarcodeNotFound():
+          await _offerToAddProduct(barcode);
       }
     } catch (e, st) {
       debugPrint('barcode scan ($barcode) failed: $e\n$st');
@@ -260,6 +266,20 @@ class SearchScanScreenState extends State<SearchScanScreen>
     } finally {
       if (mounted) setState(() => _scanBusy = false);
     }
+  }
+
+  /// Not-found sheet for [barcode] (#643, search-scan.md §7.9). Awaited by
+  /// [_handleBarcodeScan], so [_scanBusy] keeps repeat detections of the same
+  /// barcode out while the sheet is open.
+  Future<void> _offerToAddProduct(String barcode) async {
+    final onAddProduct = widget.onAddProduct;
+    final action = await showBarcodeNotFoundSheet(
+      context,
+      barcode: barcode,
+      canAddProduct: onAddProduct != null,
+    );
+    if (!mounted) return;
+    if (action == BarcodeNotFoundAction.addProduct) onAddProduct?.call(barcode);
   }
 
   @override

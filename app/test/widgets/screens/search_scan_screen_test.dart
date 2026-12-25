@@ -22,6 +22,7 @@ import 'package:app/services/scan_history_service.dart';
 import 'package:app/services/scanner_service.dart';
 import 'package:app/theme/app_colors.dart';
 import 'package:app/theme/app_theme.dart';
+import 'package:app/widgets/barcode_not_found_sheet.dart';
 import '../../helpers/fake_scanner_controller.dart';
 import '../../helpers/test_fixtures.dart';
 
@@ -29,7 +30,7 @@ import '../../helpers/test_fixtures.dart';
 /// Supabase backend. Mirrors the [ProductService] fake used in
 /// add_product_submit_test.dart.
 class _FakeProductService extends ProductService {
-  _FakeProductService({this.product})
+  _FakeProductService({this.product, this.error})
       : super(SupabaseClient(
           'http://localhost',
           'anon-key',
@@ -37,11 +38,18 @@ class _FakeProductService extends ProductService {
         ));
 
   final Product? product;
+
+  /// When non-null, [searchProduct] throws it (a failed lookup, #643).
+  final Object? error;
   String? lastBarcode;
+  int calls = 0;
 
   @override
   Future<Product?> searchProduct(String barcode) async {
+    calls++;
     lastBarcode = barcode;
+    final error = this.error;
+    if (error != null) throw error;
     return product;
   }
 }
@@ -93,6 +101,7 @@ void main() {
       ProductService? productService,
       ThemeData? theme,
       AppServices? services,
+      ValueChanged<String>? onAddProduct,
     }) {
       final app = MaterialApp(
         theme: theme,
@@ -106,6 +115,7 @@ void main() {
             recentScans: recentScans,
             scannerService: scannerService,
             productService: productService,
+            onAddProduct: onAddProduct,
           ),
         ),
       );
@@ -114,6 +124,12 @@ void main() {
       return services == null
           ? app
           : AppServicesScope(services: services, child: app);
+    }
+
+    // Sheet open/close animation; never pumpAndSettle here (laser).
+    Future<void> pumpSheet(WidgetTester tester) async {
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
     }
 
     testWidgets('displays search input with Hebrew hint', (tester) async {
@@ -370,7 +386,8 @@ void main() {
 
         expect(controller.analyzedPath, 'gallery/barcode.jpg');
         expect(productService.lastBarcode, '7290000000001');
-        expect(find.text('מוצר לא נמצא במאגר'), findsOneWidget);
+        expect(find.byType(BarcodeNotFoundSheet), findsOneWidget);
+        expect(find.text('7290000000001'), findsOneWidget);
       });
 
       testWidgets('a gallery image without a barcode shows a toast (SS4)',
@@ -684,17 +701,132 @@ void main() {
         final state = tester.state<SearchScanScreenState>(
           find.byType(SearchScanScreen),
         );
-        // No navigation on the not-found path, so this future does complete.
-        await state.handleBarcodeScan(
+        // The future waits for the not-found sheet, so drive frames instead.
+        unawaited(state.handleBarcodeScan(
           const BarcodeCapture(
             barcodes: [Barcode(rawValue: '0000000000000')],
           ),
+        ));
+        await pumpSheet(tester);
+
+        // Not found opens the #643 sheet and records nothing.
+        expect(find.byType(BarcodeNotFoundSheet), findsOneWidget);
+        expect(await ScanHistoryService.recentScans(), isEmpty);
+      });
+    });
+
+    group('barcode not found (#643)', () {
+      setUp(() => SharedPreferences.setMockInitialValues({}));
+
+      const unknown = '7290000000099';
+      BarcodeCapture capture(String code) =>
+          BarcodeCapture(barcodes: [Barcode(rawValue: code)]);
+      SearchScanScreenState stateOf(WidgetTester tester) =>
+          tester.state<SearchScanScreenState>(find.byType(SearchScanScreen));
+
+      testWidgets('not found shows the sheet with the barcode, not a SnackBar',
+          (tester) async {
+        await tester.pumpWidget(createWidgetUnderTest(
+          productService: _FakeProductService(),
+          onAddProduct: (_) {},
+        ));
+
+        unawaited(stateOf(tester).handleBarcodeScan(capture(unknown)));
+        await pumpSheet(tester);
+
+        expect(find.byType(BarcodeNotFoundSheet), findsOneWidget);
+        expect(find.text(BarcodeNotFoundSheet.title), findsOneWidget);
+        expect(find.text(unknown), findsOneWidget);
+        expect(find.text(BarcodeNotFoundSheet.addProductLabel), findsOneWidget);
+        expect(find.text(BarcodeNotFoundSheet.scanAgainLabel), findsOneWidget);
+        expect(find.byType(SnackBar), findsNothing);
+      });
+
+      testWidgets('add product hands the barcode to onAddProduct',
+          (tester) async {
+        String? added;
+        await tester.pumpWidget(createWidgetUnderTest(
+          productService: _FakeProductService(),
+          onAddProduct: (code) => added = code,
+        ));
+
+        unawaited(stateOf(tester).handleBarcodeScan(capture(unknown)));
+        await pumpSheet(tester);
+        await tester.tap(find.text(BarcodeNotFoundSheet.addProductLabel));
+        await pumpSheet(tester);
+
+        expect(added, unknown);
+        expect(find.byType(BarcodeNotFoundSheet), findsNothing);
+      });
+
+      testWidgets('scan again closes the sheet and the next scan runs',
+          (tester) async {
+        final service = _FakeProductService();
+        String? added;
+        await tester.pumpWidget(createWidgetUnderTest(
+          productService: service,
+          onAddProduct: (code) => added = code,
+        ));
+
+        unawaited(stateOf(tester).handleBarcodeScan(capture(unknown)));
+        await pumpSheet(tester);
+        await tester.tap(find.text(BarcodeNotFoundSheet.scanAgainLabel));
+        await pumpSheet(tester);
+
+        expect(find.byType(BarcodeNotFoundSheet), findsNothing);
+        expect(added, isNull);
+
+        unawaited(stateOf(tester).handleBarcodeScan(capture('7290000000100')));
+        await pumpSheet(tester);
+        expect(service.calls, 2);
+        expect(service.lastBarcode, '7290000000100');
+        expect(find.byType(BarcodeNotFoundSheet), findsOneWidget);
+      });
+
+      testWidgets('repeat detections while the sheet is open open no second '
+          'sheet', (tester) async {
+        final service = _FakeProductService();
+        await tester.pumpWidget(createWidgetUnderTest(
+          productService: service,
+          onAddProduct: (_) {},
+        ));
+
+        unawaited(stateOf(tester).handleBarcodeScan(capture(unknown)));
+        await pumpSheet(tester);
+        unawaited(stateOf(tester).handleBarcodeScan(capture(unknown)));
+        await pumpSheet(tester);
+
+        expect(service.calls, 1);
+        expect(find.byType(BarcodeNotFoundSheet), findsOneWidget);
+      });
+
+      testWidgets('without onAddProduct the sheet offers only scan again',
+          (tester) async {
+        await tester.pumpWidget(
+          createWidgetUnderTest(productService: _FakeProductService()),
         );
+
+        unawaited(stateOf(tester).handleBarcodeScan(capture(unknown)));
+        await pumpSheet(tester);
+
+        expect(find.text(BarcodeNotFoundSheet.addProductLabel), findsNothing);
+        expect(find.text(BarcodeNotFoundSheet.scanAgainLabel), findsOneWidget);
+      });
+
+      testWidgets('a failed lookup keeps the error SnackBar and shows no sheet',
+          (tester) async {
+        await tester.pumpWidget(createWidgetUnderTest(
+          productService: _FakeProductService(error: Exception('offline')),
+          onAddProduct: (_) {},
+        ));
+
+        // The error path opens nothing, so this future completes.
+        await stateOf(tester).handleBarcodeScan(capture(unknown));
         await tester.pump();
 
-        // Product-not-found path shows a snackbar and records nothing.
-        expect(find.text('מוצר לא נמצא במאגר'), findsOneWidget);
-        expect(await ScanHistoryService.recentScans(), isEmpty);
+        expect(find.text('שגיאה בחיפוש מוצר'), findsOneWidget);
+        expect(find.byType(BarcodeNotFoundSheet), findsNothing);
+        expect(find.text(BarcodeNotFoundSheet.title), findsNothing);
       });
     });
 
