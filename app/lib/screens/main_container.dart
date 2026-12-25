@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../core/app_services_scope.dart';
+import '../models/add_product_origin.dart';
 import '../models/allergen.dart';
 import '../models/recent_scan.dart';
 import '../models/scan_history_entry.dart';
@@ -443,16 +444,25 @@ class MainContainerState extends State<MainContainer> {
     );
   }
 
-  void _navigateToAddProduct() {
+  /// Opens the add-product wizard. Both entry points (Community "הוספת מוצר
+  /// חדש", Scan not-found "הוספת המוצר", #643) share this method so they open
+  /// the same wizard with the same inputs; [origin] picks the tab the flow
+  /// returns to and [initialBarcode] fills the step-1 field.
+  void _navigateToAddProduct({
+    String? initialBarcode,
+    AddProductOrigin origin = AddProductOrigin.community,
+  }) {
     Navigator.push(
       context,
       MaterialPageRoute(
         builder: (_) => AddProductWizard(
           allergens: widget.allergens,
           profile: widget.userProfile,
+          initialBarcode: initialBarcode,
+          origin: origin,
           onReturnToCommunity: () {
             Navigator.pop(context);
-            _onNavIndexChanged(2);
+            _onNavIndexChanged(origin.tabIndex);
           },
         ),
       ),
@@ -549,6 +559,10 @@ class MainContainerState extends State<MainContainer> {
               onProfileUpdated: widget.onProfileUpdated,
               recentScans: _recentScans,
               onScanRecorded: _loadScanHistory,
+              onAddProduct: (barcode) => _navigateToAddProduct(
+                initialBarcode: barcode,
+                origin: AddProductOrigin.scan,
+              ),
             ),
             CommunityScreen(
               currentNavIndex: _currentIndex,
