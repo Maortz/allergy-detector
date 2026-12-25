@@ -620,6 +620,8 @@ class MainContainerState extends State<MainContainer> {
               allergens: widget.allergens,
               currentNavIndex: _currentIndex,
               onNavIndexChanged: _onNavIndexChanged,
+              // The camera runs only while the Scan tab is selected (#681).
+              isActive: _currentIndex == 1,
               onProfileUpdated: widget.onProfileUpdated,
               recentScans: _recentScans,
               onScanRecorded: _loadScanHistory,
