@@ -2,7 +2,7 @@
 
 ## 1. What Suite C covers
 
-Suite C (#434, part of epic #425) is `app/integration_test/suite_c_test.dart`. It drives the add-product wizard (ADD-01..05), the community hub and review flow (CMR-01..06), My Reviews (MYR-01) and the admin surfaces (ADM-01..04). Unlike Suite A, it **writes** to the database (products, brands, review decisions, `profiles.is_admin`) and asserts the rows it expects, including the `brands` RLS policies. It follows the layout and conventions of [e2e-suites.md](e2e-suites.md).
+Suite C (#434, part of epic #425) is `app/integration_test/suite_c_test.dart`. It drives the add-product wizard (ADD-01..06), the community hub and review flow (CMR-01..06), My Reviews (MYR-01) and the admin surfaces (ADM-01..04). Unlike Suite A, it **writes** to the database (products, brands, review decisions, `profiles.is_admin`) and asserts the rows it expects, including the `brands` RLS policies. It follows the layout and conventions of [e2e-suites.md](e2e-suites.md).
 
 ## 2. The harness service-role key
 
@@ -39,6 +39,7 @@ Reserved for Suite C: barcodes `29904287xxxxx` and brand names `E2E-C …`. `app
 | `E2eDb.setAdmin(uid, isAdmin:)` | ADM-02, ADM-03, ADM-03 (avatar), ADM-04 | Promotes / demotes the app's own anonymous uid. The `guard_profiles_is_admin` trigger lets only `service_role` change the flag. Followed by `app.relaunch()` because `AppShell` reads `is_admin` at startup. |
 | `PrefsKeys.displayName` written between `E2eApp.launch` and `app.relaunch()` | ADM-03 (avatar) | Gives the admin a display name for this case only (#564): `launch` clears the store for every case and no persona stores a name, so other cases and their screenshots keep the person-icon avatar and `שלום, מנהל`. The relaunch re-reads the store, as an app restart would. |
 | The app's own `Supabase.instance.client` | ADM-04 (RLS) | RLS writes must come from the anon session, never the service role. |
+| `E2eImagePicker.install()` (`ImagePickerPlatform.instance`) | ADD-06 | The OS picker cannot be driven; the fake returns a JPEG carrying an EXIF location and records each pick's size. Its tear-down restores the real picker and removes the uploaded objects with the service role. |
 
 ## 5. Cases
 
@@ -53,6 +54,7 @@ Reserved for Suite C: barcodes `29904287xxxxx` and brand names `E2E-C …`. `app
 | ADD-04 | Backend down at submit: offline error, still step 4, no row; retry inserts exactly one row | runs |
 | ADD-05 | Backend down while the known barcode is typed in step 1 (the #507 lookup fails silently, wizard stays), backend back: the submit shows the duplicate error, still exactly one product, total count unchanged | runs |
 | ADD-05 (redirect) | Known barcode in step 1 opens its details with the §7.5 toast; the wizard is gone | runs (unskipped by #507; first run against a live stack pending) |
+| ADD-06 | Both photos picked through the source sheet (gallery) at 1600 / 2400 px, the step-2 "לא נבדק" note shown; after submit `image_url` and `label_photo_path` are `<random folder uuid>/<micros>.jpeg` (no user id), each public link answers 200 and its bytes carry no `Exif`/`GPS` (#648) | runs (first run against a live stack pending) |
 | CMR-01 | Stat cards and pending count match the database | runs |
 | CMR-02 | Approve all 5 items: `N נותרו` decrements, next-item screens, All Clear, `חזרה לבית` lands on the Home tab (#326); every review approved, fixture products verified | runs |
 | CMR-03 | Reject without a reason shows `יש להזין סיבת פסילה` and writes nothing; with a reason it stores `rejected` + the reason | runs |

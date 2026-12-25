@@ -147,4 +147,31 @@ final class SuiteCDb {
         .maybeSingle();
     return (row?['trust_score'] as num?)?.toDouble();
   }
+
+  /// The stored photo references of the product with [barcode] (#648), or
+  /// null when there is no such product.
+  Future<({String? imageUrl, String? labelPhotoPath})?> productPhotos(
+    String barcode,
+  ) async {
+    final row = await _c
+        .from('products')
+        .select('image_url, label_photo_path')
+        .eq('barcode', barcode)
+        .maybeSingle();
+    if (row == null) return null;
+    return (
+      imageUrl: row['image_url'] as String?,
+      labelPhotoPath: row['label_photo_path'] as String?,
+    );
+  }
+
+  /// Removes the product-photos objects the product with [barcode] links to
+  /// (#648). The service role may delete them; clients may not.
+  Future<void> removeProductPhotos(String barcode) async {
+    final photos = await productPhotos(barcode);
+    if (photos == null) return;
+    final paths = [?photos.imageUrl, ?photos.labelPhotoPath];
+    if (paths.isEmpty) return;
+    await _c.storage.from('product-photos').remove(paths);
+  }
 }

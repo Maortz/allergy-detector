@@ -2,8 +2,9 @@
 // admin (DB writes + RLS).
 //
 // 1. Cases: the case table of issue #434 (ADD-01..05, CMR-01..06, MYR-01,
-//    ADM-01..04). Each test name starts with its case id and every case
-//    captures `<ID>-<step>` screenshots (SuiteCShots), except ADM-04's RLS
+//    ADM-01..04), plus ADD-06 (#648, photos). Each test name starts with its
+//    case id and every case captures `<ID>-<step>` screenshots
+//    (SuiteCShots), except ADM-04's RLS
 //    case, which drives the app's client directly and has no UI to capture.
 // 2. Reset policy: `setUp` restores Suite C's DB state through
 //    `SuiteCDb.restore` with the service-role harness client (`E2eDb`), and
@@ -24,8 +25,10 @@ import 'package:app/screens/my_reviews_screen.dart';
 import 'package:app/screens/product_details.dart';
 import 'package:app/screens/review_all_clear_screen.dart';
 import 'package:app/screens/review_next_screen.dart';
+import 'package:app/services/product_photo_url.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
 import 'package:integration_test/integration_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -34,6 +37,7 @@ import 'support/fixtures/e2e_fixtures.dart';
 import 'support/harness/e2e_app.dart';
 import 'support/harness/e2e_backend.dart';
 import 'support/harness/e2e_db.dart';
+import 'support/harness/e2e_image_picker.dart';
 import 'support/harness/e2e_screenshots.dart';
 import 'support/harness/e2e_system.dart';
 import 'support/harness/e2e_waits.dart';
@@ -51,6 +55,19 @@ late SuiteCDb suiteDb;
 final _peanut = E2eAllergens.peanutsId;
 final _milk = E2eAllergens.dairyId;
 final _brand = E2eBrands.trusted.nameHe;
+
+/// Whether [haystack] contains the byte sequence [needle] (ADD-06). A copy of
+/// the helper in `test/unit/services/feedback_service_image_test.dart`.
+bool _contains(List<int> haystack, List<int> needle) {
+  outer:
+  for (var i = 0; i + needle.length <= haystack.length; i++) {
+    for (var j = 0; j < needle.length; j++) {
+      if (haystack[i + j] != needle[j]) continue outer;
+    }
+    return true;
+  }
+  return false;
+}
 
 /// ADD-01's path: step 1 → skip photos → contains peanut → may-contain milk.
 Future<AddProductPage> _wizardToStep4(
@@ -282,6 +299,47 @@ void main() {
       expect(details.product.id, expected.id);
       expect(find.text(expected.nameHe), findsWidgets);
       await takeShot(tester, SuiteCShots.add05Redirect);
+    });
+
+    // #648: photos picked in step 2 upload on submit into the account's random
+    // folder, without their location, and are linked to the new product.
+    testWidgets('ADD-06 photos upload on submit: own folder, no location, linked to the product', (tester) async {
+      final picker = E2eImagePicker.install();
+      addTearDown(() => suiteDb.removeProductPhotos(SuiteCData.add06Barcode));
+      await E2eApp.launch(tester, persona: E2ePersona.peanutMilk);
+      final w = AddProductPage(tester);
+      await w.openFromCommunity();
+      await w.enterBarcode(SuiteCData.add06Barcode);
+      await w.enterName(SuiteCData.productName('ADD-06'));
+      await w.addBrandByName(_brand);
+      await w.waitForDialogClosed();
+      await w.continueTo(2);
+      await w.pickPhoto(AppKeys.wizardPhotoFront);
+      await w.pickPhoto(AppKeys.wizardPhotoLabel);
+      expect(picker.maxWidths, [1600, 2400]);
+      expect(find.text(AddProductWizardState.uncheckedNote), findsOneWidget);
+      await takeShot(tester, SuiteCShots.add06Photos);
+      await w.continueTo(3);
+      await w.toggleContains(_peanut);
+      await w.continueTo(4);
+      await w.submit();
+      await w.waitForSuccess();
+
+      final photos = await suiteDb.productPhotos(SuiteCData.add06Barcode);
+      final pathPattern = RegExp(
+        r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/\d+\.jpeg$',
+      );
+      expect(photos!.imageUrl, matches(pathPattern));
+      expect(photos.labelPhotoPath, matches(pathPattern));
+      final uid = await E2eDb.appUid();
+      expect(photos.imageUrl, isNot(contains(uid)), reason: 'a public path must not hold the user id (#645)');
+      for (final path in [photos.imageUrl!, photos.labelPhotoPath!]) {
+        final response = await http.get(Uri.parse(resolveProductImageUrl(path)!));
+        expect(response.statusCode, 200, reason: 'link-readable: $path');
+        expect(_contains(response.bodyBytes, 'GPS'.codeUnits), isFalse, reason: path);
+        expect(_contains(response.bodyBytes, 'Exif'.codeUnits), isFalse, reason: path);
+        expect(_contains(response.bodyBytes, E2eImagePicker.pixels), isTrue, reason: path);
+      }
     });
   });
 
