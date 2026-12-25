@@ -6,6 +6,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:permission_handler/permission_handler.dart';
 
+import '../utils/gtin.dart';
 import 'camera_session_coordinator.dart';
 
 /// Outcome of [ScannerService.scanFromGallery] (search-scan.md §2, SS4).
@@ -57,7 +58,7 @@ class ScannerService implements CameraSessionClient {
     MobileScannerController Function()? controllerFactory,
     Future<String?> Function()? pickGalleryImage,
   })  : _coordinator = coordinator ?? CameraSessionCoordinator.instance,
-        _controllerFactory = controllerFactory ?? _defaultControllerFactory,
+        _controllerFactory = controllerFactory ?? defaultControllerFactory,
         _pickGalleryImage = pickGalleryImage ?? _defaultPickGalleryImage;
 
   final CameraSessionCoordinator _coordinator;
@@ -78,8 +79,38 @@ class ScannerService implements CameraSessionClient {
   /// be restarted when the camera is handed back.
   bool _resumeOnRelease = false;
 
-  static MobileScannerController _defaultControllerFactory() =>
+  /// Retail product formats (#679): QR codes and other symbologies are never
+  /// read.
+  static const List<BarcodeFormat> retailFormats = [
+    BarcodeFormat.ean13,
+    BarcodeFormat.ean8,
+    BarcodeFormat.upcA,
+    BarcodeFormat.upcE,
+  ];
+
+  /// The canonical form (`Gtin.canonical`) of the first barcode in [capture]
+  /// that is a valid product barcode, or null when none is (#679). A frame
+  /// can hold a QR code or a misread number next to the barcode, so every
+  /// barcode is checked in order. An 8-digit UPC-E is first expanded to its
+  /// UPC-A, whose check digit it carries; a value that cannot be expanded is
+  /// validated as is.
+  static String? retailBarcodeOf(BarcodeCapture capture) {
+    for (final barcode in capture.barcodes) {
+      final raw = barcode.rawValue;
+      if (raw == null) continue;
+      final value = barcode.format == BarcodeFormat.upcE
+          ? Gtin.expandUpcE(raw.trim()) ?? raw
+          : raw;
+      final code = Gtin.canonical(value);
+      if (code != null) return code;
+    }
+    return null;
+  }
+
+  @visibleForTesting
+  static MobileScannerController defaultControllerFactory() =>
       MobileScannerController(
+        formats: retailFormats,
         detectionSpeed: DetectionSpeed.normal,
         // On web, CameraFacing.back maps to getUserMedia facingMode:'environment',
         // which most laptop/desktop browsers lack — the request can fail or
@@ -139,8 +170,9 @@ class ScannerService implements CameraSessionClient {
     }
     if (path == null) return const GalleryScanCancelled();
     try {
-      final capture = await controller.analyzeImage(path);
-      final barcode = capture?.barcodes.firstOrNull?.rawValue;
+      final capture =
+          await controller.analyzeImage(path, formats: retailFormats);
+      final barcode = capture == null ? null : retailBarcodeOf(capture);
       return barcode == null
           ? const GalleryScanNoBarcode()
           : GalleryScanFound(barcode);

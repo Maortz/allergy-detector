@@ -65,7 +65,7 @@ void main() {
 
     test('reads the barcode from the picked image', () async {
       controller.analyzeResult = const BarcodeCapture(
-        barcodes: [Barcode(rawValue: '7290000000001')],
+        barcodes: [Barcode(rawValue: '7290000000015')],
       );
       final service = serviceWith(pick: () async => 'gallery/barcode.jpg');
       await service.initialize();
@@ -75,7 +75,7 @@ void main() {
       expect(
         result,
         isA<GalleryScanFound>()
-            .having((r) => r.barcode, 'barcode', '7290000000001'),
+            .having((r) => r.barcode, 'barcode', '7290000000015'),
       );
       expect(controller.analyzedPath, 'gallery/barcode.jpg');
     });
