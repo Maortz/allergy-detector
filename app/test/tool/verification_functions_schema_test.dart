@@ -287,7 +287,8 @@ void main() {
     test('a vote locks the product row before it reads or writes votes', () {
       final fn = _code(_function(schema, 'vote_on_revision'));
       final lock = fn.indexOf(
-        'perform 1 from public.products pr where pr.id = v_product_id for update;',
+        'select pr.is_archived into v_archived from public.products pr '
+        'where pr.id = v_product_id for update;',
       );
       expect(lock, isNonNegative);
       expect(lock, lessThan(fn.indexOf('insert into public.revision_votes')));
@@ -296,6 +297,41 @@ void main() {
         contains(
           'on conflict on constraint revision_votes_one_per_account do nothing;',
         ),
+      );
+    });
+
+    test('an archived product takes no votes, read under the product lock', () {
+      // A revision filed before an admin archived the product must not apply
+      // its changes and bring the product back as checked. Same refusal as
+      // propose_product_correction; review_queue already hides it.
+      for (final sql in [schema, migration]) {
+        final fn = _code(_function(sql, 'vote_on_revision'));
+        final lock = fn.indexOf(
+          'select pr.is_archived into v_archived from public.products pr '
+          'where pr.id = v_product_id for update;',
+        );
+        final refuse = fn.indexOf(
+          "if v_archived then raise exception 'product % not found', "
+          "v_product_id using errcode = 'p0002'; end if;",
+        );
+        expect(lock, isNonNegative);
+        expect(refuse, greaterThan(lock));
+        expect(
+          refuse,
+          lessThan(fn.indexOf('insert into public.revision_votes')),
+        );
+        expect(
+          refuse,
+          lessThan(fn.indexOf('public.decide_product_revision(p_revision_id)')),
+        );
+      }
+      expect(
+        _code(_function(schema, 'propose_product_correction')),
+        contains('where id = p_product_id and not is_archived for update;'),
+      );
+      expect(
+        _code(_function(schema, 'review_queue')),
+        contains('and not p.is_archived'),
       );
     });
 

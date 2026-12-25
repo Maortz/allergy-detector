@@ -1454,6 +1454,7 @@ as $$
 declare
   caller_id uuid := auth.uid();
   v_product_id uuid;
+  v_archived boolean;
   v_state text;
 begin
   if caller_id is null then
@@ -1476,7 +1477,16 @@ begin
 
   -- One decision at a time per product (design 4.3, rule 6): a second vote
   -- waits here until the first one commits, then sees it.
-  perform 1 from public.products pr where pr.id = v_product_id for update;
+  select pr.is_archived into v_archived
+    from public.products pr
+    where pr.id = v_product_id
+    for update;
+  -- An archived product takes no votes, like propose_product_correction and
+  -- review_queue: a revision filed before the archive must not apply its
+  -- changes and bring the product back as checked.
+  if v_archived then
+    raise exception 'product % not found', v_product_id using errcode = 'P0002';
+  end if;
 
   select r.state into v_state
     from public.product_revisions r

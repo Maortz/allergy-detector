@@ -49,9 +49,10 @@
 --   * verified is written together with status: verified = (status =
 --     'checked') for every product these functions touch.
 --
--- Errors: 42501 no session; 22023 invalid input; P0002 unknown revision or
--- product; 55000 revision already decided; 23505 second vote by one account,
--- or a barcode that belongs to another product.
+-- Errors: 42501 no session; 22023 invalid input; P0002 unknown revision, or
+-- unknown or archived product (an archived product takes no proposal and no
+-- vote, and is left out of the queue); 55000 revision already decided; 23505
+-- second vote by one account, or a barcode that belongs to another product.
 --
 -- add_product_with_allergens gains four parameters, so the old 9-argument
 -- function is dropped first: a second overload would make the PostgREST call
@@ -570,6 +571,7 @@ as $$
 declare
   caller_id uuid := auth.uid();
   v_product_id uuid;
+  v_archived boolean;
   v_state text;
 begin
   if caller_id is null then
@@ -592,7 +594,16 @@ begin
 
   -- One decision at a time per product (design 4.3, rule 6): a second vote
   -- waits here until the first one commits, then sees it.
-  perform 1 from public.products pr where pr.id = v_product_id for update;
+  select pr.is_archived into v_archived
+    from public.products pr
+    where pr.id = v_product_id
+    for update;
+  -- An archived product takes no votes, like propose_product_correction and
+  -- review_queue: a revision filed before the archive must not apply its
+  -- changes and bring the product back as checked.
+  if v_archived then
+    raise exception 'product % not found', v_product_id using errcode = 'P0002';
+  end if;
 
   select r.state into v_state
     from public.product_revisions r
