@@ -64,6 +64,9 @@ void main() {
       allergenIcon(id: 'a-tree-nuts', nameEn: 'Tree nuts', nameHe: 'אגוזי עץ'),
       Icons.spa,
     );
+    // 'Lupine' contains 'pine': lupin must not resolve as pine nut.
+    expect(allergenIcon(nameEn: 'Lupine'), Icons.scatter_plot);
+    expect(allergenIcon(nameEn: 'Pine nuts', nameHe: 'צנובר'), Icons.eco);
   });
 
   test('legacy slug ids keep working', () {
