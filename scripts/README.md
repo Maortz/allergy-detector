@@ -71,7 +71,7 @@ IDs `e2e00000-0000-4000-8002-0000000000NN`, barcodes `2990428000NNN`. Allergens:
 | `containsPeanut` | חטיף תירס בוטנים | 2990428000003 | c peanuts | Avoid | contains peanut; `E2eBarcodes.known` scan target |
 | `containsPeanutMayContainMilk` | טבלת שוקולד עם בוטנים | 2990428000004 | c peanuts, m dairy | Avoid | contains wins over may_contain |
 | `unselectedOnly` | חלווה שומשום | 2990428000005 | c sesame | Safe | only allergens the persona did not select |
-| `everyAllergen` | מאפה מסיבה מכל הבא ליד | 2990428000006 | c all 8 | Avoid | chip overflow |
+| `everyAllergen` | מאפה מסיבה מכל הבא ליד | 2990428000006 | c all 14 | Avoid | chip overflow |
 | `noBrand` | לחם כפרי פרוס | 2990428000007 | – | Safe | no brand |
 | `noImage` | קרקר מלוח | 2990428000008 | – | Safe | designated image placeholder |
 | `longHebrewName` | חטיף דגנים מלאים בציפוי קקאו … | 2990428000009 | – | Safe | long Hebrew name |
@@ -110,7 +110,7 @@ No fixture has an image: network images are nondeterministic (same rule as `docs
 - `E2eBarcodes.unknown` = `2990428999999`: scan miss → add-product CTA. Reserved and never seeded. Re-seeding deletes any product a run created with it.
 - `E2eSearch.seriesPrefix` = `סדרת בדיקה`: matches exactly the 12 `series` products.
 - `E2eSearch.zeroResultQuery` = `אין-כזה-מוצר-e2e-zzz`: matches nothing.
-- `E2eAllergens`: references the 8 catalog allergens from `supabase/seed.sql` (pinned by a test, never duplicated).
+- `E2eAllergens`: references the 14 catalog allergens (EU 1169/2011 Annex 2, #644) from `supabase/seed.sql` (pinned by a test, never duplicated).
 
 ### How to add a fixture
 
