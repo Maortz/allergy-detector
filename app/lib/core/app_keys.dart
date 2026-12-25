@@ -19,6 +19,14 @@ abstract final class AppKeys {
   static String adminDrawerRow(String destination) =>
       'drawer.admin.$destination';
 
+  // ── Account sign-in (#647) ─────────────────────────────────────────────────
+  static const String settingsSignIn = 'settings.signIn';
+  static const String signInEmail = 'signIn.email';
+  static const String signInSendCode = 'signIn.sendCode';
+  static const String signInCode = 'signIn.code';
+  static const String signInVerify = 'signIn.verify';
+  static const String signInResend = 'signIn.resend';
+
   // ── Onboarding ─────────────────────────────────────────────────────────────
   static String onboardingAllergen(String allergenId) =>
       'onboarding.allergen.$allergenId';
