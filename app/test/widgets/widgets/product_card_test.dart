@@ -16,6 +16,7 @@ void main() {
       allergens: [
         ProductAllergen(allergenId: '99', allergenNameHe: 'לא רלוונטי', severity: 'contains'),
       ],
+      verified: true,
     );
 
     final avoidProduct = Product(
@@ -352,6 +353,7 @@ void main() {
             allergenNameHe: 'לא רלוונטי',
             severity: 'contains'),
       ],
+      verified: true,
     );
 
     // Pumps a ProductCard using [buildDarkAppTheme] — exercises the
@@ -421,6 +423,95 @@ void main() {
       ));
       expect(tester.widget<Text>(find.text('חשש לגלוטן')).style!.color,
           AppColorsExt.dark().cautionText);
+    });
+  });
+
+  group('ProductCard unchecked (#640)', () {
+    final unchecked = Product(
+      id: 'prod-unchecked',
+      nameHe: 'חלווה',
+      brandNameHe: 'טרה',
+      allergens: [
+        ProductAllergen(
+            allergenId: '99', allergenNameHe: 'לא רלוונטי', severity: 'contains'),
+      ],
+    );
+    final uncheckedCaution = Product(
+      id: 'prod-unchecked-caution',
+      nameHe: 'עוגיות',
+      allergens: [
+        ProductAllergen(
+            allergenId: '1', allergenNameHe: 'גלוטן', severity: 'may_contain'),
+      ],
+    );
+
+    Widget rtl(Product p, Set<String> ids, {ThemeData? theme}) => MaterialApp(
+          theme: theme,
+          home: Directionality(
+            textDirection: TextDirection.rtl,
+            child: Scaffold(
+              body: ProductCard(
+                product: p,
+                userProfile: UserProfile(selectedAllergenIds: ids),
+              ),
+            ),
+          ),
+        );
+
+    testWidgets('no match on an unverified product is grey, never "בטוח"',
+        (tester) async {
+      await tester.pumpWidget(rtl(unchecked, {'1'}));
+      final colors = AppColorsExt.light();
+
+      expect(find.text('לא נבדק'), findsOneWidget);
+      expect(find.byIcon(Icons.help), findsOneWidget);
+      expect(find.byIcon(Icons.check_circle), findsNothing);
+      expect(find.textContaining('בטוח'), findsNothing);
+      expect(tester.widget<Text>(find.text('לא נבדק')).style!.color,
+          colors.uncheckedText);
+      final line = find.text('המידע עוד לא אומת');
+      expect(line, findsOneWidget);
+      expect(tester.widget<Text>(line).style!.color, colors.uncheckedText);
+    });
+
+    testWidgets('an unverified product still warns (caution)', (tester) async {
+      await tester.pumpWidget(rtl(uncheckedCaution, {'1'}));
+      expect(find.text('זהירות'), findsOneWidget);
+      expect(find.text('חשש לגלוטן'), findsOneWidget);
+      expect(find.text('לא נבדק'), findsNothing);
+    });
+
+    testWidgets('the grey pill fits at 320 dp and 2x text without overflow',
+        (tester) async {
+      tester.view.physicalSize = const Size(320, 640);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(MaterialApp(
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context)
+              .copyWith(textScaler: const TextScaler.linear(2)),
+          child: child!,
+        ),
+        home: Directionality(
+          textDirection: TextDirection.rtl,
+          child: Scaffold(
+            body: ProductCard(
+              product: unchecked,
+              userProfile: const UserProfile(selectedAllergenIds: {'1'}),
+            ),
+          ),
+        ),
+      ));
+
+      expect(tester.takeException(), isNull);
+      expect(find.text('לא נבדק'), findsOneWidget);
+    });
+
+    testWidgets('dark theme uses the dark unchecked token', (tester) async {
+      await tester.pumpWidget(
+          rtl(unchecked, {'1'}, theme: buildDarkAppTheme()));
+      expect(tester.widget<Text>(find.text('לא נבדק')).style!.color,
+          AppColorsExt.dark().uncheckedText);
     });
   });
 }

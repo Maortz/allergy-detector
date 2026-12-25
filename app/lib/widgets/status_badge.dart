@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../models/allergen.dart';
+import '../models/product_verdict.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_typography.dart';
 
@@ -33,6 +34,12 @@ class StatusBadge extends StatelessWidget {
           context.colors.avoidText,
           Icons.dangerous,
           'הימנע',
+        ),
+      AllergenStatus.unchecked => (
+          context.colors.uncheckedBackground,
+          context.colors.uncheckedText,
+          Icons.help,
+          ProductVerdict.uncheckedLabel,
         ),
     };
 

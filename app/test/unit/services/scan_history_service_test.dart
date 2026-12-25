@@ -3,6 +3,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:app/models/allergen.dart';
 import 'package:app/models/product.dart';
+import 'package:app/models/scan_history_entry.dart';
 import 'package:app/models/user_profile.dart';
 import 'package:app/services/scan_history_service.dart';
 
@@ -10,12 +11,14 @@ Product _product(
   String id, {
   String? name,
   List<ProductAllergen> allergens = const [],
+  bool verified = false,
 }) =>
     Product(
       id: id,
       nameHe: name ?? 'מוצר $id',
       brandNameHe: 'מותג $id',
       allergens: allergens,
+      verified: verified,
     );
 
 void main() {
@@ -115,6 +118,47 @@ void main() {
       await ScanHistoryService.record(_product('a'), emptyProfile);
       await ScanHistoryService.clear();
       expect(await ScanHistoryService.recentScans(), isEmpty);
+    });
+
+    test('stores unchecked for an unverified product with no match (#640)',
+        () async {
+      await ScanHistoryService.record(_product('a'), emptyProfile);
+      await ScanHistoryService.record(
+          _product('b', verified: true), emptyProfile);
+
+      final byId = {
+        for (final e in await ScanHistoryService.recentScans())
+          e.productId: e.status,
+      };
+      expect(byId, {'a': AllergenStatus.unchecked, 'b': AllergenStatus.safe});
+    });
+  });
+
+  group('ScanHistoryEntry status persistence (#640)', () {
+    Map<String, dynamic> json(Object? status) => {
+          'product_id': 'p',
+          'name_he': 'מוצר',
+          'status': status,
+          'scanned_at': '2026-01-01T12:00:00.000Z',
+        };
+
+    test('unchecked round-trips', () {
+      final entry = ScanHistoryEntry(
+        productId: 'p',
+        nameHe: 'מוצר',
+        status: AllergenStatus.unchecked,
+        scannedAt: DateTime.utc(2026, 1, 1, 12),
+      );
+      expect(entry.toJson()['status'], 'unchecked');
+      expect(ScanHistoryEntry.fromJson(entry.toJson()).status,
+          AllergenStatus.unchecked);
+    });
+
+    test('an unknown stored status still falls back to avoid', () {
+      expect(ScanHistoryEntry.fromJson(json('under_review')).status,
+          AllergenStatus.avoid);
+      expect(ScanHistoryEntry.fromJson(json(null)).status,
+          AllergenStatus.avoid);
     });
   });
 

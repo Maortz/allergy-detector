@@ -150,6 +150,18 @@ The **Caution** verdict applies when `product.containsAllergens ∩ userAllergen
 
 > Note: No Stitch screen exists for the Caution state. The above is derived from the `status-pill` Caution variant spec in [_components-glossary.md#status-pill](_components-glossary.md#status-pill) and by analogy with the Avoid/Safe pattern. Implementation should confirm with design before building.
 
+### Unchecked state (#640, DD-20)
+
+**Trigger:** no `contains` / `may_contain` match against the user's allergens and `product.verified == false` (nobody has checked the product; a missing `verified` counts as not checked).
+
+**Visual:**
+- Grey compact status pill "לא נבדק" (`help` icon, `uncheckedBackground` / `uncheckedText`, [_components-glossary.md#status-pill](_components-glossary.md#status-pill)), followed by the adjacent text "המידע עוד לא אומת. בדקו את התווית" in `uncheckedText`. The text wraps; it never overflows at 320 dp.
+- No "אלרגנים שנבדקו" section: the heading claims a check.
+- No ingredient highlighting.
+- Detected-allergen chips are unchanged.
+
+Caution and Avoid on an unverified product render exactly as on a verified one, except that the "אלרגנים שנבדקו" section is hidden. Warnings never depend on checking; only green does.
+
 ### Relationship to the Avoid screen
 
 The Safe screen and Avoid screen share the same `product_details.dart` route and the same overall layout skeleton. The key structural delta is:

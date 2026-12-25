@@ -1,4 +1,12 @@
-enum AllergenStatus { safe, caution, avoid }
+enum AllergenStatus {
+  safe,
+  caution,
+  avoid,
+
+  /// No selected allergen matched, but nobody has checked the product
+  /// (`Product.verified == false`), so it must not read as Safe (#640).
+  unchecked,
+}
 
 class Allergen {
   final String id;

@@ -11,7 +11,8 @@ import 'support/golden_fixtures.dart';
 import 'support/golden_harness.dart';
 
 /// Product details in each verdict state (`product-details-safe.md`,
-/// `product-details-caution.md`, `product-details-avoid.md`).
+/// `product-details-caution.md`, `product-details-avoid.md`), including the
+/// #640 unchecked state (spec `product-details-safe.md` §5 "Unchecked state").
 void main() {
   setUp(() {
     // The favorite toggle reads SharedPreferences on mount.
@@ -22,6 +23,7 @@ void main() {
     AllergenStatus.safe: GoldenFixtures.safeProduct,
     AllergenStatus.caution: GoldenFixtures.cautionProduct,
     AllergenStatus.avoid: GoldenFixtures.avoidProduct,
+    AllergenStatus.unchecked: GoldenFixtures.uncheckedProduct,
   };
 
   for (final MapEntry(key: status, value: product) in products.entries) {

@@ -128,6 +128,11 @@ abstract final class SuiteBShots {
     screen: 'active-search-results',
     description: 'Retry after backend is back',
   );
+  static const src16Unchecked = E2eShot(
+    id: 'SRC-16-unchecked',
+    screen: 'product-details-safe',
+    description: 'Unverified product: grey "לא נבדק", no checked allergens',
+  );
   static const scn01Recent = E2eShot(
     id: 'SCN-01-recent',
     screen: 'search-scan',
@@ -196,6 +201,7 @@ abstract final class SuiteBShots {
     src14Cached,
     src15Error,
     src15Recovered,
+    src16Unchecked,
     scn01Recent,
     scn01DetailsAvoid,
     scn01RecentAvoid,

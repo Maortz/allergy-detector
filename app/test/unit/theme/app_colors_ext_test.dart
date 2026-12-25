@@ -155,4 +155,24 @@ void main() {
       expect(base.lerp(copy, 1.0).onViewfinder, override);
     });
   });
+
+  group('AppColorsExt - unchecked tokens (#640)', () {
+    test('grey never equals the safe green', () {
+      for (final ext in [AppColorsExt.light(), AppColorsExt.dark()]) {
+        expect(ext.uncheckedText, isNot(ext.safeText));
+        expect(ext.uncheckedBackground, isNot(ext.safeBackground));
+      }
+    });
+
+    test('copyWith and lerp carry the unchecked tokens', () {
+      const override = Color(0xFF123456);
+      final base = AppColorsExt.light();
+      final copy = base.copyWith(uncheckedText: override);
+
+      expect(copy.uncheckedText, override);
+      expect(copy.uncheckedBackground, base.uncheckedBackground);
+      expect(base.lerp(copy, 1.0).uncheckedText, override);
+      expect(AppColorsExt.dark().uncheckedText, const Color(0xFFBDC1C6));
+    });
+  });
 }

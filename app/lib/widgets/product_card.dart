@@ -34,6 +34,8 @@ class ProductCard extends StatelessWidget {
         return context.colors.cautionText;
       case AllergenStatus.safe:
         return context.colors.safeText;
+      case AllergenStatus.unchecked:
+        return context.colors.uncheckedText;
     }
   }
 
@@ -45,6 +47,8 @@ class ProductCard extends StatelessWidget {
         return 'זהירות';
       case AllergenStatus.safe:
         return 'בטוח';
+      case AllergenStatus.unchecked:
+        return ProductVerdict.uncheckedLabel;
     }
   }
 
@@ -56,6 +60,8 @@ class ProductCard extends StatelessWidget {
         return Icons.warning;
       case AllergenStatus.safe:
         return Icons.check_circle;
+      case AllergenStatus.unchecked:
+        return Icons.help;
     }
   }
 
@@ -82,53 +88,9 @@ class ProductCard extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Row(
-                          children: [
-                            Flexible(
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Flexible(
-                                    child: Text(
-                                      product.nameHe,
-                                      style: const TextStyle(
-                                        fontSize: 16,
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                      maxLines: 2,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                  ),
-                                  if (product.isKosher)
-                                    Padding(
-                                      padding: const EdgeInsets.only(left: 6),
-                                      child: Container(
-                                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                                        decoration: BoxDecoration(
-                                          color: context.colors.safeBackground,
-                                          borderRadius: BorderRadius.circular(4),
-                                          border: Border.all(
-                                            color: context.colors.safeText.withValues(alpha: 0.4),
-                                          ),
-                                        ),
-                                        child: Row(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            Icon(Icons.abc, size: 11, color: context.colors.safeText),
-                                            const SizedBox(width: 2),
-                                            Text(
-                                              'כשר',
-                                              style: TextStyle(fontSize: 11, color: context.colors.safeText),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                    ),
-                                ],
-                              ),
-                            ),
-                            _buildStatusBadge(context),
-                          ],
+                        LayoutBuilder(
+                          builder: (context, constraints) =>
+                              _buildTitleRow(context, constraints.maxWidth),
                         ),
                         const SizedBox(height: 4),
                         _buildBrandRow(context),
@@ -172,6 +134,67 @@ class ProductCard extends StatelessWidget {
     );
   }
 
+  /// Name, kosher tag and status pill. [maxWidth] is the row's width; at
+  /// large text scales on a narrow row the pill takes at most half of it and
+  /// scales down instead of overflowing ("לא נבדק" is the widest label,
+  /// #640). No effect when it fits.
+  Widget _buildTitleRow(BuildContext context, double maxWidth) {
+    return Row(
+      children: [
+        Flexible(
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Flexible(
+                child: Text(
+                  product.nameHe,
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600,
+                  ),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              if (product.isKosher)
+                Padding(
+                  padding: const EdgeInsets.only(left: 6),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: context.colors.safeBackground,
+                      borderRadius: BorderRadius.circular(4),
+                      border: Border.all(
+                        color: context.colors.safeText.withValues(alpha: 0.4),
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.abc, size: 11, color: context.colors.safeText),
+                        const SizedBox(width: 2),
+                        Text(
+                          'כשר',
+                          style: TextStyle(fontSize: 11, color: context.colors.safeText),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: maxWidth / 2),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: _buildStatusBadge(context),
+          ),
+        ),
+      ],
+    );
+  }
+
   Widget _buildImage(BuildContext context) {
     return Container(
       width: 65,
@@ -211,6 +234,8 @@ class ProductCard extends StatelessWidget {
         return context.colors.cautionText;
       case AllergenStatus.avoid:
         return context.colors.avoidText;
+      case AllergenStatus.unchecked:
+        return context.colors.uncheckedText;
     }
   }
 

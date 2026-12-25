@@ -24,6 +24,7 @@ void main() {
         ProductAllergen(
             allergenId: 'a2', allergenNameHe: 'אגוזים', severity: 'may_contain'),
       ],
+      verified: true,
     );
     final avoid = Product(
       id: 'p3',
@@ -32,8 +33,10 @@ void main() {
         ProductAllergen(
             allergenId: 'a2', allergenNameHe: 'אגוזים', severity: 'contains'),
       ],
+      verified: true,
     );
-    final safe = Product(id: 'p1', nameHe: 'מים');
+    final safe = Product(id: 'p1', nameHe: 'מים', verified: true);
+    final unchecked = Product(id: 'p4', nameHe: 'חלווה');
 
     test('cautionAndAbove keeps caution, hides avoid, keeps order', () {
       const profile = UserProfile(
@@ -67,6 +70,22 @@ void main() {
       );
       final all = [safe, avoid, caution];
       expect(identical(productsVisibleTo(profile, all), all), isTrue);
+    });
+
+    test('safeOnly hides an unchecked product; cautionAndAbove shows it (#640)',
+        () {
+      const safeOnly = UserProfile(
+        selectedAllergenIds: {'a2'},
+        productFilterLevel: ProductFilterLevel.safeOnly,
+      );
+      const cautionAndAbove = UserProfile(
+        selectedAllergenIds: {'a2'},
+        productFilterLevel: ProductFilterLevel.cautionAndAbove,
+      );
+      expect(safeOnly.statusFor(unchecked), AllergenStatus.unchecked);
+      expect(productsVisibleTo(safeOnly, [safe, unchecked]), [safe]);
+      expect(productsVisibleTo(cautionAndAbove, [safe, unchecked]),
+          [safe, unchecked]);
     });
   });
 }

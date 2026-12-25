@@ -1,11 +1,12 @@
 // E2E Suite B (#433): search, scan and allergen status computation.
 //
 // 1. Cases: the case table of issue #433 (SRC-01..15, SCN-01..03,
-//    DET-01..02). Each test name starts with its case id and every case
-//    captures `<ID>-<step>` screenshots (SuiteBShots).
+//    DET-01..02) plus SRC-16 (#640). Each test name starts with its case id
+//    and every case captures `<ID>-<step>` screenshots (SuiteBShots).
 // 2. The status rule under test: any selected allergen the product contains
 //    → Avoid; otherwise any selected allergen it may contain → Caution;
-//    otherwise Safe. The default filter level hides Avoid from lists. Every
+//    otherwise Safe if the product is verified, else Unchecked (#640). The
+//    default filter level hides Avoid from lists. Every
 //    status assertion also checks the DD-16 colour token.
 // 3. Reset policy: the runner resets and seeds the local stack once per suite
 //    (`supabase db reset` + `seed-e2e`). Suite B never writes to the
@@ -179,7 +180,7 @@ void main() {
       final search = SearchPage(tester);
       expect(
         {for (final s in AllergenStatus.values) search.statusToken(s)},
-        hasLength(3),
+        hasLength(AllergenStatus.values.length),
       );
     });
 
@@ -307,6 +308,24 @@ void main() {
         d.expectChips(a.nameHe, ChipStyle.display, count: 1);
       }
       await takeShot(tester, SuiteBShots.src12EveryAllergen);
+    });
+
+    testWidgets(
+        'SRC-16 a product nobody has checked is grey "לא נבדק", never Safe '
+        '(#640)', (tester) async {
+      const p = E2eProducts.unverified;
+      expect(p.verified, isFalse);
+      expect(persona.expectedStatus(p), FixtureStatus.unchecked);
+      final d = await _openDetails(tester, persona, p);
+
+      _expectOnlyStatus(d, AllergenStatus.unchecked);
+      d.expectPill(AllergenStatus.unchecked);
+      expect(d.text(ProductDetailsPage.checkedHeading), findsNothing);
+      expect(
+        find.descendant(of: d.screen, matching: find.textContaining('בטוח')),
+        findsNothing,
+      );
+      await takeShot(tester, SuiteBShots.src16Unchecked);
     });
 
     testWidgets(

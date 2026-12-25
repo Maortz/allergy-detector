@@ -33,7 +33,7 @@ abstract final class AppKeys {
       'search.result.$productId';
 
   // ── Product details ────────────────────────────────────────────────────────
-  /// [status] is an `AllergenStatus.name` (`safe` / `caution` / `avoid`).
+  /// [status] is an `AllergenStatus.name` (`safe` / `caution` / `avoid` / `unchecked`).
   static String productStatus(String status) => 'product.status.$status';
   static const String productFavorite = 'product.favorite';
   static const String productReport = 'product.report';

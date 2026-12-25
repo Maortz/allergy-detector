@@ -213,13 +213,24 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           home: ProductDetailsScreen(
-            product: TestFixtures.createProduct(),
+            product: TestFixtures.createProduct(verified: true),
             userProfile: TestFixtures.sampleProfile,
           ),
         ),
       );
       await tester.pump();
       expect(k(AppKeys.productStatus('safe')), findsOneWidget);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ProductDetailsScreen(
+            product: TestFixtures.createProduct(),
+            userProfile: TestFixtures.sampleProfile,
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(k(AppKeys.productStatus('unchecked')), findsOneWidget);
     });
 
     testWidgets('search', (tester) async {
