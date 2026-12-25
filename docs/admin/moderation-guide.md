@@ -68,6 +68,14 @@ Set `is_archived = true` on the product row. Archived products are hidden from u
 - 0.5-0.9 = moderate trust
 - Below 0.5 = low trust (many unresolved reports, new brand)
 
+## Allergen Catalog
+
+The `allergens` table holds the 14 groups that food labels in Israel must declare: EU regulation 1169/2011, Annex 2, adopted by the Ministry of Health (issue #644). Migration `supabase/migrations/20261225120000_add_annex2_allergens.sql` inserts them, and `supabase/seed.sql` lists the same rows.
+
+- **Adding an allergen later means checking every checked product again.** A product was checked only against the allergens that existed at that moment, so nobody has confirmed that it is free of a new one. Plan that re-check before adding an allergen.
+- Never change the id or Hebrew name of an existing row, and never delete one: profiles store the ids (`profiles.selected_allergen_ids` and each device's local profile), and `product_allergens` references them.
+- To add one anyway: a new migration with `insert ... on conflict do nothing`, the same row in `supabase/seed.sql`, its icon in `app/lib/utils/allergen_icons.dart`, its wizard group in `app/lib/widgets/allergen_categories.dart`, and `E2eAllergens` in `app/integration_test/support/fixtures/e2e_fixture_data.dart`.
+
 ## Data Sync
 
 ### Import from Open Food Facts

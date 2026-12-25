@@ -110,21 +110,32 @@ the caution analog of Variant B.
   screen; specced as a state in `product-details-safe.md` §5).
 
 ### Allergen icon mapping (all variants share the same icon per allergen)
-| Allergen (HE) | Allergen (EN) | Material Icon |
-|---|---|---|
-| חלב | Milk | `water_drop` |
-| ביצים | Eggs | `egg` |
-| גלוטן | Gluten | `grass` |
-| סויה | Soy | `nutrition` |
-| בוטנים | Peanuts | `park` |
-| אגוז מלך | Walnut | `energy_savings_leaf` |
-| שקד | Almond | `nature` |
-| קשיו | Cashew | `emoji_nature` |
-| פיסטוק | Pistachio | `grain` |
-| פקאן | Pecan | `local_florist` |
-| אגוז לוז | Hazelnut | `spa` |
-| צנובר | Pine nut | `eco` |
-| שומשום | Sesame | (TBD — not confirmed from screenshots) |
+
+The single code table is `app/lib/utils/allergen_icons.dart` (`allergenIconFor` / `allergenIcon`), used by every screen that shows an allergen icon. It matches the English name, the Hebrew name or the id, so UUID catalog rows get their icon (#644); no match shows `label_outline`. Column "Catalog" marks the 14 groups of EU 1169/2011 Annex 2 (the `allergens` table).
+
+| Allergen (HE) | Allergen (EN) | Material Icon | Catalog |
+|---|---|---|---|
+| חלב | Milk (Dairy) | `water_drop` | ✓ |
+| ביצים | Eggs | `egg` | ✓ |
+| גלוטן | Gluten | `grass` | ✓ |
+| סויה | Soy | `nutrition` (Flutter: `local_dining`, Material Icons has no `nutrition`) | ✓ |
+| בוטנים | Peanuts | `park` | ✓ |
+| אגוזים | Tree nuts | `spa` | ✓ |
+| אגוז מלך | Walnut | `energy_savings_leaf` | – |
+| שקד | Almond | `nature` | – |
+| קשיו | Cashew | `emoji_nature` | – |
+| פיסטוק | Pistachio | `grain` | – |
+| פקאן | Pecan | `local_florist` | – |
+| אגוז לוז | Hazelnut | `spa` | – |
+| צנובר | Pine nut | `eco` | – |
+| שומשום | Sesame | `grain` | ✓ |
+| דגים | Fish | `set_meal` | ✓ |
+| סרטנאים | Crustaceans | `pool` | ✓ |
+| רכיכות | Molluscs | `waves` | ✓ |
+| חרדל | Mustard | `filter_vintage` | ✓ |
+| סלרי | Celery | `yard` | ✓ |
+| תורמוס | Lupin | `scatter_plot` | ✓ |
+| סולפיטים | Sulphites | `science` | ✓ |
 
 ### Props (Flutter widget interface — shared enum)
 ```dart

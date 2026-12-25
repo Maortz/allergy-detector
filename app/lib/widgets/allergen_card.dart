@@ -3,6 +3,7 @@ import '../models/allergen.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_typography.dart';
+import '../utils/allergen_icons.dart';
 
 class AllergenCard extends StatelessWidget {
   final Allergen allergen;
@@ -22,33 +23,6 @@ class AllergenCard extends StatelessWidget {
     this.locked = false,
     this.onTap,
   });
-
-  IconData _getIcon() {
-    // Catalog IDs are UUIDs, so match on the English name first (populated for
-    // every seeded allergen) and fall back to the id for any legacy slug usage.
-    final key = '${allergen.nameEn ?? ''} ${allergen.id}'.toLowerCase();
-    if (key.contains('shellfish') || key.contains('crustacean')) {
-      return Icons.pool;
-    } else if (key.contains('peanut')) {
-      // DD-9 / spec S4-6: peanut → `park`.
-      return Icons.park;
-    } else if (key.contains('nut')) {
-      return Icons.spa;
-    } else if (key.contains('milk') || key.contains('dairy')) {
-      return Icons.water_drop;
-    } else if (key.contains('egg')) {
-      return Icons.egg;
-    } else if (key.contains('wheat') || key.contains('gluten')) {
-      return Icons.grass;
-    } else if (key.contains('soy')) {
-      return Icons.eco;
-    } else if (key.contains('fish')) {
-      return Icons.set_meal;
-    } else if (key.contains('sesame')) {
-      return Icons.grain;
-    }
-    return Icons.warning_amber;
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -76,7 +50,7 @@ class AllergenCard extends StatelessWidget {
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
           Icon(
-            _getIcon(),
+            allergenIconFor(allergen),
             size: 24,
             color: colorScheme.outline, // unchanged across states
           ),

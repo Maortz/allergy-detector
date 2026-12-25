@@ -189,7 +189,7 @@ Suite B (#433): search, scan and the allergen status computation. Every status a
 | SRC-10 | `peanutMilkShowAll` | Contains peanut + may-contain milk is Avoid (contains wins) | run |
 | SRC-11 | `peanutMilkShowAll` | Sesame-only product is Safe | run |
 | SRC-12 (row) | `noAllergens` | The every-allergen row is Safe (label + colour) | run |
-| SRC-12 | `noAllergens` | Every-allergen details: Safe pill, eight blue chips | run |
+| SRC-12 | `noAllergens` | Every-allergen details: Safe pill, 14 blue chips | run |
 | SRC-13 | `peanutMilkShowAll` | Long name stays inside its row; no brand line in row or details; image placeholder on details; no overflow | run |
 | SRC-13 (long name details) | `peanutMilkShowAll` | Long name wraps on details without overflow | run |
 | SRC-13 (row placeholder) | `peanutMilkShowAll` | Image-less row thumbnail is `Icons.fastfood` (glossary `#product-row`) | skipped → #499 |
