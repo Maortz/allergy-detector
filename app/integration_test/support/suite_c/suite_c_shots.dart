@@ -70,6 +70,11 @@ abstract final class SuiteCShots {
     screen: 'product-details-avoid',
     description: 'Known barcode in step 1 redirects to its details (spec §7.5)',
   );
+  static const add06Photos = E2eShot(
+    id: 'ADD-06-photos',
+    screen: 'add-product-step-2-photos',
+    description: 'Step 2 with both photos picked: hints and the unchecked note',
+  );
 
   // --- Community review -----------------------------------------------------
   static const cmr01Stats = E2eShot(
@@ -213,6 +218,7 @@ abstract final class SuiteCShots {
     add04RetrySuccess,
     add05DuplicateError,
     add05Redirect,
+    add06Photos,
     cmr01Stats,
     cmr02ReviewFirst,
     cmr02ReviewNext,

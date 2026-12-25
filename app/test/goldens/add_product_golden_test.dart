@@ -2,13 +2,16 @@
 library;
 
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:app/core/app_keys.dart';
 import 'package:app/models/allergen.dart';
 import 'package:app/screens/add_product_screen.dart';
-import 'package:app/services/photo_upload_service.dart';
+import 'package:app/services/product_photo_service.dart';
+import 'package:app/services/product_photo_uploads.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:image_picker/image_picker.dart';
 
 import 'support/golden_fakes.dart';
 import 'support/golden_fixtures.dart';
@@ -27,20 +30,22 @@ import 'support/golden_hosts.dart';
 /// `0161b2a94e354831baac041620b68d6d`, step 4
 /// `723494ade01f454e96e9ae22524ca7cb`, submit loading
 /// `853093faac694925980a7d6ca03d3560`, submit error
-/// `a525e35fa2ac4c18a79fe876e179453d`. Wizard chrome per DD-5. Host: direct.
+/// `a525e35fa2ac4c18a79fe876e179453d`. The step-4 photo error (#648) has no
+/// Stitch art: it follows the step-4 submit error
+/// (`a525e35fa2ac4c18a79fe876e179453d`). Wizard chrome per DD-5. Host: direct.
 void main() {
   setUp(goldenAppSetUp);
 
   Widget wizard({
     List<Allergen> allergens = GoldenFixtures.catalog,
     GoldenProductService? service,
-    PhotoUploadService? upload,
+    ProductPhotoUploader? uploader,
   }) =>
       AddProductWizard(
         allergens: allergens,
         brands: GoldenFixtures.brandNames,
         productService: service ?? GoldenProductService(),
-        photoUploadService: upload,
+        photoUploader: uploader,
         onRetryCatalog: () {},
       );
 
@@ -78,6 +83,21 @@ void main() {
     await t.tap(submit);
   }
 
+  /// Fills the name, puts a front photo in step 2's slot (no picker), and
+  /// submits from step 4, where the photo upload runs first (#648).
+  Future<void> selectFrontAndSubmit(WidgetTester t) async {
+    await t.enterText(nameField, 'חטיף אורז מלא');
+    FocusManager.instance.primaryFocus?.unfocus();
+    wizardOf(t).selectPhotoForTest(
+      ProductPhotoSlot.front,
+      XFile.fromData(Uint8List(0), name: 'front.jpg', path: 'front.jpg'),
+    );
+    await goTo(t, 4);
+    await t.ensureVisible(submit);
+    await t.pump();
+    await t.tap(submit);
+  }
+
   goldenCases('add_product', <GoldenCase>[
     GoldenCase('step1', wizard),
     GoldenCase(
@@ -94,12 +114,12 @@ void main() {
     GoldenCase('step2', wizard, arrange: (t) => goTo(t, 2)),
     GoldenCase(
       'step2_upload_error',
-      () => wizard(upload: const FailingPhotoUploadService()),
+      () => wizard(uploader: const FailingPhotoUploader()),
       variants: GoldenVariant.phoneThemes,
       arrange: (t) async {
-        await goTo(t, 2);
-        await wizardOf(t).selectFrontPhotoForTest('front.jpg');
+        await selectFrontAndSubmit(t);
         await settleGolden(t);
+        await goTo(t, 2);
       },
     ),
     GoldenCase('step3', wizard, arrange: pickContains),
@@ -139,6 +159,19 @@ void main() {
         await settleGolden(t);
         await t.ensureVisible(
           find.text('אין חיבור לאינטרנט. בדוק את החיבור ונסה שוב.'),
+        );
+        await settleGolden(t);
+      },
+    ),
+    GoldenCase(
+      'step4_photo_error',
+      () => wizard(uploader: const FailingPhotoUploader()),
+      variants: GoldenVariant.phoneThemes,
+      arrange: (t) async {
+        await selectFrontAndSubmit(t);
+        await settleGolden(t);
+        await t.ensureVisible(
+          find.text(AddProductWizardState.photoUploadFailedMessage),
         );
         await settleGolden(t);
       },

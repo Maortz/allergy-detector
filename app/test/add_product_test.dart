@@ -1,8 +1,12 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:app/models/allergen.dart';
+import 'package:app/services/product_photo_uploads.dart';
 import 'package:app/services/scanner_service.dart';
 import 'package:app/theme/app_colors.dart';
 import 'package:app/theme/app_theme.dart';
@@ -406,19 +410,21 @@ void main() {
     state.goToStepForTest(2);
     await tester.pump();
 
-    await state.selectFrontPhotoForTest('/tmp/front.jpg');
-    await state.selectIngredientsPhotoForTest('/tmp/ingredients.jpg');
+    final front = XFile.fromData(Uint8List(0), name: 'front.jpg', path: 'front.jpg');
+    final label = XFile.fromData(Uint8List(0), name: 'label.jpg', path: 'label.jpg');
+    state.selectPhotoForTest(ProductPhotoSlot.front, front);
+    state.selectPhotoForTest(ProductPhotoSlot.label, label);
     await tester.pump();
-    expect(state.frontImagePathForTest, '/tmp/front.jpg');
-    expect(state.ingredientsImagePathForTest, '/tmp/ingredients.jpg');
+    expect(state.photosForTest.photo(ProductPhotoSlot.front), same(front));
+    expect(state.photosForTest.photo(ProductPhotoSlot.label), same(label));
 
     await tester.ensureVisible(find.text('דילוג והזנה ידנית'));
     await tester.tap(find.text('דילוג והזנה ידנית'));
     await tester.pump();
 
     // Skip discarded both photos and advanced to step 3 (allergen grid heading).
-    expect(state.frontImagePathForTest, isNull);
-    expect(state.ingredientsImagePathForTest, isNull);
+    expect(state.photosForTest.photo(ProductPhotoSlot.front), isNull);
+    expect(state.photosForTest.photo(ProductPhotoSlot.label), isNull);
     expect(find.text('מהם האלרגנים במוצר?'), findsOneWidget);
   });
 
@@ -538,7 +544,7 @@ void main() {
 
     expect(find.byType(PhotoUploadCard), findsNWidgets(2));
     expect(find.text('חזית המוצר'), findsOneWidget);
-    expect(find.text('רשימת רכיבים'), findsOneWidget);
+    expect(find.text(AddProductWizardState.labelPhotoLabel), findsOneWidget);
   });
 
   testWidgets('Step 2 tap advances to step 3 with allergen grid', (tester) async {

@@ -57,5 +57,39 @@ void main() {
       await tester.pump();
       expect(tapped, 1);
     });
+
+    testWidgets('shows the given hint and icon in the empty state (#648)',
+        (tester) async {
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(
+            body: PhotoUploadCard(
+              label: 'רשימת רכיבים ותיבת אלרגנים',
+              hint: 'צלמו מקרוב ובחדות את רשימת הרכיבים יחד עם תיבת האלרגנים',
+              icon: Icons.receipt_long,
+            ),
+          ),
+        ),
+      );
+
+      expect(
+        find.text('צלמו מקרוב ובחדות את רשימת הרכיבים יחד עם תיבת האלרגנים'),
+        findsOneWidget,
+      );
+      expect(find.byIcon(Icons.receipt_long), findsOneWidget);
+      expect(find.text('תמונה של המוצר או המרכיבים'), findsNothing);
+    });
+
+    testWidgets('without a hint it keeps the generic sub-text (#648)',
+        (tester) async {
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(body: PhotoUploadCard(label: 'חזית המוצר')),
+        ),
+      );
+
+      expect(find.text('תמונה של המוצר או המרכיבים'), findsOneWidget);
+      expect(find.byIcon(Icons.camera_alt), findsOneWidget);
+    });
   });
 }

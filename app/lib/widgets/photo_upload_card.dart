@@ -10,6 +10,13 @@ class PhotoUploadCard extends StatelessWidget {
   final String? label;
   final String? imagePath;
 
+  /// Sub-text under [label] in the empty state, e.g. what to photograph
+  /// (#648). Null keeps the generic 'תמונה של המוצר או המרכיבים'.
+  final String? hint;
+
+  /// Glyph in the empty state's circle.
+  final IconData icon;
+
   /// When true the tile renders the upload-error state (spec §5 "Upload error"):
   /// an error icon, Hebrew failure copy, and a retry button wired to [onRetry].
   /// Takes precedence over the thumbnail state so a failed upload is always
@@ -32,6 +39,8 @@ class PhotoUploadCard extends StatelessWidget {
     this.onTap,
     this.label,
     this.imagePath,
+    this.hint,
+    this.icon = Icons.camera_alt,
     this.isError = false,
     this.onRetry,
     this.thumbnailBuilder,
@@ -185,7 +194,7 @@ class PhotoUploadCard extends StatelessWidget {
             shape: BoxShape.circle,
           ),
           child: Icon(
-            Icons.camera_alt,
+            icon,
             color: colorScheme.onPrimaryContainer,
             size: 28,
           ),
@@ -199,7 +208,8 @@ class PhotoUploadCard extends StatelessWidget {
         ),
         const SizedBox(height: AppSpacing.xs),
         Text(
-          'תמונה של המוצר או המרכיבים',
+          hint ?? 'תמונה של המוצר או המרכיבים',
+          textAlign: TextAlign.center,
           style: AppTypography.labelSm.copyWith(
             color: colorScheme.onSurfaceVariant,
           ),

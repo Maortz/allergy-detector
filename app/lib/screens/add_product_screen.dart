@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../core/app_keys.dart';
@@ -12,9 +13,10 @@ import '../models/product.dart';
 import '../models/user_profile.dart';
 import '../services/duplicate_barcode_checker.dart';
 import '../services/feedback_service.dart';
-import '../services/image_service.dart';
-import '../services/photo_upload_service.dart';
+import '../services/product_photo_service.dart';
+import '../services/product_photo_uploads.dart';
 import '../services/product_service.dart';
+import '../services/report_image_bytes.dart';
 import '../services/scanner_service.dart';
 import '../widgets/allergen_card.dart';
 import '../widgets/allergen_categories.dart';
@@ -26,6 +28,7 @@ import '../theme/app_typography.dart';
 import '../utils/app_dialogs.dart';
 import '../utils/app_toast.dart';
 import '../utils/grid_layout.dart';
+import '../utils/photo_source_picker.dart';
 import '../utils/text_scale.dart';
 import 'add_product_success_screen.dart';
 import 'product_details.dart';
@@ -49,10 +52,10 @@ class AddProductWizard extends StatefulWidget {
   /// Injected for tests; defaults to a Supabase-backed [ProductService].
   final ProductService? productService;
 
-  /// Uploads step-2 photos. Defaults to a no-op stub (real Supabase Storage
-  /// wiring is deferred to step-4 submit per spec §7.3); tests inject a stub
-  /// that fails on demand to exercise the error → retry → success path.
-  final PhotoUploadService? photoUploadService;
+  /// Uploads the step-2 photos on the step-4 submit (spec §7.3, #648). Null
+  /// means a [ProductPhotoService] on `Supabase.instance`, built only when a
+  /// photo is uploaded; tests inject a fake.
+  final ProductPhotoUploader? photoUploader;
 
   /// Wired by the host; returns to the tab the flow started from ([origin]);
   /// the name predates #643. If null, falls back to a single
@@ -101,7 +104,7 @@ class AddProductWizard extends StatefulWidget {
     this.brands = const [],
     this.onRetryCatalog,
     this.productService,
-    this.photoUploadService,
+    this.photoUploader,
     this.onReturnToCommunity,
     this.scannerService,
     this.feedbackService,
@@ -132,9 +135,37 @@ class AddProductWizardState extends State<AddProductWizard> {
   /// from any real brand name and from the null placeholder (#266).
   static const String _addVendorSentinel = '__add_new_vendor__';
 
-  final ImageService _imageService = ImageService();
-  late final PhotoUploadService _uploadService =
-      widget.photoUploadService ?? const PhotoUploadService();
+  /// Step-2 front photo tile (#648).
+  static const String frontPhotoLabel = 'חזית המוצר';
+  static const String frontPhotoHint = 'ודאו שהלוגו והשם ברורים';
+
+  /// Step-2 label photo tile: the evidence every check compares against
+  /// (community-verification design D6 / 4.4, #648).
+  static const String labelPhotoLabel = 'רשימת רכיבים ותיבת אלרגנים';
+  static const String labelPhotoHint =
+      'צלמו מקרוב ובחדות את רשימת הרכיבים יחד עם תיבת האלרגנים';
+
+  /// Step-2 note on what stays unchecked (#648).
+  static const String uncheckedNote =
+      'מוצר בלי ברקוד או בלי תמונה של התווית יישאר במצב "לא נבדק".';
+
+  /// Step-4 banner when a photo upload failed on submit (#648).
+  static const String photoUploadFailedMessage =
+      'העלאת תמונה נכשלה, והמוצר עוד לא נשלח. אפשר לנסות שוב או לשלוח בלי התמונה שנכשלה.';
+
+  /// Step-4 banner when a picked photo is not a supported image (#648).
+  static const String photoUnsupportedMessage =
+      'סוג התמונה אינו נתמך, והמוצר עוד לא נשלח. אפשר לבחור תמונה אחרת בשלב 2 או לשלוח בלי התמונה.';
+
+  /// The step-4 photo banner's actions (#648).
+  static const String retryPhotosLabel = 'נסה שוב';
+  static const String sendWithoutPhotoLabel = 'שליחה בלי התמונה';
+
+  /// The picked photos, their uploaded paths and upload errors (#648).
+  final ProductPhotoUploads _photos = ProductPhotoUploads();
+  final ImagePicker _imagePicker = ImagePicker();
+  late final ProductPhotoUploader _photoUploader =
+      widget.photoUploader ?? ProductPhotoService(Supabase.instance.client);
   late final ProductService _productService =
       widget.productService ?? ProductService(Supabase.instance.client);
 
@@ -178,16 +209,12 @@ class AddProductWizardState extends State<AddProductWizard> {
   bool get _brandValid => _selectedBrand != null;
   bool get _step1Valid => _nameValid && _brandValid;
 
-  String? _frontImagePath;
-  String? _ingredientsImagePath;
-
-  /// Per-slot upload failure flags (spec §5 "Upload error"). When set, the
-  /// matching tile renders the error/retry state instead of the thumbnail.
-  bool _frontUploadFailed = false;
-  bool _ingredientsUploadFailed = false;
-
   bool _isSubmitting = false;
   String? _submitError;
+
+  /// Step-4 photo banner copy after a failed photo upload on submit (#648).
+  /// Exclusive with [_submitError].
+  String? _photoError;
 
   /// Barcode scanner. Null until [initState] completes; after initialisation
   /// the controller is non-null on every platform, including web. The live
@@ -211,42 +238,19 @@ class AddProductWizardState extends State<AddProductWizard> {
   /// system settings instead of offering a retry that silently does nothing.
   bool _cameraPermanentlyDenied = false;
 
-  /// True while the front-photo slot is showing its upload-error state.
-  @visibleForTesting
-  bool get frontUploadFailed => _frontUploadFailed;
-
   /// Jumps the wizard to [step] without walking the form (tests only).
   @visibleForTesting
   void goToStepForTest(int step) => setState(() => _currentStep = step);
 
-  /// Simulates a photo being selected into the front slot and runs the upload,
-  /// without driving the real platform image picker (which can't run in a
-  /// widget test). Mirrors [_pickFrontImage] minus the picker call.
+  /// Puts [photo] in [slot] as a pick would, without the platform picker
+  /// (tests only). Nothing uploads until submit.
   @visibleForTesting
-  Future<void> selectFrontPhotoForTest(String path) async {
-    setState(() {
-      _frontImagePath = path;
-      _frontUploadFailed = false;
-    });
-    await _uploadFront();
-  }
+  void selectPhotoForTest(ProductPhotoSlot slot, XFile photo) =>
+      setState(() => _photos.select(slot, photo));
 
-  /// Test-only seam to populate the ingredients photo slot from a path,
-  /// mirroring [selectFrontPhotoForTest] for the second photo field.
+  /// The wizard's photo state (tests only).
   @visibleForTesting
-  Future<void> selectIngredientsPhotoForTest(String path) async {
-    setState(() {
-      _ingredientsImagePath = path;
-      _ingredientsUploadFailed = false;
-    });
-    await _uploadIngredients();
-  }
-
-  @visibleForTesting
-  String? get frontImagePathForTest => _frontImagePath;
-
-  @visibleForTesting
-  String? get ingredientsImagePathForTest => _ingredientsImagePath;
+  ProductPhotoUploads get photosForTest => _photos;
 
   @visibleForTesting
   Set<String> get containsAllergenIds => Set.unmodifiable(_selectedContains);
@@ -458,12 +462,7 @@ class AddProductWizardState extends State<AddProductWizard> {
   /// distinct from "המשך", which keeps the selected photos. Photos are optional
   /// (§2), so neither control is gated (#330).
   void _skipPhotos() {
-    setState(() {
-      _frontImagePath = null;
-      _ingredientsImagePath = null;
-      _frontUploadFailed = false;
-      _ingredientsUploadFailed = false;
-    });
+    setState(_photos.clear);
     _nextStep();
   }
 
@@ -487,8 +486,7 @@ class AddProductWizardState extends State<AddProductWizard> {
       _selectedBrand != null ||
       _selectedContains.isNotEmpty ||
       _selectedMayContain.isNotEmpty ||
-      _frontImagePath != null ||
-      _ingredientsImagePath != null;
+      _photos.hasPhotos;
 
   /// Handles the system back gesture (issue #328; the app bar has no back
   /// arrow since #473 — its ✕ calls [_maybeExitWizard] directly). On any
@@ -531,7 +529,31 @@ class AddProductWizardState extends State<AddProductWizard> {
     setState(() {
       _isSubmitting = true;
       _submitError = null;
+      _photoError = null;
     });
+
+    // Upload the step-2 photos first (spec §7.3, #648), front then label. An
+    // uploaded photo keeps its path, so a retry after a failed save does not
+    // upload it again. A failure keeps all input and saves nothing. Checked
+    // with hasPhotos so a submit without photos never builds the uploader.
+    if (_photos.hasPhotos) {
+      final failed = await _photos.uploadPending(_photoUploader);
+      if (!mounted) return;
+      if (failed.isNotEmpty) {
+        for (final slot in failed) {
+          debugPrint('${slot.name} photo upload failed: ${_photos.error(slot)}');
+        }
+        setState(() {
+          _isSubmitting = false;
+          _photoError = failed.any(
+            (slot) => _photos.error(slot) is UnsupportedReportImageException,
+          )
+              ? photoUnsupportedMessage
+              : photoUploadFailedMessage;
+        });
+        return;
+      }
+    }
 
     try {
       final service = _productService;
@@ -542,6 +564,8 @@ class AddProductWizardState extends State<AddProductWizard> {
         barcode: barcode.isEmpty ? null : barcode,
         containAllergenIds: _selectedContains.toList(),
         mayContainAllergenIds: _selectedMayContain.toList(),
+        imageUrl: _photos.uploadedPath(ProductPhotoSlot.front),
+        labelPhotoPath: _photos.uploadedPath(ProductPhotoSlot.label),
       );
 
       if (!mounted) return;
@@ -588,60 +612,36 @@ class AddProductWizardState extends State<AddProductWizard> {
     return 'אירעה שגיאה בשמירת המוצר. נסה שוב.';
   }
 
-  Future<void> _pickFrontImage() async {
-    final file = await _imageService.pickFromGallery();
-    if (file == null) return;
-    setState(() {
-      _frontImagePath = file.path;
-      _frontUploadFailed = false;
-    });
-    await _uploadFront();
+  /// "שליחה בלי התמונה" on the step-4 photo banner (#648): drops the photos
+  /// whose upload failed and submits again with the rest.
+  Future<void> _sendWithoutFailedPhotos() async {
+    setState(_photos.dropFailed);
+    await _submit();
   }
 
-  Future<void> _pickIngredientsImage() async {
-    final file = await _imageService.pickFromGallery();
-    if (file == null) return;
-    setState(() {
-      _ingredientsImagePath = file.path;
-      _ingredientsUploadFailed = false;
-    });
-    await _uploadIngredients();
+  /// Picks a photo for [slot] from the camera or the gallery (spec §7.6: the
+  /// source sheet; gallery only on web), downscaled to the slot's size (#648).
+  /// Nothing uploads until submit.
+  Future<void> _pickPhoto(ProductPhotoSlot slot) async {
+    final source = await showPhotoSourcePicker(context);
+    if (source == null || !mounted) return;
+    final file = await _imagePicker.pickImage(
+      source: source,
+      maxWidth: slot.maxDimension,
+      maxHeight: slot.maxDimension,
+      imageQuality: ProductPhotoSlot.imageQuality,
+    );
+    if (file == null || !mounted) return;
+    setState(() => _photos.select(slot, file));
   }
 
-  /// Uploads the front photo and flips the slot into its error state on
-  /// failure (spec §5). On success the failure flag is cleared and the tile
-  /// falls back to the thumbnail-filled state.
-  Future<void> _uploadFront() async {
-    final path = _frontImagePath;
-    if (path == null) return;
-    try {
-      await _uploadService.upload(path);
-      // Stale-callback guard: if the slot was cleared (Skip/Back, #351) or
-      // re-picked while this upload was in flight, the result is no longer
-      // relevant — bail so we don't flip a now-empty tile into the error or
-      // success state.
-      if (!mounted || _frontImagePath != path) return;
-      setState(() => _frontUploadFailed = false);
-    } catch (e, st) {
-      debugPrint('front photo upload failed: $e\n$st');
-      if (!mounted || _frontImagePath != path) return;
-      setState(() => _frontUploadFailed = true);
-    }
-  }
-
-  Future<void> _uploadIngredients() async {
-    final path = _ingredientsImagePath;
-    if (path == null) return;
-    try {
-      await _uploadService.upload(path);
-      // See _uploadFront — discard a stale result for a cleared/re-picked slot.
-      if (!mounted || _ingredientsImagePath != path) return;
-      setState(() => _ingredientsUploadFailed = false);
-    } catch (e, st) {
-      debugPrint('ingredients photo upload failed: $e\n$st');
-      if (!mounted || _ingredientsImagePath != path) return;
-      setState(() => _ingredientsUploadFailed = true);
-    }
+  /// The step-2 tile's retry (spec §5): uploads [slot]'s photo again. A result
+  /// for a photo replaced or cleared meanwhile is discarded (#351).
+  Future<void> _retryPhoto(ProductPhotoSlot slot) async {
+    await _photos.uploadSlot(slot, _photoUploader);
+    final error = _photos.error(slot);
+    if (error != null) debugPrint('${slot.name} photo upload failed: $error');
+    if (mounted) setState(() {});
   }
 
   @override
@@ -947,23 +947,62 @@ class AddProductWizardState extends State<AddProductWizard> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // S2-4 — stacked full-width tiles (not side-by-side Row)
-        PhotoUploadCard(
-          onTap: _pickFrontImage,
-          label: 'חזית המוצר',
-          imagePath: _frontImagePath,
-          isError: _frontUploadFailed,
-          onRetry: _uploadFront,
+        // S2-4 — stacked full-width tiles (not side-by-side Row). Each opens
+        // the camera or the gallery (§7.6); photos upload on submit (§7.3).
+        E2ETarget(
+          id: AppKeys.wizardPhotoFront,
+          child: PhotoUploadCard(
+            onTap: () => _pickPhoto(ProductPhotoSlot.front),
+            label: frontPhotoLabel,
+            hint: frontPhotoHint,
+            imagePath: _photos.photo(ProductPhotoSlot.front)?.path,
+            isError: _photos.failed(ProductPhotoSlot.front),
+            onRetry: () => _retryPhoto(ProductPhotoSlot.front),
+          ),
         ),
         const SizedBox(height: AppSpacing.md),
-        PhotoUploadCard(
-          onTap: _pickIngredientsImage,
-          label: 'רשימת רכיבים',
-          imagePath: _ingredientsImagePath,
-          isError: _ingredientsUploadFailed,
-          onRetry: _uploadIngredients,
+        // The label photo: ingredient list and allergen box (design 4.4).
+        E2ETarget(
+          id: AppKeys.wizardPhotoLabel,
+          child: PhotoUploadCard(
+            onTap: () => _pickPhoto(ProductPhotoSlot.label),
+            label: labelPhotoLabel,
+            hint: labelPhotoHint,
+            icon: Icons.receipt_long,
+            imagePath: _photos.photo(ProductPhotoSlot.label)?.path,
+            isError: _photos.failed(ProductPhotoSlot.label),
+            onRetry: () => _retryPhoto(ProductPhotoSlot.label),
+          ),
         ),
-        const SizedBox(height: AppSpacing.lg),
+        const SizedBox(height: AppSpacing.md),
+        // What stays "לא נבדק" (#648): neutral grey, not a warning.
+        Container(
+          padding: const EdgeInsets.all(AppSpacing.md),
+          decoration: BoxDecoration(
+            color: appColors.uncheckedBackground,
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(
+                Icons.info_outline,
+                size: 16,
+                color: appColors.uncheckedText,
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(
+                child: Text(
+                  uncheckedNote,
+                  style: AppTypography.bodySm.copyWith(
+                    color: appColors.uncheckedText,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: AppSpacing.md),
         // S2-5 — tip card: #EBF4FF light-blue tint, verbatim text from spec §2
         Container(
           padding: const EdgeInsets.all(AppSpacing.md),
@@ -1238,7 +1277,10 @@ class AddProductWizardState extends State<AddProductWizard> {
             const SizedBox(height: AppSpacing.lg),
           ],
 
-        if (_submitError != null) ...[
+        if (_photoError != null) ...[
+          _buildPhotoError(_photoError!),
+          const SizedBox(height: AppSpacing.md),
+        ] else if (_submitError != null) ...[
           _buildSubmitError(_submitError!),
           const SizedBox(height: AppSpacing.md),
         ],
@@ -1361,6 +1403,64 @@ class AddProductWizardState extends State<AddProductWizard> {
               style: AppTypography.bodySm
                   .copyWith(color: colorScheme.onErrorContainer),
             ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Step-4 banner after a failed photo upload on submit (#648): like the
+  /// submit error, plus "נסה שוב" (upload again, then save) and "שליחה בלי
+  /// התמונה" (drop the failed photo, then save).
+  Widget _buildPhotoError(String message) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final buttonStyle = TextButton.styleFrom(
+      foregroundColor: colorScheme.onErrorContainer,
+    );
+    return Container(
+      padding: const EdgeInsets.all(AppSpacing.md),
+      decoration: BoxDecoration(
+        color: colorScheme.errorContainer,
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.error_outline,
+                  color: colorScheme.onErrorContainer, size: 20),
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(
+                child: Text(
+                  message,
+                  style: AppTypography.bodySm
+                      .copyWith(color: colorScheme.onErrorContainer),
+                ),
+              ),
+            ],
+          ),
+          Wrap(
+            alignment: WrapAlignment.end,
+            spacing: AppSpacing.sm,
+            children: [
+              E2ETarget(
+                id: AppKeys.wizardRetryPhotos,
+                child: TextButton(
+                  onPressed: _isSubmitting ? null : _submit,
+                  style: buttonStyle,
+                  child: const Text(retryPhotosLabel),
+                ),
+              ),
+              E2ETarget(
+                id: AppKeys.wizardSendWithoutPhoto,
+                child: TextButton(
+                  onPressed: _isSubmitting ? null : _sendWithoutFailedPhotos,
+                  style: buttonStyle,
+                  child: const Text(sendWithoutPhotoLabel),
+                ),
+              ),
+            ],
           ),
         ],
       ),

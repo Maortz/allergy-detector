@@ -1,6 +1,7 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../models/product.dart';
 import 'auth_service.dart';
+import 'product_photo_url.dart';
 
 /// Thrown by [ProductService.addProduct] when no Supabase session can be
 /// established before the submit (PR #623 review, issue #175).
@@ -86,6 +87,7 @@ class ProductService {
     List<String> containAllergenIds = const [],
     List<String> mayContainAllergenIds = const [],
     String? imageUrl,
+    String? labelPhotoPath,
   }) async {
     // Pre-flight the session (issue #175) before any write: the RPC below
     // attributes the queued review row to auth.uid() (#506), and the startup
@@ -132,6 +134,9 @@ class ProductService {
         'p_image_url': imageUrl,
         'contain_ids': containAllergenIds,
         'may_contain_ids': mayContainAllergenIds,
+        // The uploaded label photo's object path in product-photos (#648);
+        // the database checks the caller uploaded it.
+        'p_label_photo_path': labelPhotoPath,
       },
     ) as List<dynamic>;
 
@@ -143,7 +148,7 @@ class ProductService {
       barcode: product['barcode'] as String?,
       brandId: product['brand_id'] as String?,
       brandNameHe: product['brand_name_he'] as String?,
-      imageUrl: product['image_url'] as String?,
+      imageUrl: resolveProductImageUrl(product['image_url'] as String?),
       ingredients: product['ingredients'] as String?,
       isKosher: product['is_kosher'] as bool? ?? false,
       isArchived: product['is_archived'] as bool? ?? false,

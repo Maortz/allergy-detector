@@ -21,7 +21,7 @@ void main() {
 
     test('every Suite C case has at least one shot', () {
       expect(SuiteCShots.all.map((s) => s.caseId).toSet(), {
-        'ADD-01', 'ADD-02', 'ADD-03', 'ADD-04', 'ADD-05', //
+        'ADD-01', 'ADD-02', 'ADD-03', 'ADD-04', 'ADD-05', 'ADD-06', //
         'CMR-01', 'CMR-02', 'CMR-03', 'CMR-04', 'CMR-05', 'CMR-06', //
         'MYR-01', //
         'ADM-01', 'ADM-02', 'ADM-03', 'ADM-04',
