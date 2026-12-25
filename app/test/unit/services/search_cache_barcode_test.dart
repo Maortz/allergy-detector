@@ -94,5 +94,23 @@ void main() {
       expect(raw, isNotNull);
       expect(jsonDecode(raw!), isA<Map<String, dynamic>>());
     });
+
+    test('removeBarcode drops only that barcode (#678)', () async {
+      await SearchCache.saveBarcode('111', _product('111'));
+      await SearchCache.saveBarcode('222', _product('222'));
+
+      await SearchCache.removeBarcode('111');
+
+      expect(await SearchCache.loadBarcode('111'), isNull);
+      expect(await SearchCache.loadBarcode('222'), isNotNull);
+    });
+
+    test('removeBarcode of a missing barcode is a no-op (#678)', () async {
+      await SearchCache.saveBarcode('222', _product('222'));
+
+      await SearchCache.removeBarcode('111');
+
+      expect(await SearchCache.loadBarcode('222'), isNotNull);
+    });
   });
 }
