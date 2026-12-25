@@ -14,7 +14,6 @@ Product _fullProduct() => Product(
       barcode: '7290000000001',
       brandId: 'brand-1',
       brandNameHe: 'מותג',
-      brandTrustScore: 4.5,
       imageUrl: 'https://example.test/p.png',
       ingredients: 'סוכר, קקאו, אגוזי לוז',
       isKosher: true,
@@ -36,7 +35,6 @@ void _expectSameProduct(Product actual, Product expected) {
   expect(actual.barcode, expected.barcode);
   expect(actual.brandId, expected.brandId);
   expect(actual.brandNameHe, expected.brandNameHe);
-  expect(actual.brandTrustScore, expected.brandTrustScore);
   expect(actual.imageUrl, expected.imageUrl);
   expect(actual.ingredients, expected.ingredients);
   expect(actual.isKosher, expected.isKosher);
@@ -87,7 +85,19 @@ void main() {
       expect(hit.allergens, isEmpty);
     });
 
-    test('integer trust score loads as double', () async {
+    test('a saved product carries no brand trust score (#642)', () async {
+      await SearchCache.save('שוקולד', [_fullProduct()], now: _t0);
+      await SearchCache.saveBarcode('7290000000001', _fullProduct(), now: _t0);
+
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString('search_cache_v2'),
+          isNot(contains('brand_trust_score')));
+      expect(prefs.getString('search_cache_barcode_v3'),
+          isNot(contains('brand_trust_score')));
+    });
+
+    test('an entry saved before #642 with a brand trust score still loads',
+        () async {
       SharedPreferences.setMockInitialValues({
         'search_cache_barcode_v3': jsonEncode({
           '111': {
@@ -95,6 +105,7 @@ void main() {
             'product': {
               'id': 'p',
               'name_he': 'מוצר',
+              'brand_name_he': 'מותג',
               'brand_trust_score': 4,
             },
           },
@@ -102,7 +113,8 @@ void main() {
       });
 
       final hit = await SearchCache.loadBarcode('111', now: _t0);
-      expect(hit!.brandTrustScore, 4.0);
+      expect(hit!.nameHe, 'מוצר');
+      expect(hit.brandNameHe, 'מותג');
     });
   });
 

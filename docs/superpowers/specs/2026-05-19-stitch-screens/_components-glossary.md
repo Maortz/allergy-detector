@@ -327,6 +327,8 @@ this entry instead of re-describing the row.
 
 The contextual text in Variant B sits as a separate `Text` widget below the status-pill within the text column — per DD-3 it is NOT part of the pill component.
 
+The brand on the secondary line has no mark beside it. A ✓ drawn from the brand's trust score read as "this product was checked" and was removed (#642).
+
 ### Props (Flutter widget interface)
 ```dart
 ProductRow({

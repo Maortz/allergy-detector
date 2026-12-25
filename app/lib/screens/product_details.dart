@@ -198,8 +198,8 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                     ),
                     const SizedBox(height: AppSpacing.sm),
                     // One secondary line (product-details-safe §2): a long
-                    // brand ellipsizes like ProductCard and keeps the
-                    // verified badge on-screen (#500).
+                    // brand ellipsizes like ProductCard (#500). No mark beside
+                    // it: a brand ✓ read as "this product was checked" (#642).
                     if (product.brandNameHe != null)
                       Row(
                         textDirection: TextDirection.rtl,
@@ -214,12 +214,6 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                               ),
                             ),
                           ),
-                          if (product.brandTrustScore != null &&
-                              product.brandTrustScore! >= 0.7) ...[
-                            const SizedBox(width: AppSpacing.xs),
-                            Icon(Icons.verified,
-                                size: 16, color: colorScheme.primary),
-                          ],
                         ],
                       ),
                     if (product.isKosher) ...[

@@ -14,7 +14,7 @@ create table brands (
   external_source_id text,
   created_at timestamptz not null default now(),
   -- Admin-trusted-brands columns (admin-trusted-brands.md §6.1). is_verified is
-  -- the admin trust flag, separate from trust_score (product verified badge).
+  -- the admin trust flag, separate from trust_score (not shown in the app, #642).
   -- Migration: supabase/migrations/20261218000000_add_brands_admin_columns.sql (issue #503).
   -- is_verified and notes are publicly readable (anon) via brands_public_read; do not store private data in notes.
   is_verified boolean not null default false,

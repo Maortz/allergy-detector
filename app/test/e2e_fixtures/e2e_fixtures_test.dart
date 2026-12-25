@@ -145,7 +145,6 @@ void main() {
     test('toProduct resolves brand and allergen names from the manifest', () {
       final p = E2eProducts.containsPeanutMayContainMilk.toProduct();
       expect(p.brandNameHe, E2eBrands.englishName.nameHe);
-      expect(p.brandTrustScore, E2eBrands.englishName.trustScore);
       expect(p.containsAllergens.single.allergenNameHe, 'בוטנים');
       expect(p.mayContainAllergens.single.allergenNameHe, 'חלב');
     });

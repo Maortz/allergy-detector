@@ -10,7 +10,6 @@ void main() {
     id: 'p1',
     nameHe: 'חטיף בוטנים',
     brandNameHe: 'סניקרס',
-    brandTrustScore: 0.8,
     allergens: [
       ProductAllergen(
           allergenId: 'a1', allergenNameHe: 'בוטנים', severity: 'contains'),

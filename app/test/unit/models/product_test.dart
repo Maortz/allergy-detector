@@ -11,14 +11,12 @@ void main() {
         nameHe: 'מוצר בדיקה',
         barcode: '123456789',
         brandNameHe: 'מותג בדיקה',
-        brandTrustScore: 0.8,
         isKosher: true,
       );
       expect(product.id, '1');
       expect(product.nameHe, 'מוצר בדיקה');
       expect(product.barcode, '123456789');
       expect(product.brandNameHe, 'מותג בדיקה');
-      expect(product.brandTrustScore, 0.8);
       expect(product.isKosher, true);
     });
 
@@ -27,7 +25,7 @@ void main() {
         'id': '2',
         'name_he': 'מוצר מJSON',
         'barcode': '987654321',
-        'brands': {'name_he': 'מותג', 'trust_score': 0.9},
+        'brands': {'name_he': 'מותג'},
         'is_kosher': true,
       };
       final product = Product.fromJson(json);
@@ -35,7 +33,6 @@ void main() {
       expect(product.nameHe, 'מוצר מJSON');
       expect(product.barcode, '987654321');
       expect(product.brandNameHe, 'מותג');
-      expect(product.brandTrustScore, 0.9);
       expect(product.isKosher, true);
     });
 

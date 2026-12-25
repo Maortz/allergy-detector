@@ -253,8 +253,7 @@ abstract final class E2eBrands {
   static const englishNameId = 'e2e00000-0000-4000-8001-000000000004';
   static const longNameId = 'e2e00000-0000-4000-8001-000000000005';
 
-  /// Trusted brand: trust_score >= 0.7 renders the verified badge (BrandCard
-  /// threshold).
+  /// Trusted brand: high trust_score (a DB column the app no longer shows, #642).
   static const trusted = FixtureBrand(
     key: 'trusted',
     id: trustedId,
@@ -263,7 +262,7 @@ abstract final class E2eBrands {
     trustScore: 0.95,
   );
 
-  /// Unverified brand (trust_score below the badge threshold).
+  /// Unverified brand (low trust_score).
   static const unverified = FixtureBrand(
     key: 'unverified',
     id: unverifiedId,
