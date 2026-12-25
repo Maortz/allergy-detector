@@ -319,6 +319,26 @@ void main() {
       );
     });
 
+    test('an accepted revision whose barcode another product took meanwhile '
+        'is superseded and applies nothing', () {
+      // products.barcode is unique, so applying it would fail every deciding
+      // vote with 23505 and leave the revision pending forever.
+      final fn = _code(_function(schema, 'decide_product_revision'));
+      final accept = fn.indexOf(
+        'if v_confirms >= 2 and public.revision_result_complete(',
+      );
+      final clash = fn.indexOf(
+        "if r.changes ? 'barcode' and exists ( select 1 from public.products o "
+        "where o.barcode = r.changes ->> 'barcode' and o.id <> p.id ) then "
+        "update public.product_revisions set state = 'superseded', "
+        'decided_at = now() where id = r.id; '
+        'perform public.sync_product_check_status(p.id, false); '
+        "return 'superseded'; end if;",
+      );
+      expect(clash, greaterThan(accept));
+      expect(clash, lessThan(fn.indexOf('update public.products set')));
+    });
+
     test('trusted means reputation of at least 100, or an admin', () {
       expect(
         _code(_function(schema, 'is_trusted_account')),

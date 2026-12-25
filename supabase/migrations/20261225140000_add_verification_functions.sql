@@ -31,7 +31,10 @@
 --   * Accept: two confirmations from different trusted accounts, and the
 --     resulting product has a barcode and a label photo. The changes are
 --     applied, previous keeps the replaced values, checked_at is set, and a
---     still-pending 'create' revision of the product is superseded.
+--     still-pending 'create' revision of the product is superseded. A
+--     revision whose barcode another product took while it was pending is
+--     superseded instead, and nothing is applied (products.barcode is
+--     unique).
 --   * Reject: two rejections from different trusted accounts; nothing is
 --     applied. Rejections are counted before confirmations.
 --   * Credible allergen correction: an 'edit' that changes allergens and is
@@ -227,6 +230,24 @@ begin
 
   if v_confirms >= 2
      and public.revision_result_complete(r.changes, p.barcode, p.label_photo_path) then
+    -- products.barcode is unique. If another product took this barcode while
+    -- the revision was pending, applying it would fail every deciding vote
+    -- with 23505 and leave the revision pending forever. Close it as
+    -- superseded (the voters did not judge it wrong, so it is not a
+    -- rejection) and apply nothing.
+    if r.changes ? 'barcode'
+       and exists (
+         select 1 from public.products o
+         where o.barcode = r.changes ->> 'barcode' and o.id <> p.id
+       )
+    then
+      update public.product_revisions
+        set state = 'superseded', decided_at = now()
+        where id = r.id;
+      perform public.sync_product_check_status(p.id, false);
+      return 'superseded';
+    end if;
+
     select coalesce(jsonb_object_agg(
              k,
              case when k = 'allergens' then public.product_allergen_map(p.id)
