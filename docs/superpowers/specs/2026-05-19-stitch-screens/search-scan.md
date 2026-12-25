@@ -114,6 +114,7 @@ The viewfinder is the dominant element of the screen, occupying approximately 32
 - The laser animation: a 2 pt tall horizontal bar, gradient `#1A8CF8` → transparent → `#1A8CF8`, animates top→bottom within the frame using `_laserController` (repeating with `reverse: true`). **Do not `pumpAndSettle` in tests — this animation never completes.**
 - The instruction pill sits inside the viewfinder, centred horizontally, ~16 pt above the bottom edge of the viewfinder area.
 - The two icon buttons (`photo_library`, `flash_on`) are stacked below the instruction pill, still within the camera area. They appear on a single row, centred horizontally, separated by ~16 pt.
+- **Camera only while visible (#681).** The camera runs only while the Scan tab is the selected tab and no other screen covers it (product details, search, the not-found sheet, the add-product wizard). The scanner is created the first time the Scan tab is shown, so the system camera-permission dialog appears then, never on Home. Leaving the tab, or a screen pushed over it, stops the camera (`ScannerService.setVisible(false)`); coming back starts it again. Returning from the background on another tab leaves it off. A barcode seen while the tab is hidden is ignored. A denied camera is not restarted on a later visit; the denied card's retry button does that. The Add Product hand-over (#420) is unchanged: while the wizard owns the camera, showing the Scan tab only arms the restart that `CameraSessionCoordinator` performs when the wizard closes.
 
 ### 4.2 Search bar
 A single-row `TextField` or `GestureDetector`-wrapped `Container`. The field itself may be read-only (acting as a tap target that navigates to `ActiveSearchScreen`) rather than a fully editable field at this view level — consistent with the pattern in `SearchScanScreen` where the active search is a separate overlay route.
@@ -136,8 +137,9 @@ Two side-by-side cards built with `Row` + two `Expanded` children (or fixed `(sc
 
 | State | Trigger | Visual change |
 |---|---|---|
-| **Default / camera active** | Screen loads | Viewfinder shows live camera feed; laser animates; recently-scanned row visible if cache non-empty |
+| **Default / camera active** | The Scan tab is shown (selected and not covered) | Viewfinder shows live camera feed; laser animates; recently-scanned row visible if cache non-empty |
 | **Camera permission denied** | OS denies camera access | `ScannerService` renders a permission-error widget (platform-defined); viewfinder placeholder shown |
+| **Scan tab hidden** | Another tab selected, or a screen pushed over the Scan tab | Camera stopped; barcodes ignored; it restarts when the Scan tab is visible again (#681, §4.1) |
 | **Web / unsupported platform** | Running on web | `ScannerService` web-safe fallback — viewfinder shows static placeholder image (no live feed) |
 | **Barcode detected** | `mobile_scanner` fires `BarcodeCapture` | App navigates to product-detail screen (or shows a result card); scanner is paused |
 | **Barcode not found** | A completed lookup (camera, web manual entry, gallery image) finds no product | Not-found bottom sheet, see §7.9; scanning pauses until it closes, and while the add-product flow it opens is on screen |
