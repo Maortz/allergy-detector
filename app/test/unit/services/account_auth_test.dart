@@ -25,10 +25,7 @@ void main() {
     });
 
     test('a timeout is network', () {
-      expect(
-        classifySignInError(TimeoutException('t')),
-        SignInFailure.network,
-      );
+      expect(classifySignInError(TimeoutException('t')), SignInFailure.network);
     });
 
     test('HTTP 429 is tooManyRequests', () {
@@ -101,21 +98,23 @@ void main() {
       expect(account.signOutCalls, 0);
     });
 
-    test('a registered account signs out and keeps the local profile',
-        () async {
-      final account = FakeAccountAuth(registeredEmail: 'dana@example.com');
-      var cleared = 0;
-      expect(
-        await performLogout(
-          account: account,
-          clearLocalProfile: () => cleared++,
-        ),
-        LogoutOutcome.signedOut,
-      );
-      expect(cleared, 0);
-      expect(account.signOutCalls, 1);
-      expect(account.isRegistered, isFalse);
-    });
+    test(
+      'a registered account signs out and keeps the local profile',
+      () async {
+        final account = FakeAccountAuth(registeredEmail: 'dana@example.com');
+        var cleared = 0;
+        expect(
+          await performLogout(
+            account: account,
+            clearLocalProfile: () => cleared++,
+          ),
+          LogoutOutcome.signedOut,
+        );
+        expect(cleared, 0);
+        expect(account.signOutCalls, 1);
+        expect(account.isRegistered, isFalse);
+      },
+    );
   });
 
   test('CodeRequest compares by value', () {

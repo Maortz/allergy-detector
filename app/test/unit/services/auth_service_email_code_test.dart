@@ -12,25 +12,24 @@ Map<String, dynamic> _user(
   required bool anonymous,
   String? email,
   String? newEmail,
-}) =>
-    {
-      'id': id,
-      'aud': 'authenticated',
-      'created_at': '2026-01-01T00:00:00Z',
-      'app_metadata': <String, dynamic>{},
-      'user_metadata': <String, dynamic>{},
-      'is_anonymous': anonymous,
-      'email': ?email,
-      'new_email': ?newEmail,
-    };
+}) => {
+  'id': id,
+  'aud': 'authenticated',
+  'created_at': '2026-01-01T00:00:00Z',
+  'app_metadata': <String, dynamic>{},
+  'user_metadata': <String, dynamic>{},
+  'is_anonymous': anonymous,
+  'email': ?email,
+  'new_email': ?newEmail,
+};
 
 Map<String, dynamic> _session(Map<String, dynamic> user) => {
-      'access_token': 'token-${user['id']}',
-      'token_type': 'bearer',
-      'expires_in': 3600,
-      'refresh_token': 'refresh-${user['id']}',
-      'user': user,
-    };
+  'access_token': 'token-${user['id']}',
+  'token_type': 'bearer',
+  'expires_in': 3600,
+  'refresh_token': 'refresh-${user['id']}',
+  'user': user,
+};
 
 typedef _Call = ({String method, String path, Map<String, dynamic> body});
 
@@ -145,8 +144,8 @@ const _upgrade = CodeRequest(
 Future<void> _upgradeGuest(AuthService service, _GotrueStub stub) async {
   final request = await service.requestCode('dana@example.com');
   stub.verify = (b) => _session(
-        _user('guest-1', anonymous: false, email: b['email'] as String?),
-      );
+    _user('guest-1', anonymous: false, email: b['email'] as String?),
+  );
   await service.verifyCode(request, '123456');
 }
 
@@ -167,19 +166,21 @@ void main() {
       expect(service.currentUserId, 'guest-1');
     });
 
-    test('requestCode signs in to an existing account on email_exists',
-        () async {
-      final stub = _GotrueStub()..emailExists = true;
-      final service = _service(stub);
-      await service.ensureSession();
+    test(
+      'requestCode signs in to an existing account on email_exists',
+      () async {
+        final stub = _GotrueStub()..emailExists = true;
+        final service = _service(stub);
+        await service.ensureSession();
 
-      final r = await service.requestCode('dana@example.com');
+        final r = await service.requestCode('dana@example.com');
 
-      expect(r.route, CodeRoute.existingAccount);
-      final otp = stub.where('POST', '/otp').single;
-      expect(otp.body['email'], 'dana@example.com');
-      expect(otp.body['create_user'], false);
-    });
+        expect(r.route, CodeRoute.existingAccount);
+        final otp = stub.where('POST', '/otp').single;
+        expect(otp.body['email'], 'dana@example.com');
+        expect(otp.body['create_user'], false);
+      },
+    );
 
     test('requestCode rethrows other API errors', () async {
       final stub = _GotrueStub()..putUserErrorCode = 'email_address_invalid';
@@ -189,29 +190,34 @@ void main() {
       await expectLater(
         service.requestCode('dana@example.com'),
         throwsA(
-          isA<AuthApiException>()
-              .having((e) => e.code, 'code', 'email_address_invalid'),
+          isA<AuthApiException>().having(
+            (e) => e.code,
+            'code',
+            'email_address_invalid',
+          ),
         ),
       );
       expect(stub.where('POST', '/otp'), isEmpty);
     });
 
-    test('requestCode starts a guest session first when there is none',
-        () async {
-      final stub = _GotrueStub();
-      final service = _service(stub);
+    test(
+      'requestCode starts a guest session first when there is none',
+      () async {
+        final stub = _GotrueStub();
+        final service = _service(stub);
 
-      await service.requestCode('dana@example.com');
+        await service.requestCode('dana@example.com');
 
-      final signup = stub.calls.indexWhere(
-        (c) => c.method == 'POST' && c.path.endsWith('/signup'),
-      );
-      final put = stub.calls.indexWhere(
-        (c) => c.method == 'PUT' && c.path.endsWith('/user'),
-      );
-      expect(signup, isNonNegative);
-      expect(put, greaterThan(signup));
-    });
+        final signup = stub.calls.indexWhere(
+          (c) => c.method == 'POST' && c.path.endsWith('/signup'),
+        );
+        final put = stub.calls.indexWhere(
+          (c) => c.method == 'PUT' && c.path.endsWith('/user'),
+        );
+        expect(signup, isNonNegative);
+        expect(put, greaterThan(signup));
+      },
+    );
 
     test('requestCode refuses an already registered account', () async {
       final stub = _GotrueStub();
@@ -247,8 +253,8 @@ void main() {
       await service.ensureSession();
       final r = await service.requestCode('dana@example.com');
       stub.verify = (b) => _session(
-            _user('member-1', anonymous: false, email: b['email'] as String?),
-          );
+        _user('member-1', anonymous: false, email: b['email'] as String?),
+      );
 
       await service.verifyCode(r, '123456');
 
@@ -271,19 +277,21 @@ void main() {
       expect(service.isRegistered, isFalse);
     });
 
-    test('verifyCode rejects a response without a registered session',
-        () async {
-      final stub = _GotrueStub();
-      final service = _service(stub);
-      await service.ensureSession();
-      final r = await service.requestCode('dana@example.com');
-      stub.verify = (_) => {'user': _user('guest-1', anonymous: true)};
+    test(
+      'verifyCode rejects a response without a registered session',
+      () async {
+        final stub = _GotrueStub();
+        final service = _service(stub);
+        await service.ensureSession();
+        final r = await service.requestCode('dana@example.com');
+        stub.verify = (_) => {'user': _user('guest-1', anonymous: true)};
 
-      await expectLater(
-        service.verifyCode(r, '123456'),
-        throwsA(isA<AuthSessionException>()),
-      );
-    });
+        await expectLater(
+          service.verifyCode(r, '123456'),
+          throwsA(isA<AuthSessionException>()),
+        );
+      },
+    );
 
     test('resendCode repeats the request on the same route', () async {
       final upgradeStub = _GotrueStub();

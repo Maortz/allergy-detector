@@ -46,9 +46,10 @@ enum AuthSessionState { authenticated, anonymous, signedOut }
 ///   2. (follow-up) On first run with a session, upsert the local profile into
 ///      `profiles` keyed on [currentUserId], then read-through on later runs —
 ///      SharedPreferences becomes an offline cache.
-///   3. (#647, [requestCode] / [verifyCode]) Email-code upgrade. Because Supabase upgrades
-///      an anonymous user **in place** (same `auth.users.id`), every row written
-///      while anonymous survives the upgrade with no data migration.
+///   3. (#647, [requestCode] / [verifyCode]) Email-code upgrade. Because
+///      Supabase upgrades an anonymous user **in place** (same
+///      `auth.users.id`), every row written while anonymous survives the
+///      upgrade with no data migration.
 /// `is_admin` also moves here (server-trusted), replacing the client-mutable
 /// SharedPreferences flag flagged in `models/user_profile.dart`.
 ///
