@@ -51,10 +51,10 @@ class _AllergenManagementScreenState extends State<AllergenManagementScreen> {
         backgroundColor: Theme.of(context).colorScheme.surface,
         elevation: 0,
       ),
-      // An empty injected catalog means the Supabase fetch returned nothing or
-      // failed upstream (see main.dart — a post-onboarding load error is
-      // swallowed). Render an explicit error/empty state instead of a blank
-      // grid (issue #256).
+      // An empty injected catalog means no list was ever loaded on this
+      // device and the last load failed (#692: `AppShell` keeps the last
+      // loaded list). Render an explicit error state instead of a blank grid
+      // (issue #256).
       body: widget.allergens.isEmpty ? _buildEmptyState() : _buildList(),
     );
   }
