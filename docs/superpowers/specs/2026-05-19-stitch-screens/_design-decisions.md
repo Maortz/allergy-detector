@@ -47,6 +47,7 @@ screens · CHOSEN canonical form · rationale · date.
 - **CHOSEN:** **Fixed short labels only.** The pill always shows exactly
   בטוח / זהירות / להימנע (per status variant). Any longer contextual string is
   a **separate adjacent text element**, not part of the pill component.
+  (Extended to a fourth label, לא נבדק, by DD-20.)
 - **Rationale:** Keeps the shared pill simple and uniform; contextual messaging
   is screen-specific copy, specced in that screen's §2/§3, not in the pill.
 - **Date:** 2026-05-19.
@@ -272,6 +273,14 @@ screens · CHOSEN canonical form · rationale · date.
   - Widget token-reference fixes (no new tokens): add-product-success badge B → `primaryTint` / `primaryTintBorder`; report-success "קהילה בטוחה" label → `primary`; report-success footer line 1 → `onSurfaceVariant` without fade, brand line `primaryContainer` → `primary`; nav-drawer-user version text → `outline`; profile-edit avatar initial, admin-brand-form logo initial and active-discussion badge icon + text → `onPrimaryFixed`.
 - **Rationale:** smallest change that reaches AA; brand primary `#00478D` is unchanged. Dark `avoid` (`#EF4444`) is kept because it doubles as a text colour on dark surfaces, where a darker red would fail — so its "on" colour becomes dark ink, matching M3's dark `onError` convention. DD-19 overrides any `#727783` (`outline`) value written in a per-screen spec — read `#6B707B`. The spec'd `#9CA3AF` drawer version text (nav-drawer-user DU10) is superseded by `outline`. The report-success §4.6 60% footer fade now applies to the large brand row only. **`outline` as text** is AA only on `surface`, `surfaceContainerLowest` and `surfaceContainerLow` (light 4.71 / 4.97 / 4.51); on `surfaceContainer` and higher (light 4.27 / 4.05 / 3.86) it is reserved for non-text graphics (borders, placeholder icons, ≥ 3:1 per WCAG 1.4.11 on every container) and disabled-control labels (exempt from 1.4.3). Use `onSurfaceVariant` for muted text there. Pinned in `app/test/unit/theme/app_colors_contrast_test.dart`. We decided not to darken `outline` further to clear 4.5:1 on `surfaceContainerHigh`. No enabled `outline` text sits on those containers, and the change would darken every `outline` border and icon in the app while narrowing the gap with `onSurfaceVariant` `#424752`. (Numbered DD-19 because DD-18 is claimed by #452.)
 - **Date:** 2026-12-08.
+
+## DD-20 · Unchecked verdict ("לא נבדק")
+
+- **Element:** product safety verdict (status-pill, product-details status indicator, StatusBadge).
+- **Conflict:** the verdict had three states; an unchecked product with no matching allergen showed green "בטוח" exactly like a checked one (issue #640).
+- **CHOSEN:** a fourth state, `AllergenStatus.unchecked`, grey pill "לא נבדק" (`help` icon, `uncheckedBackground` / `uncheckedText`). Green needs `products.verified = true`; red and orange never depend on checking. A missing `verified` counts as not checked. "Safe only" hides unchecked products. "אלרגנים שנבדקו" never appears on an unverified product. Copy is a draft (community-verification design §8).
+- **Rationale:** in an allergy app a product with possibly missing allergens must not look checked (community-verification design §4.1).
+- **Date:** 2026-12-25.
 
 ---
 

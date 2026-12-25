@@ -25,18 +25,27 @@ A compact inline badge that communicates the safety verdict for a scanned produc
 | Safe / בטוח | `#DCFCE7` | `check_circle` | `#16A34A` | "בטוח" | `#15803D` | `AppColors.safe` (TBD) |
 | Caution / זהירות | `#FEF9C3` | `info` | `#CA8A04` | "זהירות" | `#A16207` | `AppColors.caution` (TBD) |
 | Avoid / להימנע | `#FEE2E2` | `warning` | `#DC2626` | "להימנע" | `#991B1B` | `AppColors.avoid` (TBD) |
+| Unchecked / לא נבדק (#640) | uncheckedBackground (light #F1F3F4, dark #2A2D30) | `help` | uncheckedText | "לא נבדק" | uncheckedText (light #5F6368, dark #BDC1C6) | `context.colors.uncheckedBackground` / `uncheckedText` |
 
 ### Label copy is FIXED (see _design-decisions.md#dd-3)
-The pill text is ALWAYS exactly "בטוח" / "זהירות" / "להימנע" per the variant
+The pill text is ALWAYS exactly "בטוח" / "זהירות" / "להימנע" / "לא נבדק" per the variant
 table above. Longer contextual strings seen on some screens
 ("בטוח לצריכה", "בטוח - ללא אלרגנים עבורך", "מכיל אגוזי לוז", "חשש לגלוטן")
 are **separate adjacent text elements**, NOT the pill — spec them in that
 screen's §2/§3, never as a pill label.
 
+### Unchecked state (see _design-decisions.md#dd-20)
+A product nobody has checked (`products.verified = false`) with no matching
+selected allergen shows the grey Unchecked pill, never green. Red and orange
+never depend on checking: a match still shows Avoid / Caution. Contextual row
+text: "המידע עוד לא אומת". Product-page adjacent text: "המידע עוד לא אומת. בדקו
+את התווית". The "safe only" filter hides it. The verdict is decided only by
+`UserProfile.verdictFor`.
+
 ### Props (Flutter widget interface)
 ```dart
 StatusPill({
-  required AllergenStatus status,  // safe | caution | avoid → fixes color+icon+label
+  required AllergenStatus status,  // safe | caution | avoid | unchecked → fixes color+icon+label
 })
 ```
 
