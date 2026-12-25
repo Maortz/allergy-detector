@@ -14,24 +14,10 @@ import 'package:app/services/my_reviews_service.dart';
 /// canned response, so the tests assert on the real RPC call (path, verb)
 /// without a live Supabase.
 class _RecordingHttpClient extends http.BaseClient {
-  _RecordingHttpClient(
-    this._bodyForRequest, {
-    this.statusForRequest,
-    this.headersForRequest,
-  });
+  _RecordingHttpClient(this._bodyForRequest);
 
   /// Returns the JSON body string a request should resolve to.
   final String Function(http.BaseRequest request) _bodyForRequest;
-
-  /// Optional per-request HTTP status override (defaults to 200). Lets a test
-  /// simulate a server-side failure for a specific table/verb.
-  final int Function(http.BaseRequest request)? statusForRequest;
-
-  /// Optional per-request response-header override. Used to attach the
-  /// `content-range` header PostgREST returns for `count=exact` queries (the
-  /// count is parsed from `*/N`), which the client reads instead of the body.
-  final Map<String, String> Function(http.BaseRequest request)?
-      headersForRequest;
 
   final List<http.Request> requests = [];
 
@@ -44,12 +30,9 @@ class _RecordingHttpClient extends http.BaseClient {
     final body = _bodyForRequest(request);
     return http.StreamedResponse(
       Stream.value(utf8.encode(body)),
-      statusForRequest?.call(request) ?? 200,
+      200,
       request: request,
-      headers: {
-        'content-type': 'application/json',
-        ...?headersForRequest?.call(request),
-      },
+      headers: const {'content-type': 'application/json'},
     );
   }
 }
