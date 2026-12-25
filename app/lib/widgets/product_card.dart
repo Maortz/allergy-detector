@@ -134,14 +134,17 @@ class ProductCard extends StatelessWidget {
                               ),
                             ),
                             // At large text scales on a narrow row the pill
-                            // takes at most half the row and wraps its label
+                            // takes at most half the row and scales down
                             // instead of overflowing ("לא נבדק" is the widest
                             // label, #640). No effect when it fits.
                             ConstrainedBox(
                               constraints: BoxConstraints(
                                 maxWidth: constraints.maxWidth / 2,
                               ),
-                              child: _buildStatusBadge(context),
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: _buildStatusBadge(context),
+                              ),
                             ),
                           ],
                         )),
@@ -269,14 +272,12 @@ class ProductCard extends StatelessWidget {
         children: [
           Icon(statusIcon, color: color, size: 14),
           const SizedBox(width: 4),
-          Flexible(
-            child: Text(
-              statusLabel,
-              style: TextStyle(
-                color: color,
-                fontSize: 12,
-                fontWeight: FontWeight.bold,
-              ),
+          Text(
+            statusLabel,
+            style: TextStyle(
+              color: color,
+              fontSize: 12,
+              fontWeight: FontWeight.bold,
             ),
           ),
         ],
