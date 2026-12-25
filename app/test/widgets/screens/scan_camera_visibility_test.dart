@@ -222,4 +222,44 @@ void main() {
     expect(controller.startCalls, 0);
     expect(find.text('גישה למצלמה נדחתה'), findsOneWidget);
   });
+
+  testWidgets(
+      'retry on the denied card starts a fresh camera that is not stopped, '
+      'even when its autoStart lands before the next frame', (tester) async {
+    // restart() disposes the old controller, so each one must be new.
+    final controllers = <FakeScannerController>[];
+    service = _TestScannerService(
+      coordinator: coordinator,
+      controllerFactory: () {
+        final made = FakeScannerController();
+        controllers.add(made);
+        return made;
+      },
+    );
+    await tester.pumpWidget(host(active: true));
+    final state =
+        tester.state<SearchScanScreenState>(find.byType(SearchScanScreen));
+
+    state.onScannerError(const MobileScannerException(
+      errorCode: MobileScannerErrorCode.permissionDenied,
+    ));
+    await tester.pump();
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('גישה למצלמה נדחתה'), findsOneWidget);
+
+    await tester.tap(find.text('נסה שוב'));
+    // The fresh controller's autoStart wins the race against the post-frame
+    // visibility sync.
+    final fresh = controllers.last;
+    expect(controllers, hasLength(2));
+    await fresh.start();
+    await tester.pump();
+    await tester.pump();
+
+    expect(find.text('גישה למצלמה נדחתה'), findsNothing);
+    expect(fresh.stopCalls, 0);
+    expect(fresh.startCalls, 1);
+    expect(fresh.value.isRunning, isTrue);
+  });
 }

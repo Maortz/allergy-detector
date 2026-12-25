@@ -227,7 +227,10 @@ class SearchScanScreenState extends State<SearchScanScreen>
   /// after the frame: a stop notifies listeners, which must not happen during
   /// build.
   void _syncCamera() {
-    // Read first: ModalRoute.isCurrentOf subscribes this State to route changes.
+    // Read first: once the tab is active, ModalRoute.isCurrentOf (read through
+    // _cameraWanted) subscribes this State to route changes. A hidden tab
+    // skips the read and subscribes on its first active sync, which is enough:
+    // a route change under a hidden tab does not matter.
     final wanted = _cameraWanted;
     if (kIsWeb || !_services.cameraEnabled) return;
     final service = _scannerService;

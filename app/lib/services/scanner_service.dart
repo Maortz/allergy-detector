@@ -171,7 +171,13 @@ class ScannerService implements CameraSessionClient {
   /// The body has no `await`, so the controller is set — and the previous
   /// camera owner suspended — synchronously, before this screen's
   /// [MobileScanner] mounts and starts.
+  ///
+  /// A caller asking for a fresh controller wants its camera live, so this
+  /// also marks the scanner visible: a [restart] after a hidden spell (the
+  /// denied card's retry, #681) is never stopped by [_enforceCameraState]
+  /// when the autoStart lands before the owner's [setVisible] call.
   Future<void> initialize() async {
+    _visible = true;
     _controller = _controllerFactory()..addListener(_enforceCameraState);
     _suspended = false;
     _coordinator.acquire(this);
