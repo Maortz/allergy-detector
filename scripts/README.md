@@ -29,7 +29,7 @@ The logic lives in `app/tool/seed_e2e.dart` and `app/tool/e2e_seed/` (unit-teste
 The *fixture scope* is:
 
 - the reserved UUID range `e2e00000-0000-4000-8000-000000000000` … `e2e00000-0000-4000-80ff-ffffffffffff`;
-- every product whose barcode starts with `2990428`;
+- every product whose barcode starts with `9520428`;
 - every row that references those products: feedback reports, reviews, favorites, pending reviews.
 
 Each run reads the product ids in scope, deletes their feedback reports (no cascade on that FK), deletes the products (product allergens, pending reviews, favorites and reviews cascade) and any pending review left in the UUID range. Then it re-inserts the exact manifest with fixed timestamps. Brands are upserted in place, because a non-fixture product may reference a fixture brand. Data outside the scope is never touched. Running twice, or after `supabase db reset`, gives identical fixture rows.
@@ -62,23 +62,23 @@ await E2ePersona.peanutMilk.applyTo(await SharedPreferences.getInstance());
 
 ### Products (`E2eProducts`)
 
-IDs `e2e00000-0000-4000-8002-0000000000NN`, barcodes `2990428000NNN`. Allergens: `c` = contains, `m` = may_contain. Verdict = what the `peanutMilk` persona sees. Every product except `unverified` is seeded `verified: true`: only a checked product can be Safe (#640).
+IDs `e2e00000-0000-4000-8002-0000000000NN`, barcodes `9520428` + 5-digit serial + GS1 check digit (`952` is the GS1 prefix for examples; #679). Allergens: `c` = contains, `m` = may_contain. Verdict = what the `peanutMilk` persona sees. Every product except `unverified` is seeded `verified: true`: only a checked product can be Safe (#640).
 
 | Key | Name | Barcode | Allergens | Verdict | Purpose |
 |---|---|---|---|---|---|
-| `noAllergens` | פריכיות אורז טבעיות | 2990428000001 | – | Safe | no allergens; **verified** product |
-| `mayContainMilk` | עוגיות שיבולת שועל | 2990428000002 | m dairy | Caution | may_contain milk only |
-| `containsPeanut` | חטיף תירס בוטנים | 2990428000003 | c peanuts | Avoid | contains peanut; `E2eBarcodes.known` scan target |
-| `containsPeanutMayContainMilk` | טבלת שוקולד עם בוטנים | 2990428000004 | c peanuts, m dairy | Avoid | contains wins over may_contain |
-| `unselectedOnly` | חלווה שומשום | 2990428000005 | c sesame | Safe | only allergens the persona did not select |
-| `everyAllergen` | מאפה מסיבה מכל הבא ליד | 2990428000006 | c all 14 | Avoid | chip overflow |
-| `noBrand` | לחם כפרי פרוס | 2990428000007 | – | Safe | no brand |
-| `noImage` | קרקר מלוח | 2990428000008 | – | Safe | designated image placeholder |
-| `longHebrewName` | חטיף דגנים מלאים בציפוי קקאו … | 2990428000009 | – | Safe | long Hebrew name |
-| `mixedBidi` | חטיף Crunchy Bites בטעם BBQ | 2990428000010 | – | Safe | mixed Hebrew/Latin (bidi) name |
-| `ingredientsHighlight` | ממרח בוטנים טבעי | 2990428000011 | c peanuts | Avoid | ingredients name a selected allergen |
-| `unverified` | יוגורט סויה בטעם וניל | 2990428000012 | c soy | Unchecked | unverified product: grey "לא נבדק" |
-| `series01` … `series12` | סדרת בדיקה 01 … 12 | 2990428000013 … 024 | – | Safe | list scroll (search by `E2eSearch.seriesPrefix`) |
+| `noAllergens` | פריכיות אורז טבעיות | 9520428000013 | – | Safe | no allergens; **verified** product |
+| `mayContainMilk` | עוגיות שיבולת שועל | 9520428000020 | m dairy | Caution | may_contain milk only |
+| `containsPeanut` | חטיף תירס בוטנים | 9520428000037 | c peanuts | Avoid | contains peanut; `E2eBarcodes.known` scan target |
+| `containsPeanutMayContainMilk` | טבלת שוקולד עם בוטנים | 9520428000044 | c peanuts, m dairy | Avoid | contains wins over may_contain |
+| `unselectedOnly` | חלווה שומשום | 9520428000051 | c sesame | Safe | only allergens the persona did not select |
+| `everyAllergen` | מאפה מסיבה מכל הבא ליד | 9520428000068 | c all 14 | Avoid | chip overflow |
+| `noBrand` | לחם כפרי פרוס | 9520428000075 | – | Safe | no brand |
+| `noImage` | קרקר מלוח | 9520428000082 | – | Safe | designated image placeholder |
+| `longHebrewName` | חטיף דגנים מלאים בציפוי קקאו … | 9520428000099 | – | Safe | long Hebrew name |
+| `mixedBidi` | חטיף Crunchy Bites בטעם BBQ | 9520428000105 | – | Safe | mixed Hebrew/Latin (bidi) name |
+| `ingredientsHighlight` | ממרח בוטנים טבעי | 9520428000112 | c peanuts | Avoid | ingredients name a selected allergen |
+| `unverified` | יוגורט סויה בטעם וניל | 9520428000129 | c soy | Unchecked | unverified product: grey "לא נבדק" |
+| `series01` … `series12` | סדרת בדיקה 01 … 12 | 9520428000136 … 242 | – | Safe | list scroll (search by `E2eSearch.seriesPrefix`) |
 
 No fixture has an image: network images are nondeterministic (same rule as `docs/testing/goldens.md`).
 
@@ -106,8 +106,8 @@ No fixture has an image: network images are nondeterministic (same rule as `docs
 
 ### Other constants
 
-- `E2eBarcodes.known` = `2990428000003`: scan → product details (`containsPeanut`).
-- `E2eBarcodes.unknown` = `2990428999999`: scan miss → add-product CTA. Reserved and never seeded. Re-seeding deletes any product a run created with it.
+- `E2eBarcodes.known` = `9520428000037`: scan → product details (`containsPeanut`).
+- `E2eBarcodes.unknown` = `9520428999997`: scan miss → add-product CTA. Reserved and never seeded. Re-seeding deletes any product a run created with it.
 - `E2eSearch.seriesPrefix` = `סדרת בדיקה`: matches exactly the 12 `series` products.
 - `E2eSearch.zeroResultQuery` = `אין-כזה-מוצר-e2e-zzz`: matches nothing.
 - `E2eAllergens`: references the 14 catalog allergens (EU 1169/2011 Annex 2, #644) from `supabase/seed.sql` (pinned by a test, never duplicated).

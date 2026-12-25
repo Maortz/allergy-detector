@@ -32,9 +32,9 @@ void main() {
   testWidgets('injected barcode pre-fills the barcode field', (tester) async {
     final s = E2EAppServices();
     await tester.pumpWidget(host(s));
-    s.barcodeInjector.inject('7290000000002');
+    s.barcodeInjector.inject('7290000000022');
     await tester.pump();
-    expect(find.text('7290000000002'), findsOneWidget);
+    expect(find.text('7290000000022'), findsOneWidget);
   });
 
   testWidgets('wizard pushed above an earlier listener receives the barcode '
@@ -44,14 +44,14 @@ void main() {
     final detach = s.barcodeInjector.attach(earlier.add);
 
     await tester.pumpWidget(host(s));
-    s.barcodeInjector.inject('7290000000003');
+    s.barcodeInjector.inject('7290000000039');
     await tester.pump();
     expect(earlier, isEmpty);
-    expect(find.text('7290000000003'), findsOneWidget);
+    expect(find.text('7290000000039'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox());
-    s.barcodeInjector.inject('7290000000004');
-    expect(earlier, ['7290000000004']);
+    s.barcodeInjector.inject('7290000000046');
+    expect(earlier, ['7290000000046']);
     detach();
   });
 }

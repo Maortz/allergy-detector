@@ -5,7 +5,7 @@ import 'package:app/services/duplicate_barcode_checker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-const _known = '2990428000003';
+const _known = '9520428000037';
 Product _product(String code) =>
     Product(id: 'id-$code', nameHe: 'חטיף תירס בוטנים', barcode: code);
 
@@ -45,7 +45,7 @@ void main() {
       onDuplicate: found.add,
     );
 
-    checker.check('299042800000');
+    checker.check('952042800003');
     await tester.pump(const Duration(milliseconds: 100));
     checker.check(_known);
     await tester.pump(DuplicateBarcodeChecker.defaultDebounce);
@@ -54,7 +54,8 @@ void main() {
     checker.dispose();
   });
 
-  testWidgets('ignores non-GTIN input', (tester) async {
+  testWidgets('ignores anything that is not a valid product barcode',
+      (tester) async {
     final calls = <String>[];
     final found = <Product>[];
     final checker = DuplicateBarcodeChecker(
@@ -73,7 +74,9 @@ void main() {
       '12345678901',
       '123456789012345',
       'abc45678',
-      '2990428 000003',
+      '9520428 000037',
+      '9520428000038',
+      'https://example.com/promo?id=1',
     ]) {
       checker.check(value);
       checker.check(value, immediate: true);
@@ -96,18 +99,38 @@ void main() {
       onDuplicate: found.add,
     );
 
-    const codes = ['72900001', '299042800000', _known, '12990428000003'];
+    const codes = ['96385074', '042100005264', _known, '19520428000034'];
     for (final code in codes) {
       checker.check(code, immediate: true);
       await tester.pump();
     }
-    expect(calls, codes);
+    expect(calls, ['96385074', '0042100005264', _known, '19520428000034']);
 
     calls.clear();
     // Input is trimmed before the GTIN guard.
     checker.check('  $_known  ', immediate: true);
     await tester.pump();
     expect(calls, [_known]);
+
+    checker.dispose();
+  });
+
+  testWidgets('a UPC-A and its leading-zero form are looked up as one code',
+      (tester) async {
+    final calls = <String>[];
+    final checker = DuplicateBarcodeChecker(
+      lookup: (code) async {
+        calls.add(code);
+        return null;
+      },
+      onDuplicate: (_) {},
+    );
+
+    checker.check('042100005264', immediate: true);
+    await tester.pump();
+    checker.check('0042100005264', immediate: true);
+    await tester.pump();
+    expect(calls, ['0042100005264', '0042100005264']);
 
     checker.dispose();
   });
@@ -165,10 +188,10 @@ void main() {
 
     checker.check(_known, immediate: true);
     await tester.pump();
-    checker.check('2990428999999', immediate: true);
+    checker.check('9520428999997', immediate: true);
     gate.complete(_product(_known));
     await tester.pump();
-    expect(calls, [_known, '2990428999999']);
+    expect(calls, [_known, '9520428999997']);
     expect(found, isEmpty);
 
     checker.dispose();

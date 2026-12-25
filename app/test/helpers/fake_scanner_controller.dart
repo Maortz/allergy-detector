@@ -15,9 +15,10 @@ class FakeScannerController extends MobileScannerController {
   int toggleTorchCalls = 0;
   Object? toggleTorchError;
 
-  /// [analyzeImage] records [analyzedPath], throws [analyzeError] when set,
-  /// else returns [analyzeResult].
+  /// [analyzeImage] records [analyzedPath] and [analyzedFormats], throws
+  /// [analyzeError] when set, else returns [analyzeResult].
   String? analyzedPath;
+  List<BarcodeFormat>? analyzedFormats;
   BarcodeCapture? analyzeResult;
   Object? analyzeError;
 
@@ -34,6 +35,7 @@ class FakeScannerController extends MobileScannerController {
     List<BarcodeFormat> formats = const <BarcodeFormat>[],
   }) async {
     analyzedPath = path;
+    analyzedFormats = formats;
     final error = analyzeError;
     if (error != null) throw error;
     return analyzeResult;

@@ -26,6 +26,7 @@ import '../theme/app_typography.dart';
 import '../utils/app_dialogs.dart';
 import '../utils/app_toast.dart';
 import '../utils/grid_layout.dart';
+import '../utils/gtin.dart';
 import '../utils/text_scale.dart';
 import 'add_product_success_screen.dart';
 import 'product_details.dart';
@@ -160,6 +161,12 @@ class AddProductWizardState extends State<AddProductWizard> {
   int _currentStep = 1;
   final _nameController = TextEditingController();
   final _barcodeController = TextEditingController();
+  final FocusNode _barcodeFocus = FocusNode();
+
+  /// True while the barcode field holds a scanned or pre-filled value (not
+  /// typed), so its error shows at once instead of after the field loses
+  /// focus (#679). Typing clears it.
+  bool _barcodeFromScan = false;
   final _imageUrlController = TextEditingController();
   final _ingredientsUrlController = TextEditingController();
   String? _selectedBrand;
@@ -173,10 +180,24 @@ class AddProductWizardState extends State<AddProductWizard> {
   bool _step1Submitted = false;
 
   /// Step-1 required fields per spec §7.6: product name (non-empty after trim)
-  /// and brand (a selection). Barcode stays optional (manual-entry path).
+  /// and brand (a selection). Barcode stays optional (manual-entry path), but
+  /// a non-empty one must be a valid, non-in-store product barcode (#679).
   bool get _nameValid => _nameController.text.trim().isNotEmpty;
   bool get _brandValid => _selectedBrand != null;
-  bool get _step1Valid => _nameValid && _brandValid;
+  BarcodeProblem? get _barcodeProblem =>
+      Gtin.problemForAdding(_barcodeController.text);
+  bool get _barcodeValid => _barcodeProblem == null;
+  bool get _step1Valid => _nameValid && _brandValid && _barcodeValid;
+
+  /// The barcode field's error (#679): shown right after a scan or for a
+  /// pre-filled value, and for typed input only once the field loses focus,
+  /// so a number is not flagged while it is still being typed.
+  String? get _barcodeErrorText {
+    final problem = _barcodeProblem;
+    if (problem == null) return null;
+    if (_barcodeFromScan || !_barcodeFocus.hasFocus) return problem.message;
+    return null;
+  }
 
   String? _frontImagePath;
   String? _ingredientsImagePath;
@@ -261,7 +282,11 @@ class AddProductWizardState extends State<AddProductWizard> {
     _brands = List<String>.from(widget.brands);
     // Setting `text` does not fire `onChanged`, so no duplicate lookup runs.
     final initial = widget.initialBarcode;
-    if (initial != null && initial.isNotEmpty) _barcodeController.text = initial;
+    if (initial != null && initial.isNotEmpty) {
+      _barcodeController.text = initial;
+      _barcodeFromScan = true;
+    }
+    _barcodeFocus.addListener(_onBarcodeFocusChanged);
     // The closure keeps `_productService` lazy: a wizard that never sees a
     // GTIN-shaped barcode never touches `Supabase.instance`.
     _duplicateChecker = DuplicateBarcodeChecker(
@@ -314,11 +339,19 @@ class AddProductWizardState extends State<AddProductWizard> {
     _nameController.dispose();
     _duplicateChecker.dispose();
     _barcodeController.dispose();
+    _barcodeFocus
+      ..removeListener(_onBarcodeFocusChanged)
+      ..dispose();
     _imageUrlController.dispose();
     _ingredientsUrlController.dispose();
     _detachInjectedBarcodes?.call();
     _scannerService?.dispose();
     super.dispose();
+  }
+
+  /// Rebuilds so the barcode error appears once the field loses focus (#679).
+  void _onBarcodeFocusChanged() {
+    if (mounted) setState(() {});
   }
 
   /// Routes camera errors surfaced by [MobileScanner.errorBuilder]. A
@@ -384,12 +417,18 @@ class AddProductWizardState extends State<AddProductWizard> {
   /// Applies a scanned barcode to the manual barcode field (issue #265 AC:
   /// "User can scan a barcode to pre-fill the product barcode field").
   void _handleBarcodeScan(BarcodeCapture capture) {
-    final barcode = capture.barcodes.firstOrNull?.rawValue;
-    if (barcode == null || barcode.isEmpty) return;
+    // Only a valid product barcode reaches the field (#679): a QR code, a
+    // wrong check digit or a wrong length is ignored, and a UPC-A is shown in
+    // its 13-digit form.
+    final barcode = ScannerService.retailBarcodeOf(capture);
+    if (barcode == null) return;
     // The same barcode fires across several consecutive frames while it stays
     // in view; skip the redundant setState once the field already holds it.
     if (_barcodeController.text == barcode) return;
-    setState(() => _barcodeController.text = barcode);
+    setState(() {
+      _barcodeController.text = barcode;
+      _barcodeFromScan = true;
+    });
     // Scans (and E2E-injected barcodes) skip the typing debounce (§7.5).
     _checkDuplicate(barcode, immediate: true);
   }
@@ -527,6 +566,11 @@ class AddProductWizardState extends State<AddProductWizard> {
       setState(() => _submitError = 'יש להזין שם מוצר (שלב 1)');
       return;
     }
+    final barcodeProblem = _barcodeProblem;
+    if (barcodeProblem != null) {
+      setState(() => _submitError = barcodeProblem.message);
+      return;
+    }
 
     setState(() {
       _isSubmitting = true;
@@ -535,11 +579,12 @@ class AddProductWizardState extends State<AddProductWizard> {
 
     try {
       final service = _productService;
-      final barcode = _barcodeController.text.trim();
       await service.addProduct(
         nameHe: name,
         brandName: _selectedBrand,
-        barcode: barcode.isEmpty ? null : barcode,
+        // Canonical (#679): a UPC-A is sent in its 13-digit form; an empty
+        // barcode is null.
+        barcode: Gtin.canonical(_barcodeController.text),
         containAllergenIds: _selectedContains.toList(),
         mayContainAllergenIds: _selectedMayContain.toList(),
       );
@@ -569,6 +614,11 @@ class AddProductWizardState extends State<AddProductWizard> {
   /// frequent once the live `products` table is wired (duplicate barcode,
   /// connectivity drops). Falls back to a generic retry copy otherwise.
   String _friendlySubmitError(Object error) {
+    // The server refused the barcode (#679): BC001 invalid, BC002 in-store.
+    if (error is PostgrestException) {
+      final problem = BarcodeProblem.fromServerCode(error.code);
+      if (problem != null) return problem.message;
+    }
     if (error is PostgrestException && error.code == '23505') {
       return 'מוצר עם הברקוד הזה כבר קיים';
     }
@@ -827,6 +877,7 @@ class AddProductWizardState extends State<AddProductWizard> {
           id: AppKeys.wizardBarcode,
           child: TextFormField(
             controller: _barcodeController,
+            focusNode: _barcodeFocus,
             // Barcodes are numeric; on web `keyboardType` is only a hint, so
             // the formatter is what actually blocks letters/symbols (#329).
             keyboardType: TextInputType.number,
@@ -837,12 +888,18 @@ class AddProductWizardState extends State<AddProductWizard> {
             // is filled. A typed barcode also drives the §7.5 duplicate
             // lookup (debounced).
             onChanged: (value) {
-              setState(() {});
+              // Typed input shows its error only once the field loses focus.
+              setState(() => _barcodeFromScan = false);
               _checkDuplicate(value);
             },
-            decoration: const InputDecoration(
+            decoration: InputDecoration(
               labelText: 'מספר ברקוד (ידני)',
-              border: OutlineInputBorder(),
+              border: const OutlineInputBorder(),
+              errorText: _barcodeErrorText,
+              errorMaxLines: 3,
+              errorStyle: AppTypography.labelSmRegular.copyWith(
+                color: appColors.avoid,
+              ),
             ),
           ),
         ),

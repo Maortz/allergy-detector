@@ -8,6 +8,7 @@ const _barcode = '7290000000001';
 Widget _host({
   required ValueChanged<BarcodeNotFoundAction> onResult,
   bool canAddProduct = true,
+  String message = BarcodeNotFoundSheet.body,
 }) =>
     MaterialApp(
       home: Builder(
@@ -18,6 +19,7 @@ Widget _host({
                 context,
                 barcode: _barcode,
                 canAddProduct: canAddProduct,
+                message: message,
               )),
               child: const Text('פתח'),
             ),
@@ -97,5 +99,16 @@ void main() {
 
     expect(find.text(BarcodeNotFoundSheet.addProductLabel), findsNothing);
     expect(find.text(BarcodeNotFoundSheet.scanAgainLabel), findsOneWidget);
+  });
+
+  testWidgets('a custom message replaces the body', (tester) async {
+    await tester.pumpWidget(
+      _host(onResult: (_) {}, canAddProduct: false, message: 'הסבר'),
+    );
+    await _open(tester);
+
+    expect(find.text('הסבר'), findsOneWidget);
+    expect(find.text(BarcodeNotFoundSheet.body), findsNothing);
+    expect(find.text(BarcodeNotFoundSheet.addProductLabel), findsNothing);
   });
 }

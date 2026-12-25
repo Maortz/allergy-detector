@@ -18,8 +18,25 @@ import '../../tool/schema_parity.dart';
 const _schemaPath = '../supabase/schema.sql';
 const _migrationPath =
     '../supabase/migrations/20261225140000_add_verification_functions.sql';
+const _migrationsDir = '../supabase/migrations';
 
 String _read(String path) => File(path).readAsStringSync();
+
+/// The definition of [name] in the newest migration that defines it: a later
+/// migration (e.g. #679's barcode validation) may redefine a #646 function.
+String _latestDefinition(String name) {
+  final files = Directory(_migrationsDir)
+      .listSync()
+      .whereType<File>()
+      .where((f) => f.path.endsWith('.sql'))
+      .toList()
+    ..sort((a, b) => a.path.compareTo(b.path));
+  final defines = RegExp('create or replace function public\\.$name\\(');
+  final latest = files.lastWhere(
+    (f) => defines.hasMatch(f.readAsStringSync()),
+  );
+  return _function(latest.readAsStringSync(), name);
+}
 
 /// [sql] without comments, whitespace collapsed to one space, lower case.
 String _code(String sql) => sql
@@ -90,11 +107,12 @@ void main() {
       });
     });
 
-    test('schema.sql and the migration define each function identically', () {
+    test('schema.sql defines each function as the newest migration that '
+        'defines it', () {
       for (final name in {..._clientFunctions, ..._helpers.keys}) {
         expect(
           _function(schema, name),
-          _function(migration, name),
+          _latestDefinition(name),
           reason: name,
         );
       }

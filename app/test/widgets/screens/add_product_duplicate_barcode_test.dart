@@ -50,9 +50,9 @@ class _ReplaceCounter extends NavigatorObserver {
       replaces++;
 }
 
-const _known = '2990428000003';
-const _unknown = '2990428999999';
-const _other = '72900001';
+const _known = '9520428000037';
+const _unknown = '9520428999997';
+const _other = '96385074';
 const _knownProduct =
     Product(id: 'p-known', nameHe: 'חטיף תירס בוטנים', barcode: _known);
 const _otherProduct = Product(id: 'p-other', nameHe: 'במבה', barcode: _other);
@@ -262,11 +262,11 @@ void main() {
     await tester.pumpWidget(host(service));
     await openWizard(tester);
 
-    await tester.enterText(barcodeField, '2990428');
+    await tester.enterText(barcodeField, '9520428');
     await tester.pump(const Duration(seconds: 1));
     expect(service.lookups, isEmpty);
 
-    await tester.enterText(barcodeField, '299042800000');
+    await tester.enterText(barcodeField, '952042800003');
     await tester.pump(const Duration(milliseconds: 100));
     await tester.enterText(barcodeField, _known);
     await tester.pump(const Duration(milliseconds: 100));

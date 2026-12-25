@@ -33,7 +33,7 @@ void main() {
       expect(_withoutCheckStatus(productRow(E2eProducts.mayContainMilk)), {
         'id': E2eProducts.mayContainMilk.id,
         'name_he': 'עוגיות שיבולת שועל',
-        'barcode': '2990428000002',
+        'barcode': '9520428000020',
         'brand_id': E2eBrands.trustedId,
         'category': 'מאפים',
         'ingredients': 'שיבולת שועל, סוכר, שמן צמחי. עלול להכיל חלב.',
@@ -83,7 +83,7 @@ void main() {
       expect(req.uri.path, '/rest/v1/products');
       expect(req.uri.queryParameters, {
         'select': 'id',
-        'or': '(barcode.like.2990428*,and(id.gte.${E2eIds.rangeLow},'
+        'or': '(barcode.like.9520428*,and(id.gte.${E2eIds.rangeLow},'
             'id.lte.${E2eIds.rangeHigh}))',
       });
     });

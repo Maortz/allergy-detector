@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:app/screens/search_scan_screen.dart';
+import 'package:app/utils/gtin.dart';
 
 void main() {
   group('ManualBarcodeEntry (#323)', () {
@@ -156,11 +157,62 @@ void main() {
       String? submitted;
       await tester.pumpWidget(host((v) => submitted = v));
 
-      await tester.enterText(find.byType(TextField), '7290000000001');
+      await tester.enterText(find.byType(TextField), '7290000000015');
       await tester.testTextInput.receiveAction(TextInputAction.search);
       await tester.pump();
 
-      expect(submitted, '7290000000001');
+      expect(submitted, '7290000000015');
+    });
+
+    testWidgets('a UPC-A is submitted in its 13-digit form (#679)',
+        (tester) async {
+      String? submitted;
+      await tester.pumpWidget(host((v) => submitted = v));
+
+      await tester.enterText(find.byType(TextField), '042100005264');
+      await tester.testTextInput.receiveAction(TextInputAction.search);
+      await tester.pump();
+
+      expect(submitted, '0042100005264');
+    });
+
+    testWidgets(
+        'an invalid number shows the error under the field and is not '
+        'submitted (#679)', (tester) async {
+      String? submitted;
+      await tester.pumpWidget(host((v) => submitted = v));
+
+      await tester.enterText(find.byType(TextField), '7290000066319');
+      await tester.testTextInput.receiveAction(TextInputAction.search);
+      await tester.pump();
+
+      expect(submitted, isNull);
+      expect(find.text(BarcodeProblem.invalid.message), findsOneWidget);
+    });
+
+    testWidgets('editing clears the error', (tester) async {
+      await tester.pumpWidget(host((_) {}));
+      await tester.enterText(find.byType(TextField), '7290000066319');
+      await tester.testTextInput.receiveAction(TextInputAction.search);
+      await tester.pump();
+      expect(find.text(BarcodeProblem.invalid.message), findsOneWidget);
+
+      await tester.enterText(find.byType(TextField), '72900');
+      await tester.pump();
+
+      expect(find.text(BarcodeProblem.invalid.message), findsNothing);
+    });
+
+    testWidgets('an empty submit does nothing', (tester) async {
+      String? submitted;
+      await tester.pumpWidget(host((v) => submitted = v));
+
+      await tester.enterText(find.byType(TextField), '');
+      await tester.testTextInput.receiveAction(TextInputAction.search);
+      await tester.pump();
+
+      expect(submitted, isNull);
+      expect(find.text(BarcodeProblem.invalid.message), findsNothing);
     });
   });
 }
