@@ -10,15 +10,18 @@ import 'package:app/core/app_services.dart';
 import 'package:app/core/app_services_scope.dart';
 import 'package:app/e2e/e2e_app_services.dart';
 import 'package:app/screens/help_tips_screen.dart';
+import 'package:app/screens/product_details.dart';
 import 'package:app/screens/scan_instructions_screen.dart';
 import 'package:app/screens/search_scan_screen.dart';
 import 'package:app/models/allergen.dart';
 import 'package:app/models/product.dart';
 import 'package:app/models/recent_scan.dart';
 import 'package:app/models/user_profile.dart';
+import 'package:app/services/barcode_lookup.dart';
 import 'package:app/services/camera_session_coordinator.dart';
 import 'package:app/services/product_service.dart';
 import 'package:app/services/scan_history_service.dart';
+import 'package:app/services/search_cache.dart';
 import 'package:app/services/scanner_service.dart';
 import 'package:app/theme/app_colors.dart';
 import 'package:app/theme/app_theme.dart';
@@ -30,17 +33,22 @@ import '../../helpers/test_fixtures.dart';
 /// Supabase backend. Mirrors the [ProductService] fake used in
 /// add_product_submit_test.dart.
 class _FakeProductService extends ProductService {
-  _FakeProductService({this.product, this.error})
+  _FakeProductService({this.product, this.error, this.pending})
       : super(SupabaseClient(
           'http://localhost',
           'anon-key',
           authOptions: const AuthClientOptions(autoRefreshToken: false),
         ));
 
-  final Product? product;
+  /// Mutable so a test can change what the server returns between scans
+  /// (#678).
+  Product? product;
 
   /// When non-null, [searchProduct] throws it (a failed lookup, #643).
   final Object? error;
+
+  /// When non-null, [searchProduct] waits on it (a slow server, #678).
+  final Completer<Product?>? pending;
   String? lastBarcode;
   int calls = 0;
 
@@ -48,6 +56,8 @@ class _FakeProductService extends ProductService {
   Future<Product?> searchProduct(String barcode) async {
     calls++;
     lastBarcode = barcode;
+    final pending = this.pending;
+    if (pending != null) return pending.future;
     final error = this.error;
     if (error != null) throw error;
     return product;
@@ -919,6 +929,146 @@ void main() {
         expect(find.text('שגיאה בחיפוש מוצר'), findsOneWidget);
         expect(find.byType(BarcodeNotFoundSheet), findsNothing);
         expect(find.text(BarcodeNotFoundSheet.title), findsNothing);
+      });
+    });
+
+    group('every scan asks the server (#678)', () {
+      setUp(() => SharedPreferences.setMockInitialValues({}));
+
+      const code = '7290000000678';
+      const safeText = 'ללא אלרגנים עבורך';
+      const avoidText = 'הימנע – מכיל אלרגנים';
+      BarcodeCapture capture() =>
+          const BarcodeCapture(barcodes: [Barcode(rawValue: code)]);
+      SearchScanScreenState stateOf(WidgetTester tester) =>
+          tester.state<SearchScanScreenState>(
+            find.byType(SearchScanScreen, skipOffstage: false),
+          );
+      // Lookup, history write, route push and SnackBar entrance.
+      Future<void> pumpRoute(WidgetTester tester) async {
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
+      }
+
+      // Checked, no allergen of the profile (gluten '1', milk '2').
+      final checked = Product(
+          id: 'p-678', nameHe: 'חטיף', barcode: code, verified: true);
+      // The issue's step 2 with the test profile's allergen: gluten
+      // `contains`, no longer checked.
+      final corrected = Product(
+        id: 'p-678',
+        nameHe: 'חטיף',
+        barcode: code,
+        allergens: [
+          ProductAllergen(
+              allergenId: '1', allergenNameHe: 'גלוטן', severity: 'contains'),
+        ],
+      );
+
+      testWidgets('a rescan within 30 minutes shows the corrected verdict',
+          (tester) async {
+        final service = _FakeProductService(product: checked);
+        await tester.pumpWidget(
+          createWidgetUnderTest(productService: service),
+        );
+
+        unawaited(stateOf(tester).handleBarcodeScan(capture()));
+        await pumpRoute(tester);
+        expect(find.text(safeText), findsOneWidget);
+
+        Navigator.of(tester.element(find.byType(ProductDetailsScreen))).pop();
+        await pumpRoute(tester);
+
+        service.product = corrected;
+        unawaited(stateOf(tester).handleBarcodeScan(capture()));
+        await pumpRoute(tester);
+
+        expect(service.calls, 2);
+        expect(find.text(avoidText), findsOneWidget);
+        expect(find.text(safeText), findsNothing);
+        expect(find.text(SearchScanScreen.savedDataNotice), findsNothing);
+      });
+
+      testWidgets('offline, the saved entry opens with the saved-data notice',
+          (tester) async {
+        await SearchCache.saveBarcode(code, checked);
+        final service = _FakeProductService(error: Exception('offline'));
+        await tester.pumpWidget(
+          createWidgetUnderTest(productService: service),
+        );
+
+        unawaited(stateOf(tester).handleBarcodeScan(capture()));
+        await pumpRoute(tester);
+
+        expect(find.byType(ProductDetailsScreen), findsOneWidget);
+        // The SnackBar can be built in more than one root Scaffold.
+        expect(find.text(SearchScanScreen.savedDataNotice), findsWidgets);
+        expect(find.text('שגיאה בחיפוש מוצר'), findsNothing);
+      });
+
+      testWidgets('a slow server falls back to the saved entry after the '
+          'timeout', (tester) async {
+        await SearchCache.saveBarcode(code, checked);
+        final service = _FakeProductService(pending: Completer<Product?>());
+        await tester.pumpWidget(
+          createWidgetUnderTest(productService: service),
+        );
+
+        unawaited(stateOf(tester).handleBarcodeScan(capture()));
+        await tester.pump();
+        expect(find.byType(ProductDetailsScreen), findsNothing);
+
+        await tester.pump(BarcodeLookup.defaultTimeout);
+        await pumpRoute(tester);
+
+        expect(find.byType(ProductDetailsScreen), findsOneWidget);
+        expect(find.text(SearchScanScreen.savedDataNotice), findsWidgets);
+      });
+
+      testWidgets('a slow server with nothing saved shows the error SnackBar',
+          (tester) async {
+        final service = _FakeProductService(pending: Completer<Product?>());
+        await tester.pumpWidget(
+          createWidgetUnderTest(productService: service),
+        );
+
+        unawaited(stateOf(tester).handleBarcodeScan(capture()));
+        await tester.pump(BarcodeLookup.defaultTimeout);
+        await pumpRoute(tester);
+
+        expect(find.text('שגיאה בחיפוש מוצר'), findsOneWidget);
+        expect(find.byType(BarcodeNotFoundSheet), findsNothing);
+        expect(find.byType(ProductDetailsScreen), findsNothing);
+      });
+
+      testWidgets('a barcode the server dropped opens the not-found sheet',
+          (tester) async {
+        await SearchCache.saveBarcode(code, checked);
+        final service = _FakeProductService();
+        await tester.pumpWidget(
+          createWidgetUnderTest(productService: service),
+        );
+
+        unawaited(stateOf(tester).handleBarcodeScan(capture()));
+        await pumpRoute(tester);
+
+        expect(find.byType(BarcodeNotFoundSheet), findsOneWidget);
+        expect(await SearchCache.loadBarcode(code), isNull);
+      });
+
+      testWidgets('consecutive frames of one barcode cause one lookup',
+          (tester) async {
+        final service = _FakeProductService(product: checked);
+        await tester.pumpWidget(
+          createWidgetUnderTest(productService: service),
+        );
+
+        unawaited(stateOf(tester).handleBarcodeScan(capture()));
+        unawaited(stateOf(tester).handleBarcodeScan(capture()));
+        await pumpRoute(tester);
+
+        expect(service.calls, 1);
+        expect(find.byType(ProductDetailsScreen), findsOneWidget);
       });
     });
 
