@@ -191,6 +191,9 @@ Map<String, Object?> productRow(FixtureProduct p) => {
       'last_synced_at': null,
       'is_archived': false,
       'verified': p.verified,
+      // status / checked_at follow verified (#645): verified == (status == 'checked').
+      'status': p.verified ? 'checked' : 'unchecked',
+      'checked_at': p.verified ? E2eTimestamps.catalog : null,
       'created_at': E2eTimestamps.catalog,
     };
 

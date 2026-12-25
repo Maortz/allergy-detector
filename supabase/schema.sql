@@ -53,6 +53,21 @@ create table products (
   -- Community review approval flag (issue #263).
   -- Migration: supabase/migrations/20260628000001_products_verified_and_community_update.sql (issue #350).
   verified boolean not null default false,
+  -- Community verification (issue #645, community-verification design 4.2).
+  -- status: 'unchecked' until two trusted people confirm the product, then
+  -- 'checked'; 'under_review' while a credible allergen correction is
+  -- pending. verified stays equal to status = 'checked' (the #646 functions
+  -- write both; the old client approval writes only verified until #626).
+  -- Products are public: label_photo_path must not hold a user id (#648).
+  -- Migration: supabase/migrations/20261225130000_add_product_revisions_and_reputation.sql (issue #645).
+  status text not null default 'unchecked' constraint products_status_check check (status in ('unchecked', 'checked', 'under_review')),
+  checked_at timestamptz,
+  label_photo_path text,
+  merged_into uuid references public.products(id) on delete set null,
+  is_discontinued boolean not null default false,
+  country_of_manufacture text,
+  manufacturer_name text,
+  importer_name text,
   created_at timestamptz not null default now()
 );
 
@@ -338,6 +353,12 @@ create table profiles (
   product_filter_level text not null default 'caution_and_above',
   has_completed_onboarding boolean not null default false,
   is_admin boolean not null default false,
+  -- Trust (issue #645, design 4.3): trusted at reputation >= 100 or as an
+  -- admin (is_trusted_reviewer); founders start at 500. Both are frozen for
+  -- client roles by guard_profiles_trust, like is_admin.
+  -- Migration: supabase/migrations/20261225130000_add_product_revisions_and_reputation.sql (issue #645).
+  reputation integer not null default 0,
+  is_founder boolean not null default false,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
@@ -844,3 +865,130 @@ create policy "report_images_owner_insert" on storage.objects
 create policy "report_images_admin_read" on storage.objects
   for select to authenticated
   using (bucket_id = 'report-images' and public.is_admin());
+
+-- ---------------------------------------------------------------------------
+-- Community verification (issue #645, community-verification design 4.2).
+--
+-- Structure and access rules; the functions that use them are #646. Clients
+-- cannot insert, update or delete product_revisions or revision_votes (no
+-- write policy, and no privilege but select). Anyone may read revisions
+-- except proposer_id; a signed-in user reads only their own votes. Deleting
+-- an auth user keeps its revisions and votes with the user id set to null.
+-- pending_reviews stays until #626.
+--
+-- Migration: supabase/migrations/20261225130000_add_product_revisions_and_reputation.sql (issue #645).
+-- ---------------------------------------------------------------------------
+
+-- Freezes reputation and is_founder for the client roles: a client write
+-- (PostgREST as anon or authenticated) keeps the stored values on update and
+-- the column defaults on insert, whatever it sends, like is_admin.
+-- Unlike guard_profiles_is_admin it keys on current_user, not on the JWT
+-- role: a SECURITY DEFINER function owned by postgres (the #646 / #662
+-- verification functions) runs as its owner and may change reputation for
+-- the caller, while a direct client write cannot. The service role, the SQL
+-- Editor and migrations are not client roles. SECURITY INVOKER on purpose:
+-- as SECURITY DEFINER, current_user would always be the owner.
+create or replace function public.guard_profiles_trust()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if current_user in ('anon', 'authenticated') then
+    if tg_op = 'INSERT' then
+      new.reputation := 0;
+      new.is_founder := false;
+    else
+      new.reputation := old.reputation;
+      new.is_founder := old.is_founder;
+    end if;
+  end if;
+  return new;
+end;
+$$;
+
+create trigger profiles_guard_trust
+  before insert or update on public.profiles
+  for each row execute function public.guard_profiles_trust();
+
+-- 3. is_trusted_reviewer() --------------------------------------------------
+
+-- True when the calling auth.uid() has a reputation of at least 100 or is an
+-- admin (design 4.3; founders start at 500). Same shape as is_admin():
+-- SECURITY DEFINER so the profiles owner-RLS does not block the lookup,
+-- search_path pinned to '' with every name schema-qualified, STABLE.
+create or replace function public.is_trusted_reviewer()
+returns boolean
+language sql
+stable
+security definer set search_path = ''
+as $$
+  select exists (
+    select 1 from public.profiles
+    where id = auth.uid()
+      and (reputation >= 100 or is_admin = true)
+  );
+$$;
+
+grant execute on function public.is_trusted_reviewer() to anon, authenticated;
+
+-- 4. product_revisions and revision_votes -----------------------------------
+
+create table if not exists public.product_revisions (
+  id uuid primary key default gen_random_uuid(),
+  product_id uuid not null references public.products(id) on delete cascade,
+  kind text not null constraint product_revisions_kind_check check (kind in ('create', 'edit')),
+  changes jsonb not null default '{}'::jsonb constraint product_revisions_changes_check check (jsonb_typeof(changes) = 'object'),
+  previous jsonb constraint product_revisions_previous_check check (jsonb_typeof(previous) = 'object'),
+  reasons text[] not null default '{}',
+  note text,
+  proposer_id uuid references auth.users(id) on delete set null,
+  state text not null default 'pending' constraint product_revisions_state_check check (state in ('pending', 'accepted', 'rejected', 'superseded')),
+  created_at timestamptz not null default now(),
+  decided_at timestamptz,
+  constraint product_revisions_decided_check check ((state = 'pending') = (decided_at is null))
+);
+
+create unique index if not exists product_revisions_one_pending_create
+  on public.product_revisions (product_id)
+  where kind = 'create' and state = 'pending';
+create index if not exists idx_product_revisions_product
+  on public.product_revisions (product_id, created_at desc);
+create index if not exists idx_product_revisions_state
+  on public.product_revisions (state, created_at);
+create index if not exists idx_product_revisions_proposer
+  on public.product_revisions (proposer_id);
+
+create table if not exists public.revision_votes (
+  id uuid primary key default gen_random_uuid(),
+  revision_id uuid not null references public.product_revisions(id) on delete cascade,
+  voter_id uuid references auth.users(id) on delete set null,
+  vote text not null constraint revision_votes_vote_check check (vote in ('confirm', 'reject')),
+  reason text,
+  via_scan boolean not null default false,
+  created_at timestamptz not null default now(),
+  constraint revision_votes_one_per_account unique (revision_id, voter_id)
+);
+
+create index if not exists idx_revision_votes_voter
+  on public.revision_votes (voter_id);
+
+alter table public.product_revisions enable row level security;
+alter table public.revision_votes enable row level security;
+
+create policy "product_revisions_public_read" on public.product_revisions
+  for select to anon, authenticated using (true);
+
+create policy "revision_votes_self_read" on public.revision_votes
+  for select to authenticated using (voter_id = (select auth.uid()));
+
+-- RLS has no write policy for either table, and the client roles lose every
+-- privilege but select, so a write fails with 42501 before RLS. proposer_id
+-- is withheld by a column grant: a column added later is not readable by
+-- clients until it is added here.
+revoke all on table public.product_revisions from anon, authenticated;
+grant select (id, product_id, kind, changes, previous, reasons, note, state, created_at, decided_at)
+  on table public.product_revisions to anon, authenticated;
+
+revoke all on table public.revision_votes from anon, authenticated;
+grant select on table public.revision_votes to authenticated;
