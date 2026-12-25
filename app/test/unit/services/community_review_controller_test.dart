@@ -244,42 +244,33 @@ void main() {
     });
   });
 
-  group('CommunityReviewController.fetchStats (#263)', () {
-    test('counts approved reviews and total products via exact-count HEAD '
-        'requests (no row fetch, so the 1000-row default ceiling never '
-        'undercounts)', () async {
-      // PostgREST exact-count returns the total in the `content-range` header
-      // (`*/N`) with an empty body, fetched via HEAD — not by pulling rows.
+  group('CommunityReviewController.fetchStats (#650)', () {
+    test('counts checked and all active products with exact-count HEAD requests '
+        '(no 1000-row ceiling) and never reads pending_reviews', () async {
       final httpClient = _RecordingHttpClient(
         (_) => '',
-        headersForRequest: (req) {
-          final path = req.url.path;
-          if (path.endsWith('/rest/v1/pending_reviews')) {
-            return {'content-range': '*/3'};
-          }
-          if (path.endsWith('/rest/v1/products')) {
-            return {'content-range': '*/2'};
-          }
-          return const {};
-        },
+        headersForRequest: (req) =>
+            req.url.queryParameters['status'] == 'eq.checked'
+                ? {'content-range': '*/1200'}
+                : {'content-range': '*/3400'},
       );
       final controller = _controllerReturning(httpClient);
 
       final stats = await controller.fetchStats();
 
-      expect(stats.verified, 3);
-      expect(stats.added, 2);
-
-      final reviewReq = httpClient.requests
-          .firstWhere((r) => r.url.path.endsWith('/rest/v1/pending_reviews'));
-      expect(reviewReq.method, 'HEAD');
-      expect(reviewReq.headers['Prefer'], contains('count=exact'));
-      expect(reviewReq.url.queryParameters['status'], 'eq.approved');
-
-      final productReq = httpClient.requests
-          .firstWhere((r) => r.url.path.endsWith('/rest/v1/products'));
-      expect(productReq.method, 'HEAD');
-      expect(productReq.headers['Prefer'], contains('count=exact'));
+      expect(stats.verified, 1200);
+      expect(stats.added, 3400);
+      expect(httpClient.requests, hasLength(2));
+      for (final req in httpClient.requests) {
+        expect(req.url.path, endsWith('/rest/v1/products'));
+        expect(req.method, 'HEAD');
+        expect(req.headers['Prefer'], contains('count=exact'));
+        expect(req.url.queryParameters['is_archived'], 'eq.false');
+      }
+      expect(
+          httpClient.requests.where(
+              (r) => r.url.queryParameters['status'] == 'eq.checked'),
+          hasLength(1));
     });
   });
 
