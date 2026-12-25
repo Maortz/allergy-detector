@@ -17,6 +17,7 @@ import 'package:app/screens/help_tips_screen.dart';
 import 'package:app/screens/scan_instructions_screen.dart';
 import 'package:app/screens/active_discussion_screen.dart';
 import 'package:app/screens/weekly_tip_screen.dart';
+import 'package:app/models/user_profile.dart';
 
 Widget _wrap(Widget child) => MaterialApp(home: child);
 
@@ -26,7 +27,7 @@ void main() {
       // History is loaded async from ScanHistoryService (SharedPreferences);
       // an empty store resolves to the no-scans empty state.
       SharedPreferences.setMockInitialValues({});
-      await tester.pumpWidget(_wrap(const ScanHistoryScreen()));
+      await tester.pumpWidget(_wrap(const ScanHistoryScreen(userProfile: UserProfile())));
       await tester.pumpAndSettle();
       expect(find.text('היסטוריית סריקה'), findsOneWidget);
       expect(find.text('אין סריקות עדיין'), findsOneWidget);

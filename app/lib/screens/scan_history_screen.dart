@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import '../core/app_services_scope.dart';
+import '../models/allergen.dart';
 import '../models/scan_history_entry.dart';
+import '../models/user_profile.dart';
 import '../services/scan_history_service.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_typography.dart';
@@ -11,7 +13,11 @@ import '../widgets/status_badge.dart';
 /// resolved at least one product; otherwise lists every persisted scan,
 /// newest-first.
 class ScanHistoryScreen extends StatefulWidget {
-  const ScanHistoryScreen({super.key});
+  const ScanHistoryScreen({super.key, required this.userProfile});
+
+  /// The profile the verdicts are computed for (#641): each row shows the
+  /// verdict for the current profile, not the one at scan time.
+  final UserProfile userProfile;
 
   @override
   State<ScanHistoryScreen> createState() => _ScanHistoryScreenState();
@@ -61,8 +67,10 @@ class _ScanHistoryScreenState extends State<ScanHistoryScreen> {
                     itemCount: entries.length,
                     separatorBuilder: (_, _) =>
                         const SizedBox(height: AppSpacing.sm),
-                    itemBuilder: (_, index) =>
-                        _ScanHistoryRow(entry: entries[index]),
+                    itemBuilder: (_, index) => _ScanHistoryRow(
+                      entry: entries[index],
+                      status: entries[index].statusFor(widget.userProfile),
+                    ),
                   ),
       ),
     );
@@ -110,7 +118,10 @@ class _ScanHistoryEmpty extends StatelessWidget {
 class _ScanHistoryRow extends StatelessWidget {
   final ScanHistoryEntry entry;
 
-  const _ScanHistoryRow({required this.entry});
+  /// The entry's verdict for the current profile (#641).
+  final AllergenStatus status;
+
+  const _ScanHistoryRow({required this.entry, required this.status});
 
   @override
   Widget build(BuildContext context) {
@@ -170,7 +181,7 @@ class _ScanHistoryRow extends StatelessWidget {
           Column(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              StatusBadge(status: entry.status),
+              StatusBadge(status: status),
               const SizedBox(height: AppSpacing.xs),
               Text(
                 entry.relativeTime(AppServicesScope.of(context).clock.now()),

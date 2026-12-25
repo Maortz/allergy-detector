@@ -18,12 +18,12 @@ void main() {
     // divergence: #378 richer art chrome (V-Art ⚠ in tracker).
     GoldenCase(
       'populated',
-      () => const ScanHistoryScreen(),
+      () => const ScanHistoryScreen(userProfile: GoldenFixtures.activeUser),
       prepare: () => GoldenFixtures.seedScanHistory(goldenNow),
     ),
     GoldenCase(
       'empty',
-      () => const ScanHistoryScreen(),
+      () => const ScanHistoryScreen(userProfile: GoldenFixtures.activeUser),
       variants: GoldenVariant.phoneThemes,
     ),
   ]);

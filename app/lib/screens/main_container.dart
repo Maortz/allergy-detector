@@ -247,7 +247,7 @@ class MainContainerState extends State<MainContainer> {
               brand: e.brandNameHe ?? '',
               imageUrl: e.imageUrl,
               time: e.relativeTime(now),
-              status: e.status,
+              status: e.statusFor(widget.userProfile),
             ))
         .toList();
   }
@@ -270,7 +270,7 @@ class MainContainerState extends State<MainContainer> {
               name: e.nameHe,
               brand: e.brandNameHe ?? '',
               time: e.relativeTime(now),
-              status: e.status,
+              status: e.statusFor(widget.userProfile),
             ))
         .toList();
   }
@@ -343,7 +343,7 @@ class MainContainerState extends State<MainContainer> {
           onThemeModeChanged: widget.onThemeModeChanged,
         );
       case DrawerDestination.scanHistory:
-        screen = const ScanHistoryScreen();
+        screen = ScanHistoryScreen(userProfile: widget.userProfile);
       case DrawerDestination.savedProducts:
         screen = SavedProductsScreen(
           userProfile: widget.userProfile,

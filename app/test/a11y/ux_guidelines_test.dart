@@ -359,7 +359,7 @@ final List<UxScreen> _screens = <UxScreen>[
   // ---- §5 Tier 3 destinations -------------------------------------------
   UxScreen(
     'scan-history',
-    () => const ScanHistoryScreen(),
+    () => const ScanHistoryScreen(userProfile: UxFixtures.profile),
     setUp: UxFixtures.emptyPrefs,
   ),
   UxScreen(

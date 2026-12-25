@@ -1,6 +1,5 @@
 import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
-import '../models/allergen.dart';
 import '../models/product.dart';
 import '../models/scan_history_entry.dart';
 import '../models/user_profile.dart';
@@ -22,9 +21,13 @@ class ScanHistoryService {
   /// write so the list (and the SharedPreferences string) stay bounded.
   static const maxEntries = 50;
 
-  /// Records that [product] was resolved, computed against [profile] so the
-  /// stored [AllergenStatus] matches what the user saw. Moves an existing
-  /// entry for the same product to the front and trims to [maxEntries].
+  /// Records that [product] was resolved: its snapshot (name, brand, image,
+  /// allergens, check state). Moves an existing entry for the same product to
+  /// the front and trims to [maxEntries].
+  ///
+  /// [profile] is kept for existing call sites and is no longer used: no
+  /// verdict is stored, it is computed for the current profile when the entry
+  /// is read (`ScanHistoryEntry.statusFor`, #641).
   ///
   /// [now] is injectable for deterministic tests; defaults to `DateTime.now()`.
   static Future<void> record(
@@ -32,12 +35,8 @@ class ScanHistoryService {
     UserProfile profile, {
     DateTime? now,
   }) async {
-    final entry = ScanHistoryEntry(
-      productId: product.id,
-      nameHe: product.nameHe,
-      brandNameHe: product.brandNameHe,
-      imageUrl: product.imageUrl,
-      status: profile.statusFor(product),
+    final entry = ScanHistoryEntry.fromProduct(
+      product,
       scannedAt: now ?? DateTime.now(),
     );
 

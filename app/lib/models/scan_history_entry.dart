@@ -1,4 +1,6 @@
 import 'allergen.dart';
+import 'product.dart';
+import 'user_profile.dart';
 
 /// A persisted record of a product the user resolved via scan/search.
 ///
@@ -7,12 +9,25 @@ import 'allergen.dart';
 /// shape persisted by `ScanHistoryService`: it keeps the product identity and
 /// a real [scannedAt] timestamp so the relative-time label can be recomputed
 /// on every read.
+///
+/// The entry keeps what the verdict needs (the product's [allergens] with
+/// their severity and its [verified] check state), never the verdict itself,
+/// so the verdict is always computed for the current profile by [statusFor]
+/// (#641). An entry saved by an older version has no allergen data and reads
+/// as an unverified product with no allergens: unchecked, never safe.
 class ScanHistoryEntry {
   final String productId;
   final String nameHe;
   final String? brandNameHe;
   final String? imageUrl;
-  final AllergenStatus status;
+
+  /// The product's allergens as they were when the entry was saved or last
+  /// refreshed from the server.
+  final List<ProductAllergen> allergens;
+
+  /// Whether the product had passed a check when the entry was saved or last
+  /// refreshed (`Product.verified`).
+  final bool verified;
   final DateTime scannedAt;
 
   const ScanHistoryEntry({
@@ -20,9 +35,41 @@ class ScanHistoryEntry {
     required this.nameHe,
     this.brandNameHe,
     this.imageUrl,
-    required this.status,
+    this.allergens = const [],
+    this.verified = false,
     required this.scannedAt,
   });
+
+  /// Snapshot of [product] for history, resolved at [scannedAt].
+  factory ScanHistoryEntry.fromProduct(
+    Product product, {
+    required DateTime scannedAt,
+  }) =>
+      ScanHistoryEntry(
+        productId: product.id,
+        nameHe: product.nameHe,
+        brandNameHe: product.brandNameHe,
+        imageUrl: product.imageUrl,
+        allergens: product.allergens,
+        verified: product.verified,
+        scannedAt: scannedAt,
+      );
+
+  /// The saved product data as a [Product], for [UserProfile.statusFor].
+  Product toProduct() => Product(
+        id: productId,
+        nameHe: nameHe,
+        brandNameHe: brandNameHe,
+        imageUrl: imageUrl,
+        allergens: allergens,
+        verified: verified,
+      );
+
+  /// The verdict for [profile] from the saved product data. Delegates to
+  /// [UserProfile.statusFor] (`UserProfile.verdictFor`, the only place that
+  /// decides a verdict, #640).
+  AllergenStatus statusFor(UserProfile profile) =>
+      profile.statusFor(toProduct());
 
   /// Hebrew relative-time label for [scannedAt] relative to [now]
   /// (defaults to `DateTime.now()`). RTL-first copy, e.g. "לפני שעתיים".
@@ -56,22 +103,43 @@ class ScanHistoryEntry {
         'name_he': nameHe,
         'brand_name_he': brandNameHe,
         'image_url': imageUrl,
-        'status': status.name,
+        'allergens': [
+          for (final a in allergens)
+            {
+              'allergen_id': a.allergenId,
+              'allergen_name_he': a.allergenNameHe,
+              'severity': a.severity,
+            },
+        ],
+        'verified': verified,
         'scanned_at': scannedAt.toUtc().toIso8601String(),
       };
 
-  factory ScanHistoryEntry.fromJson(Map<String, dynamic> json) =>
-      ScanHistoryEntry(
-        productId: json['product_id'] as String,
-        nameHe: json['name_he'] as String,
-        brandNameHe: json['brand_name_he'] as String?,
-        imageUrl: json['image_url'] as String?,
-        status: AllergenStatus.values.firstWhere(
-          (s) => s.name == json['status'],
-          // Fail-safe: an unrecognised persisted status resolves to the
-          // strongest warning rather than silently appearing "safe".
-          orElse: () => AllergenStatus.avoid,
-        ),
-        scannedAt: DateTime.parse(json['scanned_at'] as String),
-      );
+  /// Reads a stored entry. A stored `status` (entries saved before #641) is
+  /// ignored. When `allergens` is absent or not a list, the entry has no
+  /// allergens and is not verified, so it reads as unchecked rather than safe
+  /// (fail-safe for legacy or corrupt data).
+  factory ScanHistoryEntry.fromJson(Map<String, dynamic> json) {
+    final rawAllergens = json['allergens'];
+    final hasAllergenData = rawAllergens is List;
+    return ScanHistoryEntry(
+      productId: json['product_id'] as String,
+      nameHe: json['name_he'] as String,
+      brandNameHe: json['brand_name_he'] as String?,
+      imageUrl: json['image_url'] as String?,
+      allergens: hasAllergenData
+          ? [
+              for (final a in rawAllergens)
+                ProductAllergen(
+                  allergenId: (a as Map<String, dynamic>)['allergen_id']
+                      as String,
+                  allergenNameHe: a['allergen_name_he'] as String? ?? '',
+                  severity: a['severity'] as String,
+                ),
+            ]
+          : const [],
+      verified: hasAllergenData && (json['verified'] as bool? ?? false),
+      scannedAt: DateTime.parse(json['scanned_at'] as String),
+    );
+  }
 }

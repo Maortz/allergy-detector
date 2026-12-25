@@ -669,7 +669,7 @@ void main() {
         final history = await ScanHistoryService.recentScans();
         expect(history, hasLength(1));
         expect(history.single.productId, product.id);
-        expect(history.single.status, testProfile.statusFor(product));
+        expect(history.single.statusFor(testProfile), testProfile.statusFor(product));
         expect(productService.lastBarcode, product.barcode);
       });
 
