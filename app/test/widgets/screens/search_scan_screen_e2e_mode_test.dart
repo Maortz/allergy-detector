@@ -85,15 +85,15 @@ void main() {
       product: const Product(
         id: 'prod-e2e',
         nameHe: 'מוצר בדיקה',
-        barcode: '7290000000001',
+        barcode: '7290000000015',
       ),
     );
     await tester.pumpWidget(host(s, ps: ps));
 
-    s.barcodeInjector.inject('7290000000001');
+    s.barcodeInjector.inject('7290000000015');
     await tester.pumpAndSettle();
 
-    expect(ps.lastBarcode, '7290000000001');
+    expect(ps.lastBarcode, '7290000000015');
     expect(find.byType(ProductDetailsScreen), findsOneWidget);
     final history = await ScanHistoryService.recentScans();
     expect(history.single.productId, 'prod-e2e');

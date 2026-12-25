@@ -19,6 +19,7 @@ import '../services/scan_history_service.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_typography.dart';
+import '../utils/gtin.dart';
 import '../widgets/barcode_not_found_sheet.dart';
 import '../widgets/e2e_target.dart';
 import '../widgets/search_input.dart';
@@ -225,11 +226,22 @@ class SearchScanScreenState extends State<SearchScanScreen>
       _handleBarcodeScan(capture);
 
   Future<void> _handleBarcodeScan(BarcodeCapture capture) async {
-    final barcode = capture.barcodes.firstOrNull?.rawValue;
+    final barcode = ScannerService.retailBarcodeOf(capture);
     if (barcode == null || _scanBusy || !_isTopRoute) return;
     final now = _services.clock.now();
     setState(() => _scanBusy = true);
     try {
+      // A shop's in-store code names no product (#679): it is not looked up,
+      // and the sheet explains why without offering to add it.
+      if (Gtin.isInStore(barcode)) {
+        await showBarcodeNotFoundSheet(
+          context,
+          barcode: barcode,
+          canAddProduct: false,
+          message: BarcodeProblem.inStore.message,
+        );
+        return;
+      }
       // Barcode cache first, then the catalog (issue #81). A failed lookup
       // throws into the catch below, never into the not-found branch (#643).
       final result = await _barcodeLookup.lookup(barcode, now: now);
@@ -619,13 +631,11 @@ class SearchScanScreenState extends State<SearchScanScreen>
 
   Widget _buildManualBarcodeEntry() {
     return ManualBarcodeEntry(
-      onSubmitted: (barcode) {
-        if (barcode.isNotEmpty) {
-          _handleBarcodeScan(
-            BarcodeCapture(barcodes: [Barcode(rawValue: barcode)]),
-          );
-        }
-      },
+      onSubmitted: (barcode) => unawaited(
+        _handleBarcodeScan(
+          BarcodeCapture(barcodes: [Barcode(rawValue: barcode)]),
+        ),
+      ),
     );
   }
 
@@ -768,8 +778,10 @@ class SearchScanScreenState extends State<SearchScanScreen>
 /// [visibleForTesting] widget so its digit-only restriction and width
 /// constraint (issue #323) are unit-testable without faking `kIsWeb`.
 @visibleForTesting
-class ManualBarcodeEntry extends StatelessWidget {
-  /// Called with the trimmed entered barcode when the user submits the field.
+class ManualBarcodeEntry extends StatefulWidget {
+  /// Called with the canonical form (`Gtin.canonical`) of a valid entered
+  /// barcode when the user submits the field (#679). An invalid number shows
+  /// an error under the field instead; a blank one does nothing.
   final ValueChanged<String> onSubmitted;
 
   /// Max width of the input, keeping it consistent with other form fields
@@ -780,6 +792,30 @@ class ManualBarcodeEntry extends StatelessWidget {
   static const Key cardKey = ValueKey<String>('searchScan.manualEntryCard');
 
   const ManualBarcodeEntry({super.key, required this.onSubmitted});
+
+  @override
+  State<ManualBarcodeEntry> createState() => _ManualBarcodeEntryState();
+}
+
+class _ManualBarcodeEntryState extends State<ManualBarcodeEntry> {
+  /// The error under the field, set when an invalid number is submitted and
+  /// cleared on the next edit or a valid submit (#679).
+  String? _error;
+
+  void _submit(String value) {
+    if (value.trim().isEmpty) return;
+    final code = Gtin.canonical(value);
+    if (code == null) {
+      setState(() => _error = BarcodeProblem.invalid.message);
+      return;
+    }
+    setState(() => _error = null);
+    widget.onSubmitted(code);
+  }
+
+  void _onChanged(String _) {
+    if (_error != null) setState(() => _error = null);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -797,7 +833,7 @@ class ManualBarcodeEntry extends StatelessWidget {
         // below the fold (the web twin of #470). A min height, not a fixed
         // one, so large text scales grow the card instead of overflowing.
         ConstrainedBox(
-          key: cardKey,
+          key: ManualBarcodeEntry.cardKey,
           constraints: const BoxConstraints(
             minWidth: double.infinity,
             minHeight: SearchScanScreen.viewfinderHeight,
@@ -819,14 +855,21 @@ class ManualBarcodeEntry extends StatelessWidget {
                 ),
                 const SizedBox(height: AppSpacing.md),
                 ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: maxFieldWidth),
+                  constraints: const BoxConstraints(
+                    maxWidth: ManualBarcodeEntry.maxFieldWidth,
+                  ),
                   child: E2ETarget(
                     id: AppKeys.scanManualBarcode,
                     child: TextField(
-                      decoration: const InputDecoration(
+                      decoration: InputDecoration(
                         labelText: 'הכנס ברקוד',
                         hintText: '72900...',
-                        border: OutlineInputBorder(),
+                        border: const OutlineInputBorder(),
+                        errorText: _error,
+                        errorMaxLines: 3,
+                        errorStyle: AppTypography.labelSmRegular.copyWith(
+                          color: context.colors.avoid,
+                        ),
                       ),
                       keyboardType: TextInputType.number,
                       // On web `keyboardType` is only a hint; the formatter
@@ -835,7 +878,8 @@ class ManualBarcodeEntry extends StatelessWidget {
                         FilteringTextInputFormatter.digitsOnly,
                       ],
                       textInputAction: TextInputAction.search,
-                      onSubmitted: (value) => onSubmitted(value.trim()),
+                      onChanged: _onChanged,
+                      onSubmitted: _submit,
                     ),
                   ),
                 ),
