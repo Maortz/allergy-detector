@@ -18,7 +18,7 @@ DB assertions, restores and admin promotion need a client that bypasses RLS. Tha
 
 `setUp` calls `SuiteCDb.restore(<app uid>)`, and `tearDownAll` calls it once more so later suites start clean. That makes every case order-independent and runnable alone, without a `db reset` (which would also wipe other suites' state and take about a minute per case). The steps, in foreign-key order:
 
-1. Delete products whose barcode starts with `29904287` (`product_allergens` and their `pending_reviews` cascade).
+1. Delete products whose barcode starts with `95204287` (`product_allergens` and their `pending_reviews` cascade).
 2. Delete brands whose `name_he` starts with `E2E-C ` (after step 1: `products.brand_id` has no cascade).
 3. Re-upsert the five fixture `pending_reviews` rows exactly as `seed-e2e` writes them.
 4. Reset the two base-seed reviews (`supabase/seed.sql`) to `pending` with no reason, reviewer or review time.
@@ -26,7 +26,7 @@ DB assertions, restores and admin promotion need a client that bypasses RLS. Tha
 6. Reset `verified = true` on the verified fixture products.
 7. Demote the app's anonymous user (`profiles.is_admin = false`).
 
-Reserved for Suite C: barcodes `29904287xxxxx` and brand names `E2E-C …`. `app/test/e2e_fixtures/suite_c_manifest_test.dart` pins that no fixture uses either, and that the restore's review rows match the seed plan.
+Reserved for Suite C: barcodes `95204287xxxxx` and brand names `E2E-C …`. `app/test/e2e_fixtures/suite_c_manifest_test.dart` pins that no fixture uses either, and that the restore's review rows match the seed plan.
 
 `setUp` also calls `E2eBackend.network.comeBack()`, and every case that takes the backend down registers `addTearDown(E2eBackend.network.comeBack)`, so a failed case never leaves the switch down.
 

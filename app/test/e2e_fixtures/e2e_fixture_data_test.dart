@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:app/utils/gtin.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../test_fixtures/e2e_fixture_data.dart';
@@ -63,6 +64,23 @@ void main() {
       expect(E2eBarcodes.unknown, matches(RegExp(r'^\d{13}$')));
       expect(E2eBarcodes.unknown, startsWith(E2eBarcodes.reservedPrefix));
       expect(codes, isNot(contains(E2eBarcodes.unknown)));
+    });
+
+    test(
+        'every fixture barcode is a valid product barcode the add flow '
+        'accepts (#679)', () {
+      for (final c in [
+        for (final p in E2eProducts.all) p.barcode,
+        E2eBarcodes.known,
+        E2eBarcodes.unknown,
+      ]) {
+        expect(Gtin.canonical(c), c, reason: c);
+        expect(Gtin.problemForAdding(c), isNull, reason: c);
+      }
+    });
+
+    test('the reserved prefix is the GS1 example prefix 952', () {
+      expect(E2eBarcodes.reservedPrefix, '9520428');
     });
   });
 
