@@ -1052,6 +1052,228 @@ revoke all on table public.revision_votes from anon, authenticated;
 grant select on table public.revision_votes to authenticated;
 
 -- ---------------------------------------------------------------------------
+-- Product photos (issue #648, community-verification design D6).
+--
+-- The add-product wizard uploads the front photo and the label photo to the
+-- public `product-photos` bucket: anyone with a photo's link can open it (the
+-- product page shows it), nobody can list the bucket (no select policy), 5 MB
+-- per object, image types only (the app downscales and strips metadata first).
+-- Products are public, so a photo path must not hold a user id: each account
+-- uploads into its own folder, named by a random uuid in
+-- product_photo_folders (no client access), which product_photo_folder()
+-- returns and creates on first use. A signed-in user may upload one level deep
+-- into its own folder only, up to product_photos_daily_cap() photos per UTC
+-- day (a soft limit, like report_images_daily_cap()). No update or delete
+-- policy: only the service role can replace or remove a photo.
+--
+-- The photo path guard: for client requests, products.image_url and
+-- products.label_photo_path on insert, and image_url / label_photo_path in a
+-- new revision's changes, must be null or `<folder>/<file>` naming an object
+-- the caller uploaded to its own folder (like the report-image guard). The
+-- service role, the SQL editor and migrations are not checked; an accepted
+-- correction was checked when it was filed. image_url keeps full URLs for rows
+-- the service role wrote; the app turns a stored path into the public URL.
+--
+-- Migration: supabase/migrations/20261225170000_add_product_photos.sql (issue #648).
+-- ---------------------------------------------------------------------------
+
+create table if not exists public.product_photo_folders (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  folder uuid not null unique default gen_random_uuid(),
+  created_at timestamptz not null default now()
+);
+
+alter table public.product_photo_folders enable row level security;
+revoke all on table public.product_photo_folders from anon, authenticated;
+
+-- The caller's photo folder, created on first use. 42501 without a session.
+create or replace function public.product_photo_folder()
+returns uuid
+language plpgsql
+security definer set search_path = ''
+as $$
+declare
+  caller_id uuid := auth.uid();
+  v_folder uuid;
+begin
+  if caller_id is null then
+    raise exception 'product_photo_folder requires a signed-in session'
+      using errcode = '42501';
+  end if;
+  insert into public.product_photo_folders (user_id)
+  values (caller_id)
+  on conflict (user_id) do nothing;
+  select f.folder into v_folder
+    from public.product_photo_folders f
+    where f.user_id = caller_id;
+  return v_folder;
+end;
+$$;
+
+revoke execute on function public.product_photo_folder() from public, anon;
+grant execute on function public.product_photo_folder() to authenticated;
+
+-- The caller's folder as text, or null before product_photo_folder() made
+-- it. For the storage insert policy: SECURITY DEFINER because clients cannot
+-- read product_photo_folders.
+create or replace function public.current_product_photo_folder()
+returns text
+language sql
+stable
+security definer set search_path = ''
+as $$
+  select f.folder::text
+  from public.product_photo_folders f
+  where f.user_id = (select auth.uid());
+$$;
+
+revoke execute on function public.current_product_photo_folder() from public, anon;
+grant execute on function public.current_product_photo_folder() to authenticated;
+
+-- DAILY UPLOAD CAP: the product photos one user may upload per UTC day
+-- (design 4.3 rule 9). To change it, `create or replace` this function with
+-- a new number in a new migration, and here.
+create or replace function public.product_photos_daily_cap()
+returns integer
+language sql
+immutable
+set search_path = ''
+as $$
+  select 100;
+$$;
+
+-- How many product photos the calling user uploaded since 00:00 UTC today.
+-- SECURITY DEFINER: a client cannot select storage.objects of this bucket,
+-- so a plain subquery in the policy would always count 0. A soft limit, as
+-- report_image_uploads_today() explains.
+create or replace function public.product_photo_uploads_today()
+returns bigint
+language sql
+stable
+security definer set search_path = ''
+as $$
+  select count(*)
+  from storage.objects
+  where bucket_id = 'product-photos'
+    and owner_id = (select auth.uid()::text)
+    and created_at >= (date_trunc('day', now() at time zone 'utc') at time zone 'utc');
+$$;
+
+revoke execute on function public.product_photos_daily_cap() from public, anon;
+grant execute on function public.product_photos_daily_cap() to authenticated;
+revoke execute on function public.product_photo_uploads_today() from public, anon;
+grant execute on function public.product_photo_uploads_today() to authenticated;
+
+-- Raises 42501 unless p_path is null, the request is not a client's, or
+-- p_path is `<the caller's folder>/<file>` (one file name of [A-Za-z0-9._-],
+-- no `..`, no URL, no subfolder) naming an object the caller owns in the
+-- product-photos bucket. Internal: no EXECUTE for clients.
+create or replace function public.assert_own_product_photo(p_path text)
+returns void
+language plpgsql
+stable
+set search_path = ''
+as $$
+declare
+  _claims jsonb;
+  _uid text;
+begin
+  if p_path is null then
+    return;
+  end if;
+  -- Tolerate a malformed request.jwt.claims setting (as
+  -- guard_feedback_reports_image_path does).
+  begin
+    _claims := current_setting('request.jwt.claims', true)::jsonb;
+  exception when others then
+    _claims := null;
+  end;
+  if _claims is null or coalesce(_claims ->> 'role', '') = 'service_role' then
+    return;
+  end if;
+
+  _uid := auth.uid()::text;
+  if _uid is null
+     or p_path !~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/[A-Za-z0-9_-][A-Za-z0-9._-]*$'
+     or strpos(p_path, '..') > 0
+     or not exists (
+       select 1 from public.product_photo_folders f
+       where f.user_id::text = _uid
+         and f.folder::text = split_part(p_path, '/', 1)
+     )
+     or not exists (
+       select 1 from storage.objects o
+       where o.bucket_id = 'product-photos'
+         and o.name = p_path
+         and o.owner_id = _uid
+     )
+  then
+    raise exception 'a photo path must name a photo the caller uploaded to its own product-photos folder'
+      using errcode = '42501';
+  end if;
+end;
+$$;
+
+revoke execute on function public.assert_own_product_photo(text) from public, anon, authenticated;
+
+create or replace function public.guard_products_photo_paths()
+returns trigger
+language plpgsql
+security definer set search_path = ''
+as $$
+begin
+  perform public.assert_own_product_photo(new.image_url);
+  perform public.assert_own_product_photo(new.label_photo_path);
+  return new;
+end;
+$$;
+
+create or replace function public.guard_product_revisions_photo_paths()
+returns trigger
+language plpgsql
+security definer set search_path = ''
+as $$
+begin
+  perform public.assert_own_product_photo(new.changes ->> 'image_url');
+  perform public.assert_own_product_photo(new.changes ->> 'label_photo_path');
+  return new;
+end;
+$$;
+
+revoke execute on function public.guard_products_photo_paths() from public, anon, authenticated;
+revoke execute on function public.guard_product_revisions_photo_paths() from public, anon, authenticated;
+
+create trigger products_guard_photo_paths
+  before insert on public.products
+  for each row execute function public.guard_products_photo_paths();
+
+create trigger product_revisions_guard_photo_paths
+  before insert on public.product_revisions
+  for each row execute function public.guard_product_revisions_photo_paths();
+
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values (
+  'product-photos',
+  'product-photos',
+  true,
+  5242880,
+  array['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif']
+)
+on conflict (id) do update
+  set public = excluded.public,
+      file_size_limit = excluded.file_size_limit,
+      allowed_mime_types = excluded.allowed_mime_types;
+
+create policy "product_photos_owner_insert" on storage.objects
+  for insert to authenticated
+  with check (
+    bucket_id = 'product-photos'
+    and (storage.foldername(name))[1] = (select public.current_product_photo_folder())
+    and array_length(storage.foldername(name), 1) = 1
+    and public.product_photo_uploads_today() < public.product_photos_daily_cap()
+  );
+
+-- ---------------------------------------------------------------------------
 -- Community verification functions (issue #646, community-verification
 -- design 4.3).
 --
