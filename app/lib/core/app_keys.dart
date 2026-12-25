@@ -28,6 +28,8 @@ abstract final class AppKeys {
   // ── Scan / search ──────────────────────────────────────────────────────────
   static const String scanSearchEntry = 'scan.searchEntry';
   static const String scanManualBarcode = 'scan.manualBarcode';
+  static const String scanNotFoundAddProduct = 'scan.notFound.addProduct';
+  static const String scanNotFoundScanAgain = 'scan.notFound.scanAgain';
   static const String searchField = 'search.field';
   static String searchResultRow(String productId) =>
       'search.result.$productId';
