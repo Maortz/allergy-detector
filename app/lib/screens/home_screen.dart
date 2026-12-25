@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../core/app_services_scope.dart';
 import '../models/allergen.dart';
+import '../models/allergen_catalog_status.dart';
 import '../models/user_profile.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_typography.dart';
@@ -50,6 +51,27 @@ class HomeScreen extends StatefulWidget {
   /// Spec ref: `home-dashboard.md §5` ("Loading").
   final bool isLoading;
 
+  /// Status of [allergens] (#692). With allergens selected and none of them
+  /// in [allergens], the hero card shows a chip skeleton while
+  /// [AllergenCatalogStatus.loading] and the "could not load" state
+  /// otherwise. Spec ref: `home-dashboard.md §2 "Hero card"`.
+  final AllergenCatalogStatus catalogStatus;
+
+  /// Reloads the allergen catalog; the "נסה שוב" button of the "could not
+  /// load" state. Null hides the button (#692). Spec ref:
+  /// `home-dashboard.md §2 "Hero card"`.
+  final VoidCallback? onRetryCatalog;
+
+  /// The hero card's chip skeleton while the catalog loads (#692). Test-only.
+  @visibleForTesting
+  static const catalogLoadingKey = ValueKey<String>('home.catalogLoading');
+
+  /// The hero card's "could not load the allergen list" state (#692).
+  /// Test-only.
+  @visibleForTesting
+  static const catalogUnavailableKey =
+      ValueKey<String>('home.catalogUnavailable');
+
   /// The white hero card holding the status row, count label and chips
   /// (HD2-HD4, issue #472). Test-only; not part of the E2E `AppKeys` API.
   @visibleForTesting
@@ -70,6 +92,8 @@ class HomeScreen extends StatefulWidget {
     this.onMenuTap,
     this.recentActivity,
     this.isLoading = false,
+    this.catalogStatus = AllergenCatalogStatus.ready,
+    this.onRetryCatalog,
   });
 
   @override
@@ -166,13 +190,22 @@ class _HomeScreenState extends State<HomeScreen> {
           ],
         ),
         const SizedBox(height: AppSpacing.md),
-        if (selected.isEmpty)
+        if (widget.userProfile.selectedAllergenIds.isEmpty)
           Text(
             'לא נבחרו אלרגנים',
             style: AppTypography.bodyMd.copyWith(
               color: colorScheme.onSurfaceVariant,
             ),
           )
+        else if (selected.isEmpty)
+          // Allergens are selected but none resolves against the catalog
+          // (#692): it is still loading, or it could not be loaded.
+          widget.catalogStatus == AllergenCatalogStatus.loading
+              ? const _CatalogChipsSkeleton(key: HomeScreen.catalogLoadingKey)
+              : _CatalogUnavailable(
+                  key: HomeScreen.catalogUnavailableKey,
+                  onRetry: widget.onRetryCatalog,
+                )
         else ...[
           Text(
             HomeGreeting.monitoredAllergens(selected.length),
@@ -496,6 +529,86 @@ class _SafetyStatusSkeleton extends StatelessWidget {
             SkeletonBox(width: 64, height: 28, borderRadius: 14),
           ],
         ),
+      ],
+    );
+  }
+}
+
+/// Chip skeleton under the hero card's status row while the allergen catalog
+/// loads and allergens are selected (#692). The same boxes as the lower part
+/// of [_SafetyStatusSkeleton]. Spec ref: `home-dashboard.md §2 "Hero card"`.
+class _CatalogChipsSkeleton extends StatelessWidget {
+  const _CatalogChipsSkeleton({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return const Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SkeletonBox(width: 140, height: 14),
+        SizedBox(height: AppSpacing.sm),
+        Row(
+          children: [
+            SkeletonBox(width: 64, height: 28, borderRadius: 14),
+            SizedBox(width: AppSpacing.sm),
+            SkeletonBox(width: 64, height: 28, borderRadius: 14),
+            SizedBox(width: AppSpacing.sm),
+            SkeletonBox(width: 64, height: 28, borderRadius: 14),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+/// "Could not load the allergen list" state of the hero card (#692): allergens
+/// are selected, none resolves and the catalog is not loading. Spec ref:
+/// `home-dashboard.md §2 "Hero card"`.
+class _CatalogUnavailable extends StatelessWidget {
+  /// Reloads the catalog; null hides "נסה שוב". A `TextButton`, not an
+  /// `ElevatedButton`: the E2E harness treats an `ElevatedButton` "נסה שוב"
+  /// as the startup error screen.
+  final VoidCallback? onRetry;
+
+  const _CatalogUnavailable({super.key, this.onRetry});
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Icon(
+              Icons.cloud_off,
+              size: 20,
+              color: colorScheme.onSurfaceVariant,
+            ),
+            const SizedBox(width: AppSpacing.sm),
+            Flexible(
+              child: Text(
+                'לא ניתן לטעון את רשימת האלרגנים',
+                style: AppTypography.labelBold
+                    .copyWith(color: colorScheme.onSurface),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: AppSpacing.xs),
+        Text(
+          'האלרגנים שבחרת שמורים במכשיר ויוצגו כאן כשהחיבור יחזור.',
+          style: AppTypography.bodyMd
+              .copyWith(color: colorScheme.onSurfaceVariant),
+        ),
+        if (onRetry != null) ...[
+          const SizedBox(height: AppSpacing.sm),
+          TextButton.icon(
+            onPressed: onRetry,
+            icon: const Icon(Icons.refresh),
+            label: const Text('נסה שוב'),
+          ),
+        ],
       ],
     );
   }

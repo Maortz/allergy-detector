@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:app/screens/home_screen.dart';
 import 'package:app/models/allergen.dart';
+import 'package:app/models/allergen_catalog_status.dart';
 import 'package:app/models/user_profile.dart';
 import 'package:app/widgets/skeleton_box.dart';
 import 'package:app/theme/app_colors.dart';
@@ -51,19 +52,24 @@ void main() {
       List<RecentActivity>? recentActivity,
       bool isLoading = false,
       ThemeData? theme,
+      List<Allergen>? allergens,
+      AllergenCatalogStatus catalogStatus = AllergenCatalogStatus.ready,
+      VoidCallback? onRetryCatalog,
     }) {
       return MaterialApp(
         theme: theme,
         home: Scaffold(
           body: HomeScreen(
             userProfile: profile ?? testProfile,
-            allergens: testAllergens,
+            allergens: allergens ?? testAllergens,
             onProfileUpdated: onProfileUpdated ?? (_) {},
             onScanTap: onScanTap ?? () {},
             currentNavIndex: navIndex,
             onNavIndexChanged: onNavIndexChanged ?? (_) {},
             recentActivity: recentActivity,
             isLoading: isLoading,
+            catalogStatus: catalogStatus,
+            onRetryCatalog: onRetryCatalog,
           ),
         ),
       );
@@ -153,6 +159,69 @@ void main() {
       ));
       expect(find.textContaining('ניטור פעיל'), findsNothing);
       expect(find.text('לא נבחרו אלרגנים'), findsOneWidget);
+    });
+
+    testWidgets('selected allergens, catalog unavailable: says so and offers "נסה שוב" (#692)',
+        (tester) async {
+      var retries = 0;
+      await tester.pumpWidget(createWidgetUnderTest(
+        allergens: const [],
+        catalogStatus: AllergenCatalogStatus.unavailable,
+        onRetryCatalog: () => retries++,
+      ));
+      final card = find.byKey(HomeScreen.heroCardKey);
+      expect(find.descendant(of: card, matching: find.byKey(HomeScreen.catalogUnavailableKey)),
+          findsOneWidget);
+      expect(find.text('לא ניתן לטעון את רשימת האלרגנים'), findsOneWidget);
+      expect(find.text('האלרגנים שבחרת שמורים במכשיר ויוצגו כאן כשהחיבור יחזור.'), findsOneWidget);
+      expect(find.text('הפרופיל שלך פעיל'), findsOneWidget);
+      expect(find.text('לא נבחרו אלרגנים'), findsNothing);
+      // Tap by text: `TextButton.icon` may build a private TextButton subclass,
+      // which `find.widgetWithText(TextButton, …)` (exact type) does not match.
+      await tester.tap(find.text('נסה שוב'));
+      expect(retries, 1);
+    });
+
+    testWidgets('without a retry callback the unavailable state has no button (#692)',
+        (tester) async {
+      await tester.pumpWidget(createWidgetUnderTest(
+        allergens: const [],
+        catalogStatus: AllergenCatalogStatus.unavailable,
+      ));
+      expect(find.byKey(HomeScreen.catalogUnavailableKey), findsOneWidget);
+      expect(find.text('נסה שוב'), findsNothing);
+    });
+
+    testWidgets('selected allergens, catalog loading: chip skeleton, never "לא נבחרו אלרגנים" (#692)',
+        (tester) async {
+      await tester.pumpWidget(createWidgetUnderTest(
+        allergens: const [],
+        catalogStatus: AllergenCatalogStatus.loading,
+      ));
+      expect(find.byKey(HomeScreen.catalogLoadingKey), findsOneWidget);
+      expect(find.text('הפרופיל שלך פעיל'), findsOneWidget);
+      expect(find.text('לא נבחרו אלרגנים'), findsNothing);
+      expect(find.byKey(HomeScreen.catalogUnavailableKey), findsNothing);
+    });
+
+    testWidgets('nothing selected reads "לא נבחרו אלרגנים" even when the catalog is unavailable (#692)',
+        (tester) async {
+      await tester.pumpWidget(createWidgetUnderTest(
+        profile: testProfile.copyWith(selectedAllergenIds: <String>{}),
+        allergens: const [],
+        catalogStatus: AllergenCatalogStatus.unavailable,
+      ));
+      expect(find.text('לא נבחרו אלרגנים'), findsOneWidget);
+      expect(find.byKey(HomeScreen.catalogUnavailableKey), findsNothing);
+    });
+
+    testWidgets('selected ids missing from a loaded catalog do not read as nothing selected (#692)',
+        (tester) async {
+      await tester.pumpWidget(createWidgetUnderTest(
+        profile: testProfile.copyWith(selectedAllergenIds: {'missing'}),
+      ));
+      expect(find.text('לא נבחרו אלרגנים'), findsNothing);
+      expect(find.byKey(HomeScreen.catalogUnavailableKey), findsOneWidget);
     });
 
     testWidgets(
