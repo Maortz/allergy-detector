@@ -67,9 +67,15 @@ class SearchScanScreen extends StatefulWidget {
   /// Opens the add-product wizard for a barcode the catalog lacks (#643,
   /// search-scan.md §7.9). Null hides the sheet's "הוספת המוצר" action. The
   /// future completes when the wizard route closes; the scan stays busy until
-  /// then, so the camera running under the wizard cannot start a second
-  /// lookup of the same barcode.
+  /// then, so a detection while the wizard is closing cannot start a second
+  /// lookup of the same barcode (the camera is stopped under the wizard).
   final Future<void> Function(String barcode)? onAddProduct;
+
+  /// Whether the Scan tab is the selected bottom-nav tab (#681). The camera
+  /// runs only while this is true, no route covers the screen and access was
+  /// not denied; barcodes are dropped otherwise. Defaults to true for hosts
+  /// that show the screen on its own.
+  final bool isActive;
 
   /// Height of the full-bleed camera viewfinder (search-scan.md §2 "~320 pt",
   /// SS5). Fixed, so wide screens keep the sections below in view (#470).
@@ -95,6 +101,7 @@ class SearchScanScreen extends StatefulWidget {
     this.recentScans,
     this.onScanRecorded,
     this.onAddProduct,
+    this.isActive = true,
   });
 
   @override
@@ -114,6 +121,10 @@ class SearchScanScreenState extends State<SearchScanScreen>
   /// (e.g. in widget tests mounting this screen or any [MainContainer]).
   ProductService? _productService;
   bool _scanBusy = false;
+
+  /// The wanted state last applied to [_scannerService], so a rebuild that
+  /// changes nothing does not start or stop it again.
+  bool? _lastCameraWanted;
 
   /// Cache → catalog barcode resolution (#643); a failed lookup throws.
   late final BarcodeLookup _barcodeLookup;
@@ -168,11 +179,6 @@ class SearchScanScreenState extends State<SearchScanScreen>
       fetch: (code) => _resolvedProductService.searchProduct(code),
     );
 
-    if (!kIsWeb && _services.cameraEnabled) {
-      // Use injected service (tests) or create a fresh one (production).
-      _scannerService = widget.scannerService ?? ScannerService();
-      _scannerService!.initialize();
-    }
     _laserController = AnimationController(
       duration: const Duration(seconds: 2),
       vsync: this,
@@ -198,6 +204,48 @@ class SearchScanScreenState extends State<SearchScanScreen>
     _laserController.dispose();
     _scannerService?.dispose();
     super.dispose();
+  }
+
+  /// Also re-runs when a route is pushed over or popped off this screen,
+  /// through `ModalRoute.isCurrentOf`.
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _syncCamera();
+  }
+
+  @override
+  void didUpdateWidget(SearchScanScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.isActive != widget.isActive) _syncCamera();
+  }
+
+  /// Applies [_cameraWanted] to the scanner (#681). Creates the scanner the
+  /// first time the camera is wanted, so no [MobileScanner] (hence no
+  /// permission dialog and no camera indicator) exists before the Scan tab is
+  /// shown. From then on starts/stops it through [ScannerService.setVisible]
+  /// after the frame: a stop notifies listeners, which must not happen during
+  /// build.
+  void _syncCamera() {
+    // Read first: ModalRoute.isCurrentOf subscribes this State to route changes.
+    final wanted = _cameraWanted;
+    if (kIsWeb || !_services.cameraEnabled) return;
+    final service = _scannerService;
+    if (service == null) {
+      if (!wanted) return;
+      // MobileScanner's autoStart starts the new controller on mount.
+      _scannerService = (widget.scannerService ?? ScannerService())
+        ..initialize();
+      _lastCameraWanted = true;
+      return;
+    }
+    if (wanted == _lastCameraWanted) return;
+    _lastCameraWanted = wanted;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _lastCameraWanted == wanted) {
+        unawaited(service.setVisible(wanted));
+      }
+    });
   }
 
   void _openSearch() {
@@ -226,7 +274,7 @@ class SearchScanScreenState extends State<SearchScanScreen>
 
   Future<void> _handleBarcodeScan(BarcodeCapture capture) async {
     final barcode = capture.barcodes.firstOrNull?.rawValue;
-    if (barcode == null || _scanBusy || !_isTopRoute) return;
+    if (barcode == null || _scanBusy || !_isOnScreen) return;
     final now = _services.clock.now();
     setState(() => _scanBusy = true);
     try {
@@ -271,11 +319,17 @@ class SearchScanScreenState extends State<SearchScanScreen>
     }
   }
 
-  /// Whether this screen's route is the top one. The camera keeps running
-  /// under pushed routes, so detections are dropped while anything covers the
-  /// Scan tab: the add-product wizard swaps itself for its success screen with
-  /// `pushReplacement`, which completes the awaited wizard route early (#643).
+  /// Whether this screen's route is the top one. Detections are dropped while
+  /// anything covers the Scan tab, because the camera is stopped only after
+  /// the frame and a stop can lag; also, the add-product wizard swaps itself
+  /// for its success screen with `pushReplacement`, which completes the
+  /// awaited wizard route early (#643).
   bool get _isTopRoute => ModalRoute.isCurrentOf(context) ?? true;
+
+  /// The Scan tab is selected and no route covers it (#681).
+  bool get _isOnScreen => widget.isActive && _isTopRoute;
+
+  bool get _cameraWanted => _isOnScreen && !_cameraDenied;
 
   /// Not-found sheet for [barcode] (#643, search-scan.md §7.9). Awaited by
   /// [_handleBarcodeScan], so [_scanBusy] keeps repeat detections of the same
@@ -390,6 +444,7 @@ class SearchScanScreenState extends State<SearchScanScreen>
             // stop the animation so it doesn't burn CPU off-screen.
             _laserController.stop();
           });
+          _syncCamera();
           // Resolve whether the denial is permanent so the CTA can deep-link
           // to system settings instead of re-prompting (which is a no-op once
           // the user picked "don't ask again"). Async — the denied UI renders
@@ -433,6 +488,7 @@ class SearchScanScreenState extends State<SearchScanScreen>
       // Viewfinder is back — resume the scanning laser animation.
       _laserController.repeat(reverse: true);
     });
+    _syncCamera();
   }
 
   Widget _buildScannerSection() {
