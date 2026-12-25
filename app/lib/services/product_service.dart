@@ -87,6 +87,7 @@ class ProductService {
     List<String> containAllergenIds = const [],
     List<String> mayContainAllergenIds = const [],
     String? imageUrl,
+    String? labelPhotoPath,
   }) async {
     // Pre-flight the session (issue #175) before any write: the RPC below
     // attributes the queued review row to auth.uid() (#506), and the startup
@@ -133,6 +134,9 @@ class ProductService {
         'p_image_url': imageUrl,
         'contain_ids': containAllergenIds,
         'may_contain_ids': mayContainAllergenIds,
+        // The uploaded label photo's object path in product-photos (#648);
+        // the database checks the caller uploaded it.
+        'p_label_photo_path': labelPhotoPath,
       },
     ) as List<dynamic>;
 
