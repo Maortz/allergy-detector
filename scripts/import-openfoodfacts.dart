@@ -59,6 +59,49 @@ final _brandNormalization = {
   'yotvata': 'יטבתה',
 };
 
+/// The key `brands_name_he_unique_idx` compares brand names by:
+/// `lower(btrim(name_he))` (`btrim` trims spaces only). Two names with the
+/// same key are the same brand (#505).
+String brandNameKey(String name) =>
+    name.replaceAll(RegExp(r'^ +| +$'), '').toLowerCase();
+
+/// The PostgREST filter for the brand rows that may carry [name] under the
+/// unique index: a case-insensitive "contains" match, so a stored name with
+/// other case or padding spaces is found too. PostgREST cannot filter on
+/// `lower(btrim(name_he))`; [pickBrandRow] narrows the candidates to the
+/// exact key. `\`, `%` and `_` are escaped so they match literally.
+String brandNameFilter(String name) {
+  final escaped = name
+      .trim()
+      .replaceAll('\\', '\\\\')
+      .replaceAll('%', '\\%')
+      .replaceAll('_', '\\_');
+  return 'name_he=ilike.${Uri.encodeComponent('*$escaped*')}';
+}
+
+/// The row of [candidates] (`brands` rows, e.g. from a [brandNameFilter]
+/// query) whose `name_he` has the same [brandNameKey] as [name], or null.
+/// Verified rows win, then the oldest `created_at`, then the lowest `id`, the
+/// same pick the app makes.
+Map<String, dynamic>? pickBrandRow(List<dynamic> candidates, String name) {
+  final key = brandNameKey(name);
+  final matches = [
+    for (final row in candidates)
+      if (row is Map<String, dynamic> &&
+          row['name_he'] is String &&
+          brandNameKey(row['name_he'] as String) == key)
+        row,
+  ]..sort((a, b) {
+      final verified = ((b['is_verified'] == true) ? 1 : 0)
+          .compareTo((a['is_verified'] == true) ? 1 : 0);
+      if (verified != 0) return verified;
+      final created = '${a['created_at'] ?? ''}'.compareTo('${b['created_at'] ?? ''}');
+      if (created != 0) return created;
+      return '${a['id'] ?? ''}'.compareTo('${b['id'] ?? ''}');
+    });
+  return matches.isEmpty ? null : matches.first;
+}
+
 Future<void> main(List<String> args) async {
   if (args.isEmpty) {
     stderr.writeln('Usage: dart run import-openfoodfacts.dart <barcode> [--dry-run]');
@@ -174,21 +217,32 @@ Future<void> main(List<String> args) async {
     
     final normalizedHe = _normalizeBrand(brandNameInput);
     
-    final encoded = Uri.encodeComponent(normalizedHe);
-    final existing = await supabaseGet('brands', 'name_he=eq.$encoded');
-    if (existing.isNotEmpty) {
-      final existingId = existing[0]['id'] as String;
-      if (brandNameEn != null && (existing[0]['name_en'] as String?) == null) {
+    // brands.name_he is unique on lower(btrim(name_he)) (#505): look the name
+    // up the same way, so a case or space variant reuses the row instead of
+    // failing the insert with 23505.
+    Future<Map<String, dynamic>?> findBrand() async => pickBrandRow(
+        await supabaseGet('brands', brandNameFilter(normalizedHe)),
+        normalizedHe);
+
+    final existing = await findBrand();
+    if (existing != null) {
+      final existingId = existing['id'] as String;
+      if (brandNameEn != null && (existing['name_en'] as String?) == null) {
         await supabaseUpdate('brands', existingId, {'name_en': brandNameEn});
       }
       return existingId;
     }
-    
-    return supabaseInsert('brands', {
+
+    final insertedId = await supabaseInsert('brands', {
       'name_he': normalizedHe,
       'name_en': normalizedHe != brandNameInput ? brandNameInput : null,
       'trust_score': 0.5,
     });
+    if (insertedId != null || isDryRun) return insertedId;
+    // The insert failed: another writer may have inserted the name between
+    // the lookup and the insert (23505). Use that row if it is there now.
+    final raced = await findBrand();
+    return raced?['id'] as String?;
   }
 
   Future<String?> getOrCreateAllergen(String allergenTag) async {

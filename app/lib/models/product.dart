@@ -4,7 +4,6 @@ class Product {
   final String? barcode;
   final String? brandId;
   final String? brandNameHe;
-  final double? brandTrustScore;
   final String? imageUrl;
   final String? ingredients;
   final bool isKosher;
@@ -18,7 +17,6 @@ class Product {
     this.barcode,
     this.brandId,
     this.brandNameHe,
-    this.brandTrustScore,
     this.imageUrl,
     this.ingredients,
     this.isKosher = false,
@@ -27,7 +25,7 @@ class Product {
     this.allergenIds,
   });
 
-  /// Maps a `products` row as `select('*, brands(name_he, trust_score)')`
+  /// Maps a `products` row as `select('*, brands(name_he)')`
   /// returns it. Every `ProductService` lookup (search, barcode, by id) builds
   /// its [Product] here so their field mapping cannot drift apart (#520).
   ///
@@ -45,7 +43,6 @@ class Product {
       barcode: json['barcode'] as String?,
       brandId: json['brand_id'] as String?,
       brandNameHe: json['brands']?['name_he'] as String?,
-      brandTrustScore: (json['brands']?['trust_score'] as num?)?.toDouble(),
       imageUrl: json['image_url'] as String?,
       ingredients: json['ingredients'] as String?,
       isKosher: json['is_kosher'] as bool? ?? false,

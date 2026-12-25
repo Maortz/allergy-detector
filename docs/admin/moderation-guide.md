@@ -11,7 +11,7 @@ https://app.supabase.com/project/fxtdpzdzdiseabxteokd
 2. Filter by `resolved = false` to see open reports
 3. Sort by `submitted_at` to see newest first
 
-Access: `feedback_reports` has row level security (issue #607). The app can file reports but cannot read, change or delete them; through the API only admins (`profiles.is_admin`) can. The dashboard's Table Editor and SQL editor bypass RLS, so triage here works as before.
+Access: `feedback_reports` has row level security (issue #607). The app can file reports but cannot read, change or delete them; through the API only admins (`profiles.is_admin`) can. The dashboard's Table Editor and SQL editor bypass RLS, so triage here works as before. A client can set only the product, type, message and image of a new report: `id`, `submitted_at` and `resolved` always start at their defaults (issue #613), so a new report is always open and dated when it arrived.
 
 ### Resolving a Report
 1. Open the report row
@@ -58,7 +58,7 @@ A photo attached to a report (issue #582) is stored in the private Storage bucke
 Set `is_archived = true` on the product row. Archived products are hidden from user search but never deleted.
 
 ### Adding a New Product
-1. Insert into `brands` first if the brand does not exist
+1. Insert into `brands` first if the brand does not exist. Brand names are unique: `lower(btrim(name_he))` has a unique index (`brands_name_he_unique_idx`, #505), so `אסם`, `אסם ` and `Asem`/`asem` are the same name and the second insert fails with `23505`. Reuse the existing row (a contributor's unverified copy of a name is the same row, not a second one). Applying the migration `20261224000000_add_brands_name_he_unique_index.sql` to a database that already holds duplicates stops with an error that lists them; merge each group by hand first (repoint `products.brand_id` to the row you keep, then delete the others).
 2. Insert into `products` with required fields (`name_he`)
 3. Insert into `product_allergens` for each allergen with `severity` = `contains` or `may_contain`
 
@@ -67,6 +67,14 @@ Set `is_archived = true` on the product row. Archived products are hidden from u
 - 0.9+ = highly trusted (verified brand with consistent data)
 - 0.5-0.9 = moderate trust
 - Below 0.5 = low trust (many unresolved reports, new brand)
+
+## Allergen Catalog
+
+The `allergens` table holds the 14 groups that food labels in Israel must declare: EU regulation 1169/2011, Annex 2, adopted by the Ministry of Health (issue #644). Migration `supabase/migrations/20261225120000_add_annex2_allergens.sql` inserts them, and `supabase/seed.sql` lists the same rows.
+
+- **Adding an allergen later means checking every checked product again.** A product was checked only against the allergens that existed at that moment, so nobody has confirmed that it is free of a new one. Plan that re-check before adding an allergen.
+- Never change the id or Hebrew name of an existing row, and never delete one: profiles store the ids (`profiles.selected_allergen_ids` and each device's local profile), and `product_allergens` references them.
+- To add one anyway: a new migration with `insert ... on conflict do nothing`, the same row in `supabase/seed.sql`, its icon in `app/lib/utils/allergen_icons.dart`, its wizard group in `app/lib/widgets/allergen_categories.dart`, and `E2eAllergens` in `app/integration_test/support/fixtures/e2e_fixture_data.dart`.
 
 ## Data Sync
 

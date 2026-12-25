@@ -49,32 +49,15 @@ void main() {
         'name_he': 'פסטו',
         'barcode': '7290123456789',
         'brand_id': 'brand-1',
-        'brands': {'name_he': 'טרה', 'trust_score': 0.85},
+        'brands': {'name_he': 'טרה'},
         'is_kosher': true,
       };
-      
+
       final product = Product.fromJson(json);
-      
+
       expect(product.id, 'prod-1');
       expect(product.nameHe, 'פסטו');
       expect(product.brandNameHe, 'טרה');
-      expect(product.brandTrustScore, 0.85);
-    });
-
-    test('Product model parses whole-number brand trust_score (int over wire)', () {
-      // Postgres `float` columns can arrive as an integer over the REST wire
-      // when the value is whole (e.g. `1` not `1.0`). The nested `brands` shape
-      // that searchProducts / fromJson read must coerce via num.toDouble(),
-      // otherwise the `as double?` cast throws a TypeError at runtime.
-      final json = {
-        'id': 'prod-3',
-        'name_he': 'מוצר',
-        'brands': {'name_he': 'תנובה', 'trust_score': 1},
-      };
-
-      final product = Product.fromJson(json);
-
-      expect(product.brandTrustScore, 1.0);
     });
 
     test('Product model handles null optional fields', () {
@@ -93,8 +76,9 @@ void main() {
     test('maps the flat add_product_with_allergens RPC row shape', () {
       // The atomic insert RPC (issue #45) returns brand fields flattened as
       // `brand_name_he` / `brand_trust_score` (not the nested `brands` object
-      // the REST select returns). addProduct maps that flat shape — assert the
-      // fields it reads so the mapping can't silently drift.
+      // the REST select returns); the app reads only `brand_name_he` (#642).
+      // addProduct maps that flat shape — assert the fields it reads so the
+      // mapping can't silently drift.
       final row = <String, dynamic>{
         'id': 'new-id',
         'name_he': 'מוצר חדש',
@@ -105,7 +89,7 @@ void main() {
         'image_url': null,
         'is_archived': false,
         'brand_name_he': 'תנובה',
-        // Postgres `float` can arrive as int or double over the wire.
+        // Still returned by the RPC; the app ignores it (#642).
         'brand_trust_score': 1,
       };
 
@@ -115,7 +99,6 @@ void main() {
         barcode: row['barcode'] as String?,
         brandId: row['brand_id'] as String?,
         brandNameHe: row['brand_name_he'] as String?,
-        brandTrustScore: (row['brand_trust_score'] as num?)?.toDouble(),
         imageUrl: row['image_url'] as String?,
         ingredients: row['ingredients'] as String?,
         isKosher: row['is_kosher'] as bool? ?? false,
@@ -125,7 +108,6 @@ void main() {
       expect(product.id, 'new-id');
       expect(product.nameHe, 'מוצר חדש');
       expect(product.brandNameHe, 'תנובה');
-      expect(product.brandTrustScore, 1.0);
       expect(product.isKosher, isTrue);
     });
 
