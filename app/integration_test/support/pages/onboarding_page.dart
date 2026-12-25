@@ -9,7 +9,8 @@ import '../fixtures/e2e_fixtures.dart';
 import '../harness/e2e_waits.dart';
 
 /// Onboarding steps 1–2 (`onboarding-allergen-selection.md`,
-/// `onboarding-step-2-notifications.md`).
+/// `onboarding-step-2-notifications.md`). Step 2 collects only the name: its
+/// notification block is removed until the app can send notifications (#682).
 final class OnboardingPage {
   OnboardingPage(this.tester);
 
@@ -27,6 +28,9 @@ final class OnboardingPage {
   Finder get closeButton => find.byTooltip('סגור');
   Finder get stepTwoTitle => find.text('כמעט סיימנו!');
   Finder get stepTwoLabel => find.text('שלב 2 מתוך 2');
+
+  /// The removed step-2 notification button (#682). ONB-03 asserts it is gone.
+  Finder get notificationPrompt => find.text('אפשר התראות');
 
   Finder get _grid => find
       .descendant(

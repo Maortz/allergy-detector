@@ -110,6 +110,7 @@ void main() {
       await page.tapContinue();
       expect(page.stepTwoLabel, findsOneWidget);
       expect(page.stepTwoTitle, findsOneWidget);
+      expect(page.notificationPrompt, findsNothing);
       await takeShot(tester, SuiteAShots.onb03StepTwo);
 
       await page.finishStepTwo(_onboardingName);
