@@ -79,6 +79,7 @@ abstract final class GoldenFixtures {
         severity: 'may_contain',
       ),
     ],
+    verified: true,
   );
 
   static final Product cautionProduct = Product(
@@ -101,6 +102,7 @@ abstract final class GoldenFixtures {
         severity: 'may_contain',
       ),
     ],
+    verified: true,
   );
 
   static final Product avoidProduct = Product(
@@ -134,6 +136,24 @@ abstract final class GoldenFixtures {
       ProductAllergen(
         allergenId: 'a-eggs',
         allergenNameHe: 'ביצים',
+        severity: 'contains',
+      ),
+    ],
+    verified: true,
+  );
+
+  /// Nobody has checked it (`verified` false) and none of [activeUser]'s
+  /// allergens match: grey "לא נבדק", never green (#640).
+  static final Product uncheckedProduct = Product(
+    id: 'p-unchecked',
+    nameHe: 'משקה סויה Alpro Soya ללא תוספת סוכר',
+    barcode: '7290000000042',
+    brandNameHe: 'Alpro',
+    ingredients: 'מים, פולי סויה (8%), סידן, מלח ים',
+    allergens: <ProductAllergen>[
+      ProductAllergen(
+        allergenId: 'a-soy',
+        allergenNameHe: 'סויה',
         severity: 'contains',
       ),
     ],

@@ -43,12 +43,12 @@ app/
     failures/                         # diff output, git-ignored
 ```
 
-Inventory (202):
+Inventory (206):
 
-Pilots (#436, 28):
+Pilots (#436, 28; #640 added 4):
 
 - **Home dashboard** (`home_dashboard_golden_test.dart`, 4): `home__populated__{light,dark}__{phone,wide}`.
-- **Product details** (`product_details_golden_test.dart`, 12): `product_details__{safe,caution,avoid}__{light,dark}__{phone,wide}`. The file also has 3 non-golden `fixture … resolves to …` checks, which make sure each fixture product really produces its verdict.
+- **Product details** (`product_details_golden_test.dart`, 16): `product_details__{safe,caution,avoid,unchecked}__{light,dark}__{phone,wide}` (unchecked added by #640). The file also has 4 non-golden `fixture … resolves to …` checks, which make sure each fixture product really produces its verdict.
 - **Onboarding** (`onboarding_golden_test.dart`, 8): `onboarding__{none_selected,two_selected}__{light,dark}__{phone,wide}`.
 - **Community review** (`community_review_golden_test.dart`, 4): `community_review__queue__{light,dark}__{phone,wide}`.
 
@@ -77,7 +77,7 @@ Rollout (#437, 174). Primary states have 4 variants, secondary states 2 (matrix 
 - **My reviews** (`my_reviews_golden_test.dart`, 10): `my_reviews__{populated,loading,empty,error}`.
 - **Contribution history** (`contribution_history_golden_test.dart`, 10): `contribution_history__{populated,loading,empty,error}`.
 
-`flutter test --tags golden` therefore reports 205 tests (202 goldens + 3 fixture checks).
+`flutter test --tags golden` therefore reports 210 tests (206 goldens + 4 fixture checks).
 
 ## Running
 
