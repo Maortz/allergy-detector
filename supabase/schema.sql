@@ -1217,6 +1217,7 @@ declare
   v_confirms integer;
   v_rejects integer;
   v_previous jsonb;
+  v_allergens jsonb;
 begin
   select * into r from public.product_revisions where id = p_revision_id;
   if r.state <> 'pending' then
@@ -1298,6 +1299,42 @@ begin
         and kind = 'create'
         and state = 'pending'
         and id <> r.id;
+
+    -- An allergen change is a full map over the catalog, so a pending edit
+    -- still carries the values this revision just replaced, and accepting it
+    -- later would silently undo this change. Rebase every pending edit that
+    -- changes allergens onto the new map: an allergen it left as it was takes
+    -- the new value, and one it changes itself keeps its own. An edit whose
+    -- map now equals the product's changes no allergen: it loses the key, or
+    -- is superseded when allergens were its only change.
+    if r.changes ? 'allergens' then
+      v_allergens := public.product_allergen_map(p.id);
+      update public.product_revisions o
+        set changes = o.changes || jsonb_build_object('allergens', (
+              select jsonb_object_agg(
+                       e.key,
+                       case when e.value = v_previous -> 'allergens' -> e.key
+                            then coalesce(v_allergens -> e.key, e.value)
+                            else e.value end)
+              from jsonb_each(o.changes -> 'allergens') as e))
+        where o.product_id = p.id
+          and o.kind = 'edit'
+          and o.state = 'pending'
+          and o.changes ? 'allergens';
+      update public.product_revisions o
+        set state = 'superseded', decided_at = now()
+        where o.product_id = p.id
+          and o.kind = 'edit'
+          and o.state = 'pending'
+          and o.changes = jsonb_build_object('allergens', v_allergens);
+      update public.product_revisions o
+        set changes = o.changes - 'allergens'
+        where o.product_id = p.id
+          and o.kind = 'edit'
+          and o.state = 'pending'
+          and o.changes -> 'allergens' = v_allergens;
+    end if;
+
     perform public.sync_product_check_status(p.id, true);
     return 'accepted';
   end if;
@@ -1321,8 +1358,9 @@ revoke execute on function public.decide_product_revision(uuid) from public, ano
 -- country_of_manufacture, manufacturer_name, importer_name (text or null),
 -- brand_id (an existing brand id or null), is_kosher (boolean) and allergens
 -- (every catalog allergen id mapped to contains, may_contain or absent).
--- Fields equal to the current values are dropped; nothing left is an error.
--- Returns the new revision id.
+-- Fields equal to the current values are dropped; nothing left is an error,
+-- and so is a blank barcode or label photo (the product could never become
+-- checked). Returns the new revision id.
 create or replace function public.propose_product_correction(
   p_product_id uuid,
   p_changes jsonb,
@@ -1410,6 +1448,19 @@ begin
     );
   if v_changes = '{}'::jsonb then
     raise exception 'the correction changes nothing' using errcode = '22023';
+  end if;
+
+  -- A revision is accepted only if the product keeps a barcode and a label
+  -- photo (revision_result_complete), and review_queue hides it otherwise.
+  -- A correction that removes either could never be decided, and a credible
+  -- allergen correction like that would keep a checked product under_review
+  -- with no way out, so it is refused.
+  if (v_changes ? 'barcode' and nullif(btrim(v_changes ->> 'barcode'), '') is null)
+     or (v_changes ? 'label_photo_path'
+         and nullif(btrim(v_changes ->> 'label_photo_path'), '') is null)
+  then
+    raise exception 'a correction cannot remove the barcode or the label photo'
+      using errcode = '22023';
   end if;
 
   if v_changes ? 'barcode'

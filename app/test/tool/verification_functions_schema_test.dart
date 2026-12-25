@@ -375,6 +375,78 @@ void main() {
       expect(clash, lessThan(fn.indexOf('update public.products set')));
     });
 
+    test('an accepted allergen change rebases the other pending edits that '
+        'change allergens', () {
+      // An allergen change is a full map, so without the rebase a pending
+      // edit would restore the values this revision replaced when accepted.
+      for (final sql in [schema, migration]) {
+        final fn = _code(_function(sql, 'decide_product_revision'));
+        final applied = fn.indexOf(
+          "set state = 'accepted', decided_at = now(), previous = v_previous",
+        );
+        final rebase = fn.indexOf(
+          "if r.changes ? 'allergens' then "
+          'v_allergens := public.product_allergen_map(p.id); '
+          'update public.product_revisions o '
+          "set changes = o.changes || jsonb_build_object('allergens', ( "
+          'select jsonb_object_agg( e.key, '
+          "case when e.value = v_previous -> 'allergens' -> e.key "
+          'then coalesce(v_allergens -> e.key, e.value) else e.value end) '
+          "from jsonb_each(o.changes -> 'allergens') as e)) "
+          "where o.product_id = p.id and o.kind = 'edit' "
+          "and o.state = 'pending' and o.changes ? 'allergens';",
+        );
+        final noop = fn.indexOf(
+          "set state = 'superseded', decided_at = now() "
+          "where o.product_id = p.id and o.kind = 'edit' "
+          "and o.state = 'pending' "
+          "and o.changes = jsonb_build_object('allergens', v_allergens);",
+        );
+        final dropKey = fn.indexOf(
+          "set changes = o.changes - 'allergens' "
+          "where o.product_id = p.id and o.kind = 'edit' "
+          "and o.state = 'pending' "
+          "and o.changes -> 'allergens' = v_allergens;",
+        );
+        expect(applied, isNonNegative);
+        expect(rebase, greaterThan(applied));
+        expect(noop, greaterThan(rebase));
+        expect(dropKey, greaterThan(noop));
+        // The status is synced after the rebase, so an edit that no longer
+        // changes allergens no longer keeps the product under review.
+        expect(
+          fn.indexOf('perform public.sync_product_check_status(p.id, true);'),
+          greaterThan(dropKey),
+        );
+      }
+    });
+
+    test('a correction cannot remove the barcode or the label photo', () {
+      // It could never be accepted (revision_result_complete) and the queue
+      // hides it, so a credible allergen one would keep the product
+      // under_review forever.
+      for (final sql in [schema, migration]) {
+        final fn = _code(_function(sql, 'propose_product_correction'));
+        final refuse = fn.indexOf(
+          "if (v_changes ? 'barcode' "
+          "and nullif(btrim(v_changes ->> 'barcode'), '') is null) "
+          "or (v_changes ? 'label_photo_path' "
+          "and nullif(btrim(v_changes ->> 'label_photo_path'), '') is null) "
+          "then raise exception 'a correction cannot remove the barcode or "
+          "the label photo' using errcode = '22023'; end if;",
+        );
+        expect(refuse, isNonNegative);
+        expect(
+          refuse,
+          greaterThan(fn.indexOf("'the correction changes nothing'")),
+        );
+        expect(
+          refuse,
+          lessThan(fn.indexOf('insert into public.product_revisions')),
+        );
+      }
+    });
+
     test('trusted means reputation of at least 100, or an admin', () {
       expect(
         _code(_function(schema, 'is_trusted_account')),
