@@ -43,7 +43,7 @@ app/
     failures/                         # diff output, git-ignored
 ```
 
-Inventory (220):
+Inventory (222):
 
 Pilots (#436, 28; #640 added 4):
 
@@ -52,12 +52,12 @@ Pilots (#436, 28; #640 added 4):
 - **Onboarding** (`onboarding_golden_test.dart`, 8): `onboarding__{none_selected,two_selected}__{light,dark}__{phone,wide}`.
 - **Community review** (`community_review_golden_test.dart`, 4): `community_review__queue__{light,dark}__{phone,wide}`.
 
-Rollout (#437, 174). Primary states have 4 variants, secondary states 2 (matrix rule):
+Rollout (#437, 176). Primary states have 4 variants, secondary states 2 (matrix rule):
 
 - **Search & scan** (`search_scan_golden_test.dart`, 8): `search_scan__{populated,recent_empty,camera_denied}`.
 - **Active search** (`active_search_golden_test.dart`, 10): `active_search__{populated,loading,no_results,error}`.
 - **Home states** (`home_states_golden_test.dart`, 4): `home__{empty_feed,loading}`.
-- **Add product wizard** (`add_product_golden_test.dart`, 26): `add_product__{step1,step1_validation,step2,step2_upload_error,step3,step3_catalog_error,step4,step4_submitting,step4_submit_error}`.
+- **Add product wizard** (`add_product_golden_test.dart`, 28): `add_product__{step1,step1_validation,step2,step2_upload_error,step3,step3_catalog_error,step4,step4_submitting,step4_submit_error,step4_photo_error}`.
 - **Add product success** (`add_product_success_golden_test.dart`, 4): `add_product_success__default`.
 - **Community hub** (`community_hub_golden_test.dart`, 10): `community_hub__{populated,loading,error,queue_empty}`.
 - **Community review empty** (`community_review_golden_test.dart`, +2): `community_review__empty`.
@@ -78,7 +78,7 @@ Rollout (#437, 174). Primary states have 4 variants, secondary states 2 (matrix 
 - **My reviews** (`my_reviews_golden_test.dart`, 10): `my_reviews__{populated,loading,empty,error}`.
 - **Contribution history** (`contribution_history_golden_test.dart`, 10): `contribution_history__{populated,loading,empty,error}`.
 
-`flutter test --tags golden` therefore reports 224 tests (220 goldens + 4 fixture checks).
+`flutter test --tags golden` therefore reports 226 tests (222 goldens + 4 fixture checks).
 
 ## Running
 
