@@ -19,8 +19,8 @@ import 'package:app/screens/add_product_screen.dart';
 import 'package:app/screens/admin_navigation_drawer.dart';
 import 'package:app/screens/community_review_screen.dart';
 import 'package:app/screens/community_screen.dart';
+import 'package:app/screens/contribution_history_screen.dart';
 import 'package:app/screens/drawer_user_screen.dart';
-import 'package:app/screens/my_reviews_screen.dart';
 import 'package:app/screens/product_details.dart';
 import 'package:app/screens/review_all_clear_screen.dart';
 import 'package:app/screens/review_next_screen.dart';
@@ -41,6 +41,7 @@ import 'support/pages/add_product_page.dart';
 import 'support/pages/admin_page.dart';
 import 'support/pages/community_page.dart';
 import 'support/pages/main_shell_page.dart';
+import 'support/pages/settings_page.dart';
 import 'support/suite_c/suite_c_data.dart';
 import 'support/suite_c/suite_c_db.dart';
 import 'support/suite_c/suite_c_shots.dart';
@@ -287,8 +288,8 @@ void main() {
 
   group('Community review', () {
     testWidgets('CMR-01 stat cards match the database', (tester) async {
-      final verified = await suiteDb.reviewCount('approved');
-      final added = await suiteDb.productCount();
+      final verified = await suiteDb.checkedProductCount();
+      final added = await suiteDb.activeProductCount();
       final pending = await suiteDb.reviewCount('pending');
       expect(pending, E2eBaseSeed.pendingQueueLengthAfterReset);
       await E2eApp.launch(tester, persona: E2ePersona.peanutMilk);
@@ -436,17 +437,23 @@ void main() {
   });
 
   group('My reviews', () {
-    // #506: the review row's contributor_id is the app's own session uid.
-    testWidgets('MYR-01 my reviews lists the submitted product as pending', (tester) async {
+    // #506/#650: the revision's proposer is the app's own session uid, so
+    // my_contributions() returns it.
+    testWidgets('MYR-01 contribution history lists the submitted product as waiting', (tester) async {
       final w = await _wizardToStep4(tester, SuiteCData.myr01Barcode, 'MYR-01');
       await w.submit();
       await w.waitForSuccess();
       await tester.tap(find.text('חזרה לקהילה'));
       await settle(tester);
-      await MainShellPage(tester).openDrawerDestination(DrawerDestination.myReviews);
+      final s = SettingsPage(tester);
+      await s.open();
+      await s.openContributionHistory();
       await pumpUntilFound(tester, find.text(SuiteCData.productName('MYR-01')));
-      expect(find.descendant(of: find.byType(MyReviewsScreen), matching: find.textContaining('ממתין')), findsWidgets);
-      await takeShot(tester, SuiteCShots.myr01MyReviews);
+      expect(find.descendant(of: find.byType(ContributionHistoryScreen), matching: find.text('ממתין לאישור')), findsWidgets);
+      // #650: the wizard stores no label photo yet (#648), so the waiting
+      // product says a label photo is missing.
+      expect(find.descendant(of: find.byType(ContributionHistoryScreen), matching: find.textContaining('תמונת תווית')), findsWidgets);
+      await takeShot(tester, SuiteCShots.myr01ContributionHistory);
     });
   });
 

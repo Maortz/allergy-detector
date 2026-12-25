@@ -300,54 +300,74 @@ abstract final class GoldenFixtures {
     alertLabel: 'מכיל בוטנים',
   );
 
-  /// My reviews: pending, approved, rejected.
+  /// My reviews: a rejection with a reason, a confirmation, a rejection.
   static final List<MyReview> myReviews = <MyReview>[
     MyReview(
       id: 'mr-1',
+      productId: 'p-mr-1',
       productName: 'משקה שיבולת שועל Oatly Barista',
       brandName: 'Oatly',
-      note: 'כתוב "עלול להכיל אגוזים" בתחתית האריזה.',
-      status: ContributionStatus.pending,
-      submittedAt: DateTime.utc(2026, 1, 15, 7),
+      vote: ReviewVote.reject,
+      reason: 'כתוב "עלול להכיל אגוזים" בתחתית האריזה.',
+      votedAt: DateTime.utc(2026, 1, 15, 7),
     ),
     MyReview(
       id: 'mr-2',
+      productId: 'p-mr-2',
       productName: 'יוגורט יווני 5%',
       brandName: 'תנובה',
-      status: ContributionStatus.approved,
-      submittedAt: DateTime.utc(2026, 1, 14, 9),
+      vote: ReviewVote.confirm,
+      votedAt: DateTime.utc(2026, 1, 14, 9),
     ),
     MyReview(
       id: 'mr-3',
+      productId: 'p-mr-3',
       productName: 'טחינה גולמית',
-      note: 'הרכיבים לא תואמים לאריזה',
-      status: ContributionStatus.rejected,
-      submittedAt: DateTime.utc(2026, 1, 12, 9),
+      vote: ReviewVote.reject,
+      reason: 'הרכיבים לא תואמים לאריזה',
+      votedAt: DateTime.utc(2026, 1, 12, 9),
     ),
   ];
 
-  /// Contribution history: pending, approved, rejected.
+  /// Contribution history: waiting (label photo + one confirmation missing),
+  /// approved, rejected correction, superseded correction.
   static final List<ProductContribution> contributions =
       <ProductContribution>[
     ProductContribution(
       id: 'pc-1',
+      productId: 'p-pc-1',
       productName: 'גרנולה Crunchy Nuts עם שקדים',
       brandName: 'Natural Choice',
       status: ContributionStatus.pending,
+      hasLabelPhoto: false,
+      trustedConfirmations: 1,
       submittedAt: DateTime.utc(2026, 1, 15, 6),
     ),
     ProductContribution(
       id: 'pc-2',
+      productId: 'p-pc-2',
       productName: 'חומוס אסלי',
       brandName: 'צבר',
       status: ContributionStatus.approved,
+      trustedConfirmations: 2,
       submittedAt: DateTime.utc(2026, 1, 13, 9),
     ),
     ProductContribution(
       id: 'pc-3',
+      productId: 'p-pc-3',
+      kind: ContributionKind.edit,
       productName: 'עוגיות שוקולד צ׳יפס',
       status: ContributionStatus.rejected,
       submittedAt: DateTime.utc(2026, 1, 10, 9),
+    ),
+    ProductContribution(
+      id: 'pc-4',
+      productId: 'p-pc-4',
+      kind: ContributionKind.edit,
+      productName: 'פתיתים אפויים',
+      brandName: 'אסם',
+      status: ContributionStatus.superseded,
+      submittedAt: DateTime.utc(2026, 1, 8, 9),
     ),
   ];
 

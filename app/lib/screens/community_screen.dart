@@ -58,14 +58,14 @@ class CommunityScreen extends StatefulWidget {
   /// it has access to allergens + brands from AppShell.
   final VoidCallback? onAddProductTap;
 
-  /// Verified-products contribution count (community-hub.md §6, CH5). Injected
+  /// Checked products, not archived (#650; community-hub.md §6, CH5). Injected
   /// live from the host via `CommunityReviewController.fetchStats()` (issue
   /// #263). Null means "unknown" → the stat card renders `--` (no fabricated
   /// number); use [isLoading]/[hasError] to drive the loading/error glyphs.
   final int? verifiedCount;
 
-  /// Added-products contribution count (CH5). Injected live from the host
-  /// (issue #263). Null → `--` (unknown).
+  /// All active (not archived) products (#650; CH5). Injected live from the
+  /// host (issue #263). Null → `--` (unknown).
   final int? addedCount;
 
   /// Live data source for the peer-review queue (issue #54 / CR11). When

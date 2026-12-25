@@ -247,12 +247,11 @@ class InsightCard {
 ### 6.2 Supabase queries (suggested)
 
 ```sql
--- User's verified count (products they approved in peer-review)
-SELECT COUNT(*) FROM product_reviews
-WHERE user_id = :userId AND action = 'approved';
+-- "אומתו בהצלחה": checked products (#650; design 4.1)
+SELECT COUNT(*) FROM products WHERE status = 'checked' AND NOT is_archived;
 
--- User's added count
-SELECT COUNT(*) FROM products WHERE added_by = :userId;
+-- "מוצרים נוספו": all active products (#650)
+SELECT COUNT(*) FROM products WHERE NOT is_archived;
 
 -- Pending peer-review queue (global)
 SELECT COUNT(*) FROM products WHERE status = 'pending_review';
@@ -263,6 +262,8 @@ SELECT type, title, body, target_url, published_at
 FROM community_insights
 ORDER BY type, published_at DESC;
 ```
+
+The app sends the two counters as PostgREST exact-count HEAD requests (CommunityReviewController.fetchStats), so the 1000-row limit never undercounts.
 
 Insight cards are read from a `community_insights` table (maintainer decision
 2026-12-21, #475). This reverses the #264 removal of the hardcoded cards,

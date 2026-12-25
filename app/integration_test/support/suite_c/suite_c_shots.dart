@@ -143,12 +143,12 @@ abstract final class SuiteCShots {
     description: 'Review at 390 px: product card above the decision',
   );
 
-  // --- My reviews -----------------------------------------------------------
-  static const myr01MyReviews = E2eShot(
-    id: 'MYR-01-my-reviews',
-    screen: 'nav-drawer-user',
-    description: 'My reviews (no own slug in index.md; entry point is the '
-        'user drawer): submitted product listed as pending',
+  // --- My contributions -----------------------------------------------------
+  static const myr01ContributionHistory = E2eShot(
+    id: 'MYR-01-contribution-history',
+    screen: 'settings-profile',
+    description: 'Contribution history (entry point: Settings): the submitted '
+        'product is waiting and says what it needs',
   );
 
   // --- Admin ----------------------------------------------------------------
@@ -227,7 +227,7 @@ abstract final class SuiteCShots {
     cmr06CommunityWide,
     cmr06ReviewWide,
     cmr06ReviewNarrow,
-    myr01MyReviews,
+    myr01ContributionHistory,
     adm01UserDrawer,
     adm01Settings,
     adm01Denied,

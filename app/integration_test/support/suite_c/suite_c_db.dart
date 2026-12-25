@@ -87,6 +87,19 @@ final class SuiteCDb {
 
   Future<int> productCount() => _c.from('products').count(CountOption.exact);
 
+  /// "אומתו בהצלחה" on the Community hub: checked, not archived (#650).
+  Future<int> checkedProductCount() => _c
+      .from('products')
+      .count(CountOption.exact)
+      .eq('status', 'checked')
+      .eq('is_archived', false);
+
+  /// "מוצרים נוספו" on the Community hub: all active products (#650).
+  Future<int> activeProductCount() => _c
+      .from('products')
+      .count(CountOption.exact)
+      .eq('is_archived', false);
+
   Future<int> reviewCount(String status) =>
       _c.from('pending_reviews').count(CountOption.exact).eq('status', status);
 

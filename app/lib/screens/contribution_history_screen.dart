@@ -4,18 +4,20 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../core/app_services_scope.dart';
 import '../models/user_contribution.dart';
 import '../services/my_reviews_service.dart';
+import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_typography.dart';
 import '../widgets/contribution_status_pill.dart';
 import '../widgets/product_thumb.dart';
 
-/// "היסטוריית תרומות" (`settings-profile.md §4.3`) — the products the current
-/// user submitted to the community, sourced from the Supabase `pending_reviews`
-/// table scoped to their `contributor_id` (issue #185).
+/// "היסטוריית תרומות" (`settings-profile.md §4.3`) — the new products and
+/// corrections the current user proposed, from the `my_contributions()` server
+/// function (#650), which returns only the caller's revisions.
 ///
 /// Lists each contribution newest-first with the product, its brand, the
-/// moderation status and a relative-time label. Falls back to the
-/// no-contributions empty state until the user has submitted at least one.
+/// revision state, whether it is a new product or a correction, a
+/// relative-time label and, while it waits, what it still needs. Falls back to
+/// the no-contributions empty state until the user has submitted at least one.
 class ContributionHistoryScreen extends StatefulWidget {
   /// Loads the user's contributions. Defaults to a [MyReviewsService] backed by
   /// the live Supabase client; tests inject a fake to avoid a live backend.
@@ -143,12 +145,20 @@ class _ContributionCard extends StatelessWidget {
                     style: AppTypography.labelSm
                         .copyWith(color: colorScheme.onSurfaceVariant),
                   ),
+                if (contribution.missingLabelHe != null) ...[
+                  const SizedBox(height: AppSpacing.xs),
+                  Text(
+                    contribution.missingLabelHe!,
+                    style: AppTypography.labelSm
+                        .copyWith(color: context.colors.cautionText),
+                  ),
+                ],
                 const SizedBox(height: AppSpacing.xs),
                 Text(
-                  relativeTimeHe(
+                  '${contribution.kind.labelHe} · ${relativeTimeHe(
                     contribution.submittedAt,
                     AppServicesScope.of(context).clock.now(),
-                  ),
+                  )}',
                   style: AppTypography.labelSm
                       .copyWith(color: colorScheme.onSurfaceVariant),
                 ),

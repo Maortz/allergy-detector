@@ -2,7 +2,7 @@
 
 ## 1. What Suite C covers
 
-Suite C (#434, part of epic #425) is `app/integration_test/suite_c_test.dart`. It drives the add-product wizard (ADD-01..05), the community hub and review flow (CMR-01..06), My Reviews (MYR-01) and the admin surfaces (ADM-01..04). Unlike Suite A, it **writes** to the database (products, brands, review decisions, `profiles.is_admin`) and asserts the rows it expects, including the `brands` RLS policies. It follows the layout and conventions of [e2e-suites.md](e2e-suites.md).
+Suite C (#434, part of epic #425) is `app/integration_test/suite_c_test.dart`. It drives the add-product wizard (ADD-01..05), the community hub and review flow (CMR-01..06), contribution history (MYR-01) and the admin surfaces (ADM-01..04). Unlike Suite A, it **writes** to the database (products, brands, review decisions, `profiles.is_admin`) and asserts the rows it expects, including the `brands` RLS policies. It follows the layout and conventions of [e2e-suites.md](e2e-suites.md).
 
 ## 2. The harness service-role key
 
@@ -53,13 +53,13 @@ Reserved for Suite C: barcodes `29904287xxxxx` and brand names `E2E-C …`. `app
 | ADD-04 | Backend down at submit: offline error, still step 4, no row; retry inserts exactly one row | runs |
 | ADD-05 | Backend down while the known barcode is typed in step 1 (the #507 lookup fails silently, wizard stays), backend back: the submit shows the duplicate error, still exactly one product, total count unchanged | runs |
 | ADD-05 (redirect) | Known barcode in step 1 opens its details with the §7.5 toast; the wizard is gone | runs (unskipped by #507; first run against a live stack pending) |
-| CMR-01 | Stat cards and pending count match the database | runs |
+| CMR-01 | Stat cards match the database (checked / active products, #650) and the pending count | runs |
 | CMR-02 | Approve all 5 items: `N נותרו` decrements, next-item screens, All Clear, `חזרה לבית` lands on the Home tab (#326); every review approved, fixture products verified | runs |
 | CMR-03 | Reject without a reason shows `יש להזין סיבת פסילה` and writes nothing; with a reason it stores `rejected` + the reason | runs |
 | CMR-04 | A fast double tap on `התחל בבדיקה` opens exactly one review session (#356) | runs |
 | CMR-05 | Backend down at start: error toast, no false All Clear, CTA re-enabled; retry opens the review (#354) | runs |
 | CMR-06 | Hub and review: one column at 390 px (the review's product name sits above the approve button in the same column), two columns at 1024 px with the RTL order (#392 / #410); the restored surface width equals the device's | runs |
-| MYR-01 | My Reviews lists the submitted product as pending; the review row's `contributor_id` is the app's session uid (#506) | runs (unskipped by #506; first run against a live stack pending) |
+| MYR-01 | Contribution history (Settings) lists the submitted product as waiting and says a label photo is missing (#650) | runs (changed by #650; first run against a live stack pending) |
 | ADM-01 | Non-admin: user drawer only, no admin rows, no `נהל מותגים` in settings | runs |
 | ADM-01 (pushed screen) | The production admin brands screen shows the TB11 denied view to a non-admin | runs |
 | ADM-02 | Promoted uid after relaunch: admin drawer, `שלום, מנהל`, both section labels, all six rows | runs |
