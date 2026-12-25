@@ -65,8 +65,11 @@ class SearchScanScreen extends StatefulWidget {
   final ValueChanged<UserProfile>? onProfileUpdated;
 
   /// Opens the add-product wizard for a barcode the catalog lacks (#643,
-  /// search-scan.md §7.9). Null hides the sheet's "הוספת המוצר" action.
-  final ValueChanged<String>? onAddProduct;
+  /// search-scan.md §7.9). Null hides the sheet's "הוספת המוצר" action. The
+  /// future completes when the wizard route closes; the scan stays busy until
+  /// then, so the camera running under the wizard cannot start a second
+  /// lookup of the same barcode.
+  final Future<void> Function(String barcode)? onAddProduct;
 
   /// Height of the full-bleed camera viewfinder (search-scan.md §2 "~320 pt",
   /// SS5). Fixed, so wide screens keep the sections below in view (#470).
@@ -223,7 +226,7 @@ class SearchScanScreenState extends State<SearchScanScreen>
 
   Future<void> _handleBarcodeScan(BarcodeCapture capture) async {
     final barcode = capture.barcodes.firstOrNull?.rawValue;
-    if (barcode == null || _scanBusy) return;
+    if (barcode == null || _scanBusy || !_isTopRoute) return;
     final now = _services.clock.now();
     setState(() => _scanBusy = true);
     try {
@@ -268,9 +271,15 @@ class SearchScanScreenState extends State<SearchScanScreen>
     }
   }
 
+  /// Whether this screen's route is the top one. The camera keeps running
+  /// under pushed routes, so detections are dropped while anything covers the
+  /// Scan tab: the add-product wizard swaps itself for its success screen with
+  /// `pushReplacement`, which completes the awaited wizard route early (#643).
+  bool get _isTopRoute => ModalRoute.isCurrentOf(context) ?? true;
+
   /// Not-found sheet for [barcode] (#643, search-scan.md §7.9). Awaited by
   /// [_handleBarcodeScan], so [_scanBusy] keeps repeat detections of the same
-  /// barcode out while the sheet is open.
+  /// barcode out while the sheet and then the add-product wizard are open.
   Future<void> _offerToAddProduct(String barcode) async {
     final onAddProduct = widget.onAddProduct;
     final action = await showBarcodeNotFoundSheet(
@@ -279,7 +288,9 @@ class SearchScanScreenState extends State<SearchScanScreen>
       canAddProduct: onAddProduct != null,
     );
     if (!mounted) return;
-    if (action == BarcodeNotFoundAction.addProduct) onAddProduct?.call(barcode);
+    if (action == BarcodeNotFoundAction.addProduct) {
+      await onAddProduct?.call(barcode);
+    }
   }
 
   @override

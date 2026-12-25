@@ -447,12 +447,14 @@ class MainContainerState extends State<MainContainer> {
   /// Opens the add-product wizard. Both entry points (Community "הוספת מוצר
   /// חדש", Scan not-found "הוספת המוצר", #643) share this method so they open
   /// the same wizard with the same inputs; [origin] picks the tab the flow
-  /// returns to and [initialBarcode] fills the step-1 field.
-  void _navigateToAddProduct({
+  /// returns to and [initialBarcode] fills the step-1 field. The future
+  /// completes when the wizard route closes, so the Scan tab can stay busy
+  /// until then.
+  Future<void> _navigateToAddProduct({
     String? initialBarcode,
     AddProductOrigin origin = AddProductOrigin.community,
   }) {
-    Navigator.push(
+    return Navigator.push<void>(
       context,
       MaterialPageRoute(
         builder: (_) => AddProductWizard(

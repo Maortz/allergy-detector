@@ -101,7 +101,7 @@ void main() {
       ProductService? productService,
       ThemeData? theme,
       AppServices? services,
-      ValueChanged<String>? onAddProduct,
+      Future<void> Function(String barcode)? onAddProduct,
     }) {
       final app = MaterialApp(
         theme: theme,
@@ -721,14 +721,17 @@ void main() {
       const unknown = '7290000000099';
       BarcodeCapture capture(String code) =>
           BarcodeCapture(barcodes: [Barcode(rawValue: code)]);
+      // skipOffstage: a pushed wizard route leaves the Scan screen offstage.
       SearchScanScreenState stateOf(WidgetTester tester) =>
-          tester.state<SearchScanScreenState>(find.byType(SearchScanScreen));
+          tester.state<SearchScanScreenState>(
+            find.byType(SearchScanScreen, skipOffstage: false),
+          );
 
       testWidgets('not found shows the sheet with the barcode, not a SnackBar',
           (tester) async {
         await tester.pumpWidget(createWidgetUnderTest(
           productService: _FakeProductService(),
-          onAddProduct: (_) {},
+          onAddProduct: (_) async {},
         ));
 
         unawaited(stateOf(tester).handleBarcodeScan(capture(unknown)));
@@ -747,7 +750,9 @@ void main() {
         String? added;
         await tester.pumpWidget(createWidgetUnderTest(
           productService: _FakeProductService(),
-          onAddProduct: (code) => added = code,
+          onAddProduct: (code) async {
+            added = code;
+          },
         ));
 
         unawaited(stateOf(tester).handleBarcodeScan(capture(unknown)));
@@ -765,7 +770,9 @@ void main() {
         String? added;
         await tester.pumpWidget(createWidgetUnderTest(
           productService: service,
-          onAddProduct: (code) => added = code,
+          onAddProduct: (code) async {
+            added = code;
+          },
         ));
 
         unawaited(stateOf(tester).handleBarcodeScan(capture(unknown)));
@@ -788,7 +795,7 @@ void main() {
         final service = _FakeProductService();
         await tester.pumpWidget(createWidgetUnderTest(
           productService: service,
-          onAddProduct: (_) {},
+          onAddProduct: (_) async {},
         ));
 
         unawaited(stateOf(tester).handleBarcodeScan(capture(unknown)));
@@ -797,6 +804,91 @@ void main() {
         await pumpSheet(tester);
 
         expect(service.calls, 1);
+        expect(find.byType(BarcodeNotFoundSheet), findsOneWidget);
+      });
+
+      // Stand-in for MainContainer._navigateToAddProduct: pushes a "wizard"
+      // route over the Scan screen and returns its future.
+      Future<void> pushWizard(BuildContext context) =>
+          Navigator.of(context).push<void>(MaterialPageRoute(
+            builder: (_) => const Scaffold(body: Text('wizard')),
+          ));
+
+      testWidgets('the scan stays busy until the add-product wizard closes',
+          (tester) async {
+        final service = _FakeProductService();
+        late BuildContext scanContext;
+        await tester.pumpWidget(createWidgetUnderTest(
+          productService: service,
+          onAddProduct: (_) => pushWizard(scanContext),
+        ));
+        scanContext = tester.element(find.byType(SearchScanScreen));
+
+        var firstScanDone = false;
+        unawaited(stateOf(tester)
+            .handleBarcodeScan(capture(unknown))
+            .whenComplete(() => firstScanDone = true));
+        await pumpSheet(tester);
+        await tester.tap(find.text(BarcodeNotFoundSheet.addProductLabel));
+        await pumpSheet(tester);
+        expect(find.text('wizard'), findsOneWidget);
+        expect(firstScanDone, isFalse);
+
+        // The camera keeps detecting the same barcode under the wizard.
+        unawaited(stateOf(tester).handleBarcodeScan(capture(unknown)));
+        await pumpSheet(tester);
+        expect(service.calls, 1);
+        expect(find.byType(BarcodeNotFoundSheet), findsNothing);
+
+        Navigator.of(tester.element(find.text('wizard'))).pop();
+        await pumpSheet(tester);
+        expect(firstScanDone, isTrue);
+
+        // Back on Scan, scanning works again.
+        unawaited(stateOf(tester).handleBarcodeScan(capture(unknown)));
+        await pumpSheet(tester);
+        expect(service.calls, 2);
+        expect(find.byType(BarcodeNotFoundSheet), findsOneWidget);
+      });
+
+      testWidgets('no scan runs while a route that replaced the wizard covers '
+          'the Scan screen', (tester) async {
+        final service = _FakeProductService();
+        late BuildContext scanContext;
+        await tester.pumpWidget(createWidgetUnderTest(
+          productService: service,
+          onAddProduct: (_) => pushWizard(scanContext),
+        ));
+        scanContext = tester.element(find.byType(SearchScanScreen));
+
+        var firstScanDone = false;
+        unawaited(stateOf(tester)
+            .handleBarcodeScan(capture(unknown))
+            .whenComplete(() => firstScanDone = true));
+        await pumpSheet(tester);
+        await tester.tap(find.text(BarcodeNotFoundSheet.addProductLabel));
+        await pumpSheet(tester);
+
+        // The wizard swaps itself for its success screen, as
+        // AddProductWizard does; that completes the wizard route's future.
+        unawaited(Navigator.of(tester.element(find.text('wizard')))
+            .pushReplacement(MaterialPageRoute<void>(
+          builder: (_) => const Scaffold(body: Text('success')),
+        )));
+        await pumpSheet(tester);
+        expect(find.text('success'), findsOneWidget);
+        expect(firstScanDone, isTrue);
+
+        unawaited(stateOf(tester).handleBarcodeScan(capture(unknown)));
+        await pumpSheet(tester);
+        expect(service.calls, 1);
+        expect(find.byType(BarcodeNotFoundSheet), findsNothing);
+
+        Navigator.of(tester.element(find.text('success'))).pop();
+        await pumpSheet(tester);
+        unawaited(stateOf(tester).handleBarcodeScan(capture(unknown)));
+        await pumpSheet(tester);
+        expect(service.calls, 2);
         expect(find.byType(BarcodeNotFoundSheet), findsOneWidget);
       });
 
@@ -817,7 +909,7 @@ void main() {
           (tester) async {
         await tester.pumpWidget(createWidgetUnderTest(
           productService: _FakeProductService(error: Exception('offline')),
-          onAddProduct: (_) {},
+          onAddProduct: (_) async {},
         ));
 
         // The error path opens nothing, so this future completes.

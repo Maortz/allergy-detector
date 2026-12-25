@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:app/models/add_product_origin.dart';
 import 'package:app/models/user_profile.dart';
 import 'package:app/screens/add_product_screen.dart';
@@ -34,10 +36,16 @@ Future<MainContainerState> _pumpOnScanTab(WidgetTester tester) async {
   return state;
 }
 
-Future<void> _addFromScan(WidgetTester tester) async {
-  tester
+/// Calls the Scan tab's `onAddProduct`; [onFlowDone] runs when its future
+/// completes, which is when the wizard closes.
+Future<void> _addFromScan(
+  WidgetTester tester, {
+  VoidCallback? onFlowDone,
+}) async {
+  final flow = tester
       .widget<SearchScanScreen>(find.byType(SearchScanScreen, skipOffstage: false))
       .onAddProduct!(_barcode);
+  unawaited(flow.whenComplete(() => onFlowDone?.call()));
   await _settle(tester);
 }
 
@@ -58,13 +66,17 @@ void main() {
 
   testWidgets('leaving the wizard lands back on the Scan tab', (tester) async {
     final state = await _pumpOnScanTab(tester);
-    await _addFromScan(tester);
+    var flowDone = false;
+    await _addFromScan(tester, onFlowDone: () => flowDone = true);
+    // onAddProduct's future spans the wizard, so the Scan tab stays busy.
+    expect(flowDone, isFalse);
 
     await tester.tap(find.byTooltip(AddProductWizardState.wizardCloseTooltip));
     await _settle(tester);
 
     expect(find.byType(AddProductWizard), findsNothing);
     expect(state.currentIndex, 1);
+    expect(flowDone, isTrue);
   });
 
   testWidgets('finishing the wizard returns to the Scan tab', (tester) async {
