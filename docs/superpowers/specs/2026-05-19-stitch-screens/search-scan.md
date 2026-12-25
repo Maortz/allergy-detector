@@ -141,7 +141,8 @@ Two side-by-side cards built with `Row` + two `Expanded` children (or fixed `(sc
 | **Web / unsupported platform** | Running on web | `ScannerService` web-safe fallback — viewfinder shows static placeholder image (no live feed) |
 | **Barcode detected** | `mobile_scanner` fires `BarcodeCapture` | App navigates to product-detail screen (or shows a result card); scanner is paused |
 | **Barcode not found** | A completed lookup (camera, web manual entry, gallery image) finds no product | Not-found bottom sheet, see §7.9; scanning pauses until it closes, and while the add-product flow it opens is on screen |
-| **Lookup failed** | Network or server error during the lookup | SnackBar "שגיאה בחיפוש מוצר"; never the not-found sheet (§7.9) |
+| **Lookup failed** | Network or server error, or no answer within 5 s, and no saved entry younger than 30 min | SnackBar "שגיאה בחיפוש מוצר"; never the not-found sheet (§7.9) |
+| **Offline, saved entry** | Network or server error, or no answer within 5 s, and the barcode was saved in the last 30 min | Product details from the saved entry, plus the SnackBar "מצב לא מקוון - מוצג מידע שמור שייתכן שאינו עדכני" (§7.10) |
 | **Flash toggled on** | Tap `flash_on` button | Icon changes to `flash_off`; `ScannerService.toggleTorch()` called |
 | **Search bar tapped** | Tap anywhere on search field | `ActiveSearchScreen` overlay slides in from top (or pushes as a route); viewfinder pauses |
 | **Recently-scanned row tapped** | Tap the row | Navigate to the product-detail screen for the last cached product |
@@ -173,7 +174,7 @@ This controller drives the laser sweep animation. Never call `pumpAndSettle` in 
 
 **SearchCache** (`app/lib/services/`)
 - Provides `lastScannedProduct` (nullable `Product`) for the recently-scanned row.
-- TTL 30 min, SharedPreferences-backed.
+- TTL 30 min, SharedPreferences-backed. Barcode entries are only an offline fallback: every scan asks the server first (§7.10).
 
 **Search bar**
 - Does **not** own a `TextEditingController` at this level.
@@ -249,6 +250,17 @@ When a completed lookup (camera, web manual entry or gallery image) finds no pro
 
 - **"הוספת המוצר"** opens the add-product wizard through `MainContainer`'s shared add-product entry, the same one the Community tab uses (same inputs, including the brand list). The barcode is filled into the step-1 field; it is not looked up again (the scan just did), and it does not count as unsaved input until the user edits it, so leaving the untouched wizard shows no D-1 dialog.
 - **Return:** leaving the wizard (✕ or system back) or finishing it lands back on the Scan tab. On the success screen the CTA reads "חזרה לסריקה" and the Scan tab is active (add-product-success.md §7.8). The camera resumes through `CameraSessionCoordinator` (#420).
-- **Errors:** only a completed lookup with no product opens the sheet; `BarcodeLookup` throws on a network or server error, and a failure keeps the "שגיאה בחיפוש מוצר" SnackBar. The app never claims a product is missing when the lookup failed.
+- **Errors:** only a completed lookup with no product opens the sheet; `BarcodeLookup` throws on a network or server error or a timeout when no saved entry can stand in (§7.10), and a failure keeps the "שגיאה בחיפוש מוצר" SnackBar. The app never claims a product is missing when the lookup failed.
 - A host that does not wire `SearchScanScreen.onAddProduct` shows only "סריקה נוספת".
 - No Stitch art and no golden exist for this state.
+
+### 7.10 Every scan asks the server (#678)
+
+A scan (camera, web manual entry or gallery image) always asks the server first, so a correction made on the server shows at once (community verification design §4.3, rule 4). `BarcodeLookup` owns the order:
+
+1. Ask the server, waiting at most 5 s (`BarcodeLookup.defaultTimeout`).
+2. A product: it replaces the saved entry for the barcode and opens product details.
+3. No product: the saved entry for the barcode is removed and the not-found sheet opens (§7.9).
+4. An error or no answer in time: a saved entry younger than 30 min (`SearchCache.staleThreshold`) opens product details with the SnackBar "מצב לא מקוון - מוצג מידע שמור שייתכן שאינו עדכני"; with no such entry the "שגיאה בחיפוש מוצר" SnackBar shows.
+
+Text search follows the same order (server first, the cache only offline). Repeat detections of one barcode still cause one lookup: the scan is busy from the first detection until the details screen or the sheet closes. History and recent scans are #641. No Stitch art and no golden exist for the SnackBar.
