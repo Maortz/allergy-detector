@@ -30,6 +30,7 @@ final class SearchPage {
     AllergenStatus.safe: 'בטוח',
     AllergenStatus.caution: 'זהירות',
     AllergenStatus.avoid: 'להימנע',
+    AllergenStatus.unchecked: 'לא נבדק',
   };
 
   /// §5.3 zero-result state.
@@ -44,7 +45,7 @@ final class SearchPage {
   static const offlineBanner = 'מצב לא מקוון - מציג תוצאות שמורות';
 
   /// DD-3's fixed labels, so a row's badge text is found whichever status it shows.
-  static const _anyPillLabel = {'בטוח', 'זהירות', 'להימנע'};
+  static const _anyPillLabel = {'בטוח', 'זהירות', 'להימנע', 'לא נבדק'};
 
   Finder get screen => find.byType(SearchScreenContent);
 
@@ -187,6 +188,7 @@ final class SearchPage {
       AllergenStatus.safe => colors.safeText,
       AllergenStatus.caution => colors.cautionText,
       AllergenStatus.avoid => colors.avoid,
+      AllergenStatus.unchecked => colors.uncheckedText,
     };
   }
 

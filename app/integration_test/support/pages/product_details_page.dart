@@ -33,6 +33,7 @@ final class ProductDetailsPage {
   static const detectedHeading = 'אלרגנים שזוהו';
   static const safeAdjacent = 'ללא אלרגנים עבורך';
   static const cautionAdjacent = 'עלול להכיל אלרגנים';
+  static const uncheckedAdjacent = 'המידע עוד לא אומת. בדקו את התווית';
 
   /// The avoid banner (en dash U+2013).
   static const avoidBanner = 'הימנע – מכיל אלרגנים';
@@ -74,7 +75,7 @@ final class ProductDetailsPage {
 
   Color get cautionHighlight => _colors.cautionHighlight;
 
-  /// The safe/caution pill: DD-3 label and adjacent text in the status
+  /// The safe/caution/unchecked pill: DD-3 label and adjacent text in the status
   /// foreground, on the status background (DD-16).
   void expectPill(AllergenStatus s) {
     final colors = _colors;
@@ -88,6 +89,11 @@ final class ProductDetailsPage {
           colors.cautionText,
           colors.cautionBackground,
           cautionAdjacent,
+        ),
+      AllergenStatus.unchecked => (
+          colors.uncheckedText,
+          colors.uncheckedBackground,
+          uncheckedAdjacent,
         ),
       AllergenStatus.avoid => throw ArgumentError.value(
           s,

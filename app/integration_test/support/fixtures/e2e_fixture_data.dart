@@ -33,8 +33,8 @@ enum FixtureSeverity {
 }
 
 /// The verdict a persona sees for a product (mirrors the app's
-/// `AllergenStatus`).
-enum FixtureStatus { safe, caution, avoid }
+/// `AllergenStatus`; `unchecked` = no match on an unverified product, #640).
+enum FixtureStatus { safe, caution, avoid, unchecked }
 
 /// `pending_reviews.status`.
 enum FixtureReviewStatus {
@@ -336,6 +336,7 @@ abstract final class E2eProducts {
     ingredients: 'שיבולת שועל, סוכר, שמן צמחי. עלול להכיל חלב.',
     isKosher: true,
     allergens: [FixtureAllergenLink.mayContain(E2eAllergens.dairyId)],
+    verified: true,
     expectedWithPeanutMilk: FixtureStatus.caution,
   );
 
@@ -348,6 +349,7 @@ abstract final class E2eProducts {
     brandId: E2eBrands.unverifiedId,
     category: 'חטיפים',
     allergens: [FixtureAllergenLink.contains(E2eAllergens.peanutsId)],
+    verified: true,
     expectedWithPeanutMilk: FixtureStatus.avoid,
   );
 
@@ -365,6 +367,7 @@ abstract final class E2eProducts {
       FixtureAllergenLink.contains(E2eAllergens.peanutsId),
       FixtureAllergenLink.mayContain(E2eAllergens.dairyId),
     ],
+    verified: true,
     expectedWithPeanutMilk: FixtureStatus.avoid,
   );
 
@@ -379,6 +382,7 @@ abstract final class E2eProducts {
     ingredients: 'טחינה גולמית, סוכר, תמצית וניל',
     isKosher: true,
     allergens: [FixtureAllergenLink.contains(E2eAllergens.sesameId)],
+    verified: true,
     expectedWithPeanutMilk: FixtureStatus.safe,
   );
 
@@ -401,6 +405,7 @@ abstract final class E2eProducts {
       FixtureAllergenLink.contains(E2eAllergens.sesameId),
       FixtureAllergenLink.contains(E2eAllergens.fishId),
     ],
+    verified: true,
     expectedWithPeanutMilk: FixtureStatus.avoid,
   );
 
@@ -413,6 +418,7 @@ abstract final class E2eProducts {
     category: 'לחמים',
     ingredients: 'קמח מלא, מים, שמרים, מלח',
     isKosher: true,
+    verified: true,
     expectedWithPeanutMilk: FixtureStatus.safe,
   );
 
@@ -425,6 +431,7 @@ abstract final class E2eProducts {
     brandId: E2eBrands.hebrewOnlyId,
     category: 'קרקרים',
     isKosher: true,
+    verified: true,
     expectedWithPeanutMilk: FixtureStatus.safe,
   );
 
@@ -438,6 +445,7 @@ abstract final class E2eProducts {
     brandId: E2eBrands.longNameId,
     category: 'חטיפים',
     isKosher: true,
+    verified: true,
     expectedWithPeanutMilk: FixtureStatus.safe,
   );
 
@@ -449,6 +457,7 @@ abstract final class E2eProducts {
     barcode: '2990428000010',
     brandId: E2eBrands.englishNameId,
     category: 'חטיפים',
+    verified: true,
     expectedWithPeanutMilk: FixtureStatus.safe,
   );
 
@@ -464,10 +473,12 @@ abstract final class E2eProducts {
     ingredients: 'בוטנים קלויים (100%), מלח ים',
     isKosher: true,
     allergens: [FixtureAllergenLink.contains(E2eAllergens.peanutsId)],
+    verified: true,
     expectedWithPeanutMilk: FixtureStatus.avoid,
   );
 
-  /// AC: unverified product (contrast with [noAllergens], which is verified).
+  /// AC: unverified product: grey 'לא נבדק' for any persona it does not warn
+  /// (#640). Contrast with [noAllergens], which is verified.
   static const unverified = FixtureProduct(
     key: 'unverified',
     id: 'e2e00000-0000-4000-8002-000000000012',
@@ -478,7 +489,7 @@ abstract final class E2eProducts {
     ingredients: 'משקה סויה, סוכר, תרביות חיות',
     isKosher: true,
     allergens: [FixtureAllergenLink.contains(E2eAllergens.soyId)],
-    expectedWithPeanutMilk: FixtureStatus.safe,
+    expectedWithPeanutMilk: FixtureStatus.unchecked,
   );
 
   /// AC: >= 12 products sharing [E2eSearch.seriesPrefix] (list scroll).
@@ -494,6 +505,7 @@ abstract final class E2eProducts {
         brandId: E2eBrands.trustedId,
         category: 'חטיפים',
         isKosher: true,
+        verified: true,
         expectedWithPeanutMilk: FixtureStatus.safe,
       );
     }),

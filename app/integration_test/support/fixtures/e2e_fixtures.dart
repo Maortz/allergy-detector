@@ -38,13 +38,16 @@ export 'e2e_fixture_data.dart';
 /// The verdict declared for [product] when a user selected [allergenIds].
 ///
 /// Only the allergen sets the manifest declares are supported: the empty set
-/// (everything is safe) and [E2eAllergens.peanutMilkIds]. Any other set throws
-/// a [StateError] instead of guessing.
+/// (a verified product is safe, an unverified one unchecked, #640) and
+/// [E2eAllergens.peanutMilkIds]. Any other set throws a [StateError] instead
+/// of guessing.
 FixtureStatus expectedStatusFor(
   Set<String> allergenIds,
   FixtureProduct product,
 ) {
-  if (allergenIds.isEmpty) return FixtureStatus.safe;
+  if (allergenIds.isEmpty) {
+    return product.verified ? FixtureStatus.safe : FixtureStatus.unchecked;
+  }
   if (allergenIds.length == E2eAllergens.peanutMilkIds.length &&
       allergenIds.containsAll(E2eAllergens.peanutMilkIds)) {
     return product.expectedWithPeanutMilk;
@@ -61,6 +64,7 @@ extension FixtureStatusApp on FixtureStatus {
         FixtureStatus.safe => AllergenStatus.safe,
         FixtureStatus.caution => AllergenStatus.caution,
         FixtureStatus.avoid => AllergenStatus.avoid,
+        FixtureStatus.unchecked => AllergenStatus.unchecked,
       };
 }
 
@@ -87,6 +91,7 @@ extension FixtureProductApp on FixtureProduct {
             severity: link.severity.wire,
           ),
       ],
+      verified: verified,
     );
   }
 }

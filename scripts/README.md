@@ -62,7 +62,7 @@ await E2ePersona.peanutMilk.applyTo(await SharedPreferences.getInstance());
 
 ### Products (`E2eProducts`)
 
-IDs `e2e00000-0000-4000-8002-0000000000NN`, barcodes `2990428000NNN`. Allergens: `c` = contains, `m` = may_contain. Verdict = what the `peanutMilk` persona sees.
+IDs `e2e00000-0000-4000-8002-0000000000NN`, barcodes `2990428000NNN`. Allergens: `c` = contains, `m` = may_contain. Verdict = what the `peanutMilk` persona sees. Every product except `unverified` is seeded `verified: true`: only a checked product can be Safe (#640).
 
 | Key | Name | Barcode | Allergens | Verdict | Purpose |
 |---|---|---|---|---|---|
@@ -77,7 +77,7 @@ IDs `e2e00000-0000-4000-8002-0000000000NN`, barcodes `2990428000NNN`. Allergens:
 | `longHebrewName` | חטיף דגנים מלאים בציפוי קקאו … | 2990428000009 | – | Safe | long Hebrew name |
 | `mixedBidi` | חטיף Crunchy Bites בטעם BBQ | 2990428000010 | – | Safe | mixed Hebrew/Latin (bidi) name |
 | `ingredientsHighlight` | ממרח בוטנים טבעי | 2990428000011 | c peanuts | Avoid | ingredients name a selected allergen |
-| `unverified` | יוגורט סויה בטעם וניל | 2990428000012 | c soy | Safe | unverified product |
+| `unverified` | יוגורט סויה בטעם וניל | 2990428000012 | c soy | Unchecked | unverified product: grey "לא נבדק" |
 | `series01` … `series12` | סדרת בדיקה 01 … 12 | 2990428000013 … 024 | – | Safe | list scroll (search by `E2eSearch.seriesPrefix`) |
 
 No fixture has an image: network images are nondeterministic (same rule as `docs/testing/goldens.md`).
