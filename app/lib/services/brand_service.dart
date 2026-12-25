@@ -28,9 +28,10 @@ class BrandService {
   }
 
   /// Distinct catalog brand names, א→ת, for the add-product wizard's step-1
-  /// dropdown (add-product-step-1-barcode.md §6, #505). `name_he` has no
-  /// unique constraint and a [DropdownButton] asserts on duplicate item
-  /// values, so a repeated name is listed once.
+  /// dropdown (add-product-step-1-barcode.md §6, #505). The `Set` is a
+  /// defensive de-dup: `brands_name_he_unique_idx` keeps names unique on a
+  /// migrated DB, but one that has not applied it may still repeat a name,
+  /// and a [DropdownButton] asserts on duplicate item values.
   Future<List<String>> fetchBrandNames() async {
     final response = await _client
         .from('brands')

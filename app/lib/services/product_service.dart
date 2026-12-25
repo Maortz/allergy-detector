@@ -176,8 +176,9 @@ class ProductService {
   /// brand with the same [nameHe] instead of inserting a duplicate row: the
   /// exact-name lookup first, then, when the insert hits the unique index on
   /// `lower(btrim(name_he))` (another case or padding, or a concurrent
-  /// insert), the row that index matched. A new brand is stored unverified (`is_verified = false`), the only kind RLS lets a non-admin
-  /// insert; an admin approves it in the admin brands screen (#505).
+  /// insert), the row that index matched. A new brand is stored unverified
+  /// (`is_verified = false`), the only kind RLS lets a non-admin insert; an
+  /// admin approves it in the admin brands screen (#505).
   Future<String> addBrand(String nameHe) async {
     final existing =
         await _brandByName(_client.from('brands').select('name_he'), nameHe);
