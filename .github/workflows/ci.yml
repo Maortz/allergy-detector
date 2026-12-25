@@ -6,9 +6,11 @@ on:
   push:
     branches: [master]
 
-# Cancel superseded runs on the same ref to save runner minutes.
+# Cancel superseded runs of the same PR to save runner minutes. Each push to
+# master gets its own group, so a later merge never cancels (or holds up) an
+# earlier master run: while PRs skip iOS, master is the only place it builds.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
   cancel-in-progress: true
 
 jobs:
@@ -199,8 +201,10 @@ jobs:
     # Skipped on pull requests until 2026-12-30, see the `ios` step above.
     if: needs.changes.outputs.ios == 'true'
     runs-on: macos-latest
-    # Blocking: every PR must keep the iOS build compiling. (It used to carry
-    # `continue-on-error: true`, which let a real iOS compile error pass CI.)
+    # Required check. It builds on every code push to master, and on PRs again
+    # from 2026-12-30T00:00:00Z; until then a PR's skipped job counts as passed.
+    # When it runs, it blocks: never add `continue-on-error: true`, which once
+    # let a real iOS compile error pass CI.
     #
     # Hosted macOS runners are capacity-constrained. If GitHub cannot acquire
     # one, the job is CANCELLED ("The job was not acquired by Runner of type

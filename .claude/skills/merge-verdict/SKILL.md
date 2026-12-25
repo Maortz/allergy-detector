@@ -71,7 +71,7 @@ builds iOS on PRs again by itself. Pushes to master build iOS the whole time.
 
 ## The CI workflow
 
-- Gating workflow: **CI** (`.github/workflows/ci.yml`), always enabled (repo is public, GitHub-hosted runners). **All three jobs are required checks:** `Analyze, Test & Build (web)`, `Build debug APK`, and `Build iOS (no codesign)`. Every PR must keep the iOS build compiling.
+- Gating workflow: **CI** (`.github/workflows/ci.yml`), always enabled (repo is public, GitHub-hosted runners). **All three jobs are required checks:** `Analyze, Test & Build (web)`, `Build debug APK`, and `Build iOS (no codesign)`. The iOS job builds on every code push to master, and on PRs again from 2026-12-30T00:00:00Z; until then its `SKIPPED` on a PR is green (see Gates). When it does run on a PR, it gates like the other two.
 - Triggers on `pull_request`/`push` to `master` — no `workflow_dispatch`. A completed run on the current head can be re-run with `gh run rerun <run id> --failed` or `--job <job id>` (the maintainer gave the token the Actions read-and-write permission on 2026-12-23; a re-run works and creates attempt 2 of the same run). Only a head with no run at all needs a new commit (`synchronize` event); Phase C pushes an empty commit as the fallback.
 - **iOS `CANCELLED` ≠ iOS `FAILURE`.** macOS runners are capacity-constrained; when none is acquired the iOS job is cancelled with no steps run (check-run annotation: "The job was not acquired by Runner of type hosted even after multiple attempts"). Treat that as an infra flake: the PR is a **re-trigger candidate**, never READY and never NOT READY for code reasons. An iOS `FAILURE` (a step actually failed) is a real code problem: NOT READY.
 
