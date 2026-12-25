@@ -50,7 +50,9 @@ call() {
   if [ -n "${4:-}" ]; then args+=(--data "$4"); fi
   status="$(curl "${args[@]}")"
 }
-field() { jq -r "$1 // empty" "$tmp/body"; }
+# Prints the value, nothing when null or missing. Not `// empty`: that would
+# also swallow `false` (e.g. is_anonymous after the upgrade).
+field() { jq -r "($1) | select(. != null)" "$tmp/body"; }
 
 new_guest() {
   call POST /signup "" '{}'
