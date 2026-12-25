@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:app/core/app_keys.dart';
+import 'package:app/screens/add_product_screen.dart';
 import 'package:app/screens/add_product_success_screen.dart';
 import 'package:app/screens/community_screen.dart';
 import 'package:app/services/duplicate_barcode_checker.dart';
@@ -34,6 +35,10 @@ final class AddProductPage {
   Finder _key(String id) => find.byKey(ValueKey<String>(id));
 
   Finder step(int n) => _key(AppKeys.wizardStep(n));
+
+  /// The app-bar ✕ that exits the wizard (#473).
+  Finder get closeButton =>
+      find.byTooltip(AddProductWizardState.wizardCloseTooltip);
 
   /// Community tab → "הוספת מוצר חדש" → wizard step 1.
   Future<void> openFromCommunity() async {

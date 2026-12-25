@@ -30,6 +30,7 @@ import 'support/harness/e2e_share.dart';
 import 'support/harness/e2e_shot.dart';
 import 'support/harness/e2e_system.dart';
 import 'support/harness/e2e_waits.dart';
+import 'support/pages/add_product_page.dart';
 import 'support/pages/main_shell_page.dart';
 import 'support/pages/product_details_page.dart';
 import 'support/pages/product_flow_page.dart';
@@ -487,25 +488,52 @@ void main() {
     });
 
     testWidgets(
-        'SCN-02 an unknown barcode reports not found and stays on the Scan '
-        'tab', (tester) async {
+        'SCN-02 an unknown barcode offers to add the product, and the wizard '
+        'returns to the Scan tab', (tester) async {
       final app = await E2eApp.launch(tester, persona: persona);
       final scan = ScanPage(app);
 
       await scan.open();
       await scan.inject(E2eBarcodes.unknown);
-      await pumpUntilFound(tester, find.byType(SnackBar));
+      await pumpUntilFound(tester, scan.notFoundSheet);
+      await settle(tester);
 
-      // search-scan.md defines no not-found state or add-product hand-off, so
-      // the rest is behaviour. The SnackBar copy is app copy, asserted only
-      // because it alone tells "not found" from a failed lookup.
-      expect(scan.snack(ScanPage.notFoundSnack), findsOneWidget);
+      // search-scan.md §7.9 (#643): the sheet names the barcode and offers
+      // both actions; a not-found is never the lookup-error SnackBar.
+      expect(
+          find.descendant(
+              of: scan.notFoundSheet,
+              matching: find.text(E2eBarcodes.unknown)),
+          findsOneWidget);
+      expect(scan.addProductAction, findsOneWidget);
+      expect(scan.scanAgainAction, findsOneWidget);
       expect(scan.snack(ScanPage.lookupErrorSnack), findsNothing);
       expect(ProductDetailsPage(tester).screen, findsNothing);
       expect(MainShellPage(tester).selectedTab, 1);
-      expect(scan.recentEmpty, findsOneWidget);
       expect(tester.takeException(), isNull);
       await takeShot(tester, SuiteBShots.scn02NotFound);
+
+      // "הוספת המוצר": the wizard opens with the barcode filled in.
+      await tester.tap(scan.addProductAction);
+      final wizard = AddProductPage(tester);
+      await pumpUntilFound(tester, wizard.step(1));
+      await settle(tester);
+      expect(wizard.barcodeText, E2eBarcodes.unknown);
+
+      // Leaving the untouched wizard asks nothing and lands on Scan.
+      await tester.tap(wizard.closeButton);
+      await pumpUntilGone(tester, wizard.step(1));
+      await settle(tester);
+      expect(MainShellPage(tester).selectedTab, 1);
+      expect(scan.recentEmpty, findsOneWidget);
+
+      // Scanning works again; "סריקה נוספת" closes the sheet.
+      await scan.inject(E2eBarcodes.unknown);
+      await pumpUntilFound(tester, scan.notFoundSheet);
+      await settle(tester);
+      await tester.tap(scan.scanAgainAction);
+      await pumpUntilGone(tester, scan.notFoundSheet);
+      expect(MainShellPage(tester).selectedTab, 1);
     });
 
     // Skipped: integration_test cannot drive native permission dialogs
