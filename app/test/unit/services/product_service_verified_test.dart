@@ -7,16 +7,13 @@ import 'package:app/services/product_service.dart';
 
 /// Answers every PostgREST request with a canned JSON body chosen by table, so
 /// the tests run the real `.from().select().eq().maybeSingle()` chain and the
-/// real row mapping. Private to this file on purpose: the same helper name in
-/// `product_service_test.dart` (PR #518) must not collide.
+/// real row mapping. `product_allergens` always answers `[]` here. Private to
+/// this file on purpose: the same helper name in `product_service_test.dart`
+/// (PR #518) must not collide.
 class _RecordingHttpClient extends http.BaseClient {
-  _RecordingHttpClient({
-    required this.productsBody,
-    this.productAllergensBody = '[]',
-  });
+  _RecordingHttpClient({required this.productsBody});
 
   final String productsBody;
-  final String productAllergensBody;
   final List<http.Request> requests = [];
 
   @override
@@ -24,7 +21,7 @@ class _RecordingHttpClient extends http.BaseClient {
     requests.add(request as http.Request);
     final body = request.url.path.endsWith('/rest/v1/products')
         ? productsBody
-        : productAllergensBody;
+        : '[]';
     return http.StreamedResponse(
       Stream.value(utf8.encode(body)),
       200,
