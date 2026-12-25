@@ -285,8 +285,17 @@ class _SignInScreenState extends State<SignInScreen> {
     final radius = BorderRadius.circular(12);
     return InputDecoration(
       hintText: hint,
-      hintStyle: AppTypography.bodyMd.copyWith(color: cs.onSurfaceVariant),
+      // letterSpacing 0: the code field's wide digit spacing must not leak
+      // into its hint and error lines.
+      hintStyle: AppTypography.bodyMd.copyWith(
+        color: cs.onSurfaceVariant,
+        letterSpacing: 0,
+      ),
       errorText: errorText,
+      errorStyle: AppTypography.bodySm.copyWith(
+        color: cs.error,
+        letterSpacing: 0,
+      ),
       errorMaxLines: 3,
       filled: true,
       fillColor: cs.surfaceContainer,
@@ -396,7 +405,9 @@ class _ReasonBanner extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(Icons.info_outline, color: cs.primary, size: 20),
+          // onPrimaryContainer, not primary: this theme's primaryContainer is
+          // a saturated blue, so a primary icon would barely show on it.
+          Icon(Icons.info_outline, color: cs.onPrimaryContainer, size: 20),
           const SizedBox(width: AppSpacing.sm),
           Expanded(
             child: Text(
