@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -11,7 +13,9 @@ import 'core/app_services_scope.dart';
 import 'core/app_services.dart';
 import 'core/app_services_selector.dart';
 import 'models/allergen.dart';
+import 'models/allergen_catalog_status.dart';
 import 'models/user_profile.dart';
+import 'services/allergen_catalog.dart';
 import 'services/allergen_service.dart';
 import 'services/auth_service.dart';
 import 'services/profile_service.dart';
@@ -123,10 +127,24 @@ class AppShell extends StatefulWidget {
   /// it via [ThemeService].
   final ValueChanged<ThemeMode> onThemeModeChanged;
 
+  /// Loads the allergen catalog (#692). Injected for tests; null uses
+  /// [AllergenService.fetchAllergens] on the Supabase client.
+  /// `Supabase.instance` asserts when uninitialised; that throw lands in the
+  /// catalog's failure path.
+  final AllergenFetcher? fetchAllergens;
+
+  /// Resolves the server-trusted admin flag (#692). Injected for tests; null
+  /// uses [ProfileService.fetchIsAdmin] on the Supabase client.
+  /// `Supabase.instance` asserts when uninitialised; that throw resolves to
+  /// not admin through [ProfileService.resolveAdminGate].
+  final AdminCheck? fetchIsAdmin;
+
   const AppShell({
     super.key,
     this.themeMode = ThemeMode.system,
     required this.onThemeModeChanged,
+    this.fetchAllergens,
+    this.fetchIsAdmin,
   });
 
   @override
@@ -135,17 +153,64 @@ class AppShell extends StatefulWidget {
 
 class _AppShellState extends State<AppShell> {
   UserProfile _profile = const UserProfile();
-  List<Allergen> _allergens = [];
-  bool _isLoading = true;
-  String? _allergenLoadError;
+
+  /// True until the local profile has been read from SharedPreferences.
+  bool _isReadingProfile = true;
+
+  /// Sourced from the server-trusted profiles.is_admin (issue #47), not from
+  /// SharedPreferences: the local store is client-mutable and must never be
+  /// the authority for the admin gate. Defaults closed (false) until the
+  /// background check answers, and on any failure (#692).
+  bool _isAdmin = false;
+
+  /// The allergen catalog: the copy kept on the device, refreshed in the
+  /// background (#692).
+  late final AllergenCatalog _catalog;
+
+  static Future<List<Allergen>> _liveFetchAllergens() =>
+      AllergenService(Supabase.instance.client).fetchAllergens();
+
+  static Future<bool> _liveFetchIsAdmin() =>
+      ProfileService(Supabase.instance.client).fetchIsAdmin();
 
   @override
   void initState() {
     super.initState();
-    _loadProfileAndAllergens();
+    _catalog =
+        AllergenCatalog(fetch: widget.fetchAllergens ?? _liveFetchAllergens);
+    _catalog.addListener(_onCatalogChanged);
+    _start();
   }
 
-  Future<void> _loadProfileAndAllergens() async {
+  @override
+  void dispose() {
+    _catalog.removeListener(_onCatalogChanged);
+    _catalog.dispose();
+    super.dispose();
+  }
+
+  void _onCatalogChanged() {
+    if (mounted) setState(() {});
+  }
+
+  /// Reads the local profile and the stored catalog, opens the first screen,
+  /// then refreshes the catalog and checks the admin flag in the background:
+  /// nothing network-bound delays the first screen (#692).
+  Future<void> _start() async {
+    final profile = await _readProfile();
+    await _catalog.loadStored();
+    if (!mounted) return;
+    setState(() {
+      _profile = profile;
+      _isReadingProfile = false;
+    });
+    unawaited(_catalog.refresh());
+    unawaited(_checkAdmin());
+  }
+
+  /// The profile saved on the device; `isAdmin` stays false (it comes only
+  /// from the server, see [_checkAdmin]).
+  Future<UserProfile> _readProfile() async {
     final prefs = await SharedPreferences.getInstance();
     final savedIds = prefs.getStringList(PrefsKeys.selectedAllergenIds) ?? [];
     final completedOnboarding = prefs.getBool(PrefsKeys.hasCompletedOnboarding) ?? false;
@@ -155,49 +220,40 @@ class _AppShellState extends State<AppShell> {
     final filterLevel = ProductFilterLevel.fromStorage(
       prefs.getString(PrefsKeys.productFilterLevel),
     );
-
-    List<Allergen> allergens = [];
-    // Sourced from the server-trusted profiles.is_admin (issue #47), not from
-    // SharedPreferences — the local store is client-mutable and must never be
-    // the authority for the admin gate. Defaults closed (false) on any failure.
-    bool isAdmin = false;
-    String? loadError;
-    try {
-      final client = Supabase.instance.client;
-      allergens = await AllergenService(client).fetchAllergens();
-      // Isolate the admin read: a transient profiles failure must default the
-      // gate closed (false) without clobbering a successfully-loaded catalog
-      // (AC#4 — no regression for non-admin users). Catalog failures still
-      // surface via loadError below.
-      try {
-        isAdmin = await ProfileService(client).fetchIsAdmin();
-      } catch (_) {
-        isAdmin = false;
-      }
-    } catch (e) {
-      loadError = e.toString();
-    }
-
-    if (mounted) {
-      setState(() {
-        _allergens = allergens;
-        _allergenLoadError = loadError;
-        _profile = UserProfile(
-          selectedAllergenIds: savedIds.toSet(),
-          hasCompletedOnboarding: completedOnboarding,
-          displayName: displayName,
-          email: email,
-          avatarData: avatarData,
-          productFilterLevel: filterLevel,
-          isAdmin: isAdmin,
-        );
-        _isLoading = false;
-      });
-    }
+    return UserProfile(
+      selectedAllergenIds: savedIds.toSet(),
+      hasCompletedOnboarding: completedOnboarding,
+      displayName: displayName,
+      email: email,
+      avatarData: avatarData,
+      productFilterLevel: filterLevel,
+    );
   }
 
+  /// Resolves the admin flag in the background (#692); any failure leaves the
+  /// gate closed.
+  Future<void> _checkAdmin() async {
+    final isAdmin = await ProfileService.resolveAdminGate(
+        widget.fetchIsAdmin ?? _liveFetchIsAdmin);
+    if (!mounted) return;
+    setState(() {
+      _isAdmin = isAdmin;
+      _profile = _profile.copyWith(isAdmin: isAdmin);
+    });
+  }
+
+  /// Reloads the catalog: Home's and the wizard's "נסה שוב", and the
+  /// first-start error screen's button (#692).
+  void _retryCatalog() => unawaited(_catalog.refresh());
+
   Future<void> _onProfileUpdated(UserProfile profile) async {
-    if (mounted) setState(() => _profile = profile);
+    // A screen may hold a profile copied before the admin answer arrived, so
+    // the server-sourced flag is re-applied here; a logged-out profile stays
+    // non-admin until onboarding completes (#692).
+    final applied = profile.hasCompletedOnboarding
+        ? profile.copyWith(isAdmin: _isAdmin)
+        : profile;
+    if (mounted) setState(() => _profile = applied);
     final prefs = await SharedPreferences.getInstance();
     await prefs.setStringList(
       PrefsKeys.selectedAllergenIds,
@@ -265,13 +321,9 @@ class _AppShellState extends State<AppShell> {
                 ),
                 const SizedBox(height: 24),
                 ElevatedButton(
-                  onPressed: () {
-                    setState(() {
-                      _isLoading = true;
-                      _allergenLoadError = null;
-                    });
-                    _loadProfileAndAllergens();
-                  },
+                  // The catalog flips to loading, which shows the spinner
+                  // (#692).
+                  onPressed: _retryCatalog,
                   child: const Text('נסה שוב'),
                 ),
               ],
@@ -282,22 +334,26 @@ class _AppShellState extends State<AppShell> {
     );
   }
 
+  static const Widget _spinner = Directionality(
+    textDirection: TextDirection.rtl,
+    child: Scaffold(body: Center(child: CircularProgressIndicator())),
+  );
+
   @override
   Widget build(BuildContext context) {
-    if (_isLoading) {
-      return const Directionality(
-        textDirection: TextDirection.rtl,
-        child: Scaffold(body: Center(child: CircularProgressIndicator())),
-      );
-    }
+    if (_isReadingProfile) return _spinner;
 
-    if (_allergenLoadError != null && !_profile.hasCompletedOnboarding) {
-      return _buildErrorScreen(_allergenLoadError!);
+    // First start (or a logout) with no list on the device still needs the
+    // server: onboarding has nothing to show without it (#692).
+    if (!_profile.hasCompletedOnboarding && !_catalog.hasList) {
+      return _catalog.status == AllergenCatalogStatus.unavailable
+          ? _buildErrorScreen('${_catalog.lastError}')
+          : _spinner;
     }
 
     if (!_profile.hasCompletedOnboarding) {
       return OnboardingScreen(
-        allergens: _allergens,
+        allergens: _catalog.allergens,
         userProfile: _profile,
         onProfileUpdated: _onProfileUpdated,
       );
@@ -306,7 +362,9 @@ class _AppShellState extends State<AppShell> {
     return MainContainer(
       key: MainContainer.rootKey,
       userProfile: _profile,
-      allergens: _allergens,
+      allergens: _catalog.allergens,
+      allergenCatalogStatus: _catalog.status,
+      onRetryAllergens: _retryCatalog,
       onProfileUpdated: _onProfileUpdated,
       themeMode: widget.themeMode,
       onThemeModeChanged: widget.onThemeModeChanged,

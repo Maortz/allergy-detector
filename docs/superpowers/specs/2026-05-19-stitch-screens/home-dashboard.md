@@ -61,6 +61,7 @@ The recent-activity rows in §2 below (40 pt thumbnail, `#1F2937` / `#9CA3AF` te
   - **Profile status row:** `verified_user` icon + "הפרופיל שלך פעיל" — `AppTypography.h3`, `context.colors.safeText` (green "active" signal; the art uses `secondary` `#006B5B`, see Art check).
   - **Allergen count label:** "ניטור פעיל של {N} אלרגנים" — `AppTypography.labelBold`, `colorScheme.onSurface`. Singular: "ניטור פעיל של אלרגן אחד". N = the chips rendered (catalog-resolved selected allergens). Hidden when nothing is selected; "לא נבחרו אלרגנים" is shown instead.
   - **Allergen chip `Wrap`** (RTL), e.g. בוטנים, חלב, ביצים, אגוזים, שומשום. See [_components-glossary.md#allergen-chip](_components-glossary.md#allergen-chip).
+  - **Catalog states (#692):** the chips come from the allergen catalog, which `AppShell` keeps on the device (SharedPreferences `allergen_catalog`, the last list that loaded) and refreshes in the background on every start; a failed or empty refresh keeps the stored list. When allergens are selected but none resolves: while the load is in flight a chip skeleton (`HomeScreen.catalogLoadingKey`) replaces the count label and chips; otherwise `cloud_off` (20, `onSurfaceVariant`) + "לא ניתן לטעון את רשימת האלרגנים" (`AppTypography.labelBold`, `onSurface`), "האלרגנים שבחרת שמורים במכשיר ויוצגו כאן כשהחיבור יחזור." (`AppTypography.bodyMd`, `onSurfaceVariant`) and a `TextButton.icon` (`refresh`) "נסה שוב" that reloads the list. The status row stays. "לא נבחרו אלרגנים" only when nothing is selected. No Stitch art for these states.
 - Loading: the shimmer skeleton renders inside the same card (no layout jump); the greeting stays visible.
 
 ### Quick-scan CTA band
@@ -142,6 +143,8 @@ section is therefore the last block above the bottom nav.
 | Default (loaded) | Profile exists, activity fetched | Full layout as described |
 | Loading | App startup, data fetch in progress | Shimmer skeletons replace the hero card content (inside the same card) and the activity list; the greeting stays visible |
 | Empty activity | No scans yet | "פעילות אחרונה" section shows empty-state illustration + "טרם סרקת מוצרים" label |
+| Catalog loading | Allergens selected, no list stored yet, load in flight | Chip skeleton under the status row in the hero card |
+| Catalog unavailable | Allergens selected, no list stored, load failed | "לא ניתן לטעון את רשימת האלרגנים" + "נסה שוב" in the hero card; a later load replaces it without a restart |
 | Tap quick-scan band | User taps the band | Navigates to `SearchScanScreen` (tab 1 or pushed route) |
 | Tap product card | User taps any activity card | Navigates to `ProductDetails` for that product |
 | Bottom nav tap | User taps non-home tab | `MainContainer` switches `IndexedStack` index |
@@ -152,6 +155,8 @@ section is therefore the last block above the bottom nav.
 - `UserProfile profile` — provides `name`, `selectedAllergenIds`.
 - `List<Allergen> allergenCatalog` — maps IDs to display names (Hebrew).
 - `List<ScannedProduct> recentActivity` — last N scanned products, ordered newest-first.
+- `AllergenCatalogStatus catalogStatus` — from `AllergenCatalog` (#692): `loading` / `ready` / `unavailable`.
+- `VoidCallback? onRetryCatalog` — reloads the catalog (#692).
 
 **Computed locally:**
 - Active allergen count: number of catalog-resolved selected allergens (the chips shown).

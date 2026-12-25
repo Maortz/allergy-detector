@@ -4,6 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../core/app_services_scope.dart';
 import '../models/add_product_origin.dart';
 import '../models/allergen.dart';
+import '../models/allergen_catalog_status.dart';
 import '../models/recent_scan.dart';
 import '../models/scan_history_entry.dart';
 import '../models/user_profile.dart';
@@ -63,6 +64,13 @@ class MainContainer extends StatefulWidget {
   /// goldens).
   final ProductsByIdsFetcher? fetchProductsByIds;
 
+  /// Status of [allergens] from `AppShell`'s `AllergenCatalog` (#692).
+  final AllergenCatalogStatus allergenCatalogStatus;
+
+  /// Reloads the catalog; Home's and the wizard's "נסה שוב". Null hides those
+  /// buttons (#692).
+  final VoidCallback? onRetryAllergens;
+
   /// Registered on the live [MainContainer] so terminal screens pushed above
   /// it can return to a specific bottom-nav tab via [switchToTab].
   ///
@@ -89,6 +97,8 @@ class MainContainer extends StatefulWidget {
     this.onThemeModeChanged,
     this.loadBrandNames,
     this.fetchProductsByIds,
+    this.allergenCatalogStatus = AllergenCatalogStatus.ready,
+    this.onRetryAllergens,
   });
 
   @override
@@ -212,9 +222,18 @@ class MainContainerState extends State<MainContainer> {
   /// meanwhile, which is the feedback that the tap registered.
   bool _openingAddProduct = false;
 
+  /// [MainContainer.allergens], republished for the routes this container
+  /// pushes: Settings & Profile, saved products and the add-product wizard
+  /// (#692). Those routes hang off the root `Navigator`, not below
+  /// [MainContainer], so they do not rebuild when `AppShell` passes a new
+  /// list; each reads this notifier instead, so a catalog that loads while
+  /// one is open reaches it without a restart.
+  late final ValueNotifier<List<Allergen>> _liveAllergens;
+
   @override
   void initState() {
     super.initState();
+    _liveAllergens = ValueNotifier<List<Allergen>>(widget.allergens);
     _loadAppVersion(); // needed for both admin drawer footer and user drawer footer (DU10)
     _loadThenRefreshScanHistory();
     _brandNames = _loadBrandNames();
@@ -351,6 +370,19 @@ class MainContainerState extends State<MainContainer> {
         _appVersion == null) {
       _loadAppVersion();
     }
+    // Publish after the frame: pushed routes are not below MainContainer, so
+    // marking them dirty during its build would assert (#692).
+    if (!identical(oldWidget.allergens, widget.allergens)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _liveAllergens.value = widget.allergens;
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _liveAllergens.dispose();
+    super.dispose();
   }
 
   Future<void> _loadAppVersion() async {
@@ -395,17 +427,28 @@ class MainContainerState extends State<MainContainer> {
     final Widget screen;
     switch (destination) {
       case DrawerDestination.profile:
-        screen = SettingsScreen(
-          userProfile: widget.userProfile,
-          allergens: widget.allergens,
-          onProfileUpdated: widget.onProfileUpdated,
-          currentNavIndex: _currentIndex,
-          onNavIndexChanged: _onNavIndexChanged,
-          onContactTap: _showContactSheet,
-          onAdminBrandsTap: _navigateToAdminBrands,
-          themeMode: widget.themeMode,
-          onThemeModeChanged: widget.onThemeModeChanged,
-          account: _account,
+        // Every argument but the catalog is read now, so a rebuild of the
+        // route keeps the values it was opened with; the catalog follows
+        // [_liveAllergens] (#692).
+        final profile = widget.userProfile;
+        final onProfileUpdated = widget.onProfileUpdated;
+        final navIndex = _currentIndex;
+        final themeMode = widget.themeMode;
+        final onThemeModeChanged = widget.onThemeModeChanged;
+        screen = ValueListenableBuilder<List<Allergen>>(
+          valueListenable: _liveAllergens,
+          builder: (_, allergens, _) => SettingsScreen(
+            userProfile: profile,
+            allergens: allergens,
+            onProfileUpdated: onProfileUpdated,
+            currentNavIndex: navIndex,
+            onNavIndexChanged: _onNavIndexChanged,
+            onContactTap: _showContactSheet,
+            onAdminBrandsTap: _navigateToAdminBrands,
+            themeMode: themeMode,
+            onThemeModeChanged: onThemeModeChanged,
+            account: _account,
+          ),
         );
       case DrawerDestination.scanHistory:
         screen = ScanHistoryScreen(
@@ -413,9 +456,13 @@ class MainContainerState extends State<MainContainer> {
           fetchProductsByIds: _fetchProductsByIds,
         );
       case DrawerDestination.savedProducts:
-        screen = SavedProductsScreen(
-          userProfile: widget.userProfile,
-          allergens: widget.allergens,
+        final profile = widget.userProfile;
+        screen = ValueListenableBuilder<List<Allergen>>(
+          valueListenable: _liveAllergens,
+          builder: (_, allergens, _) => SavedProductsScreen(
+            userProfile: profile,
+            allergens: allergens,
+          ),
         );
       case DrawerDestination.myReviews:
         screen = const MyReviewsScreen();
@@ -577,19 +624,27 @@ class MainContainerState extends State<MainContainer> {
         brands = await _brandNamesWithin(_brandNames = _loadBrandNames());
       }
       if (!mounted) return;
+      // Read now so a rebuild of the route keeps the values it was opened
+      // with; the catalog follows [_liveAllergens] (#692).
+      final profile = widget.userProfile;
+      final onRetryCatalog = widget.onRetryAllergens;
       await Navigator.push<void>(
         context,
         MaterialPageRoute(
-          builder: (_) => AddProductWizard(
-            allergens: widget.allergens,
-            brands: brands,
-            profile: widget.userProfile,
-            initialBarcode: initialBarcode,
-            origin: origin,
-            onReturnToCommunity: () {
-              Navigator.pop(context);
-              _onNavIndexChanged(origin.tabIndex);
-            },
+          builder: (_) => ValueListenableBuilder<List<Allergen>>(
+            valueListenable: _liveAllergens,
+            builder: (_, allergens, _) => AddProductWizard(
+              allergens: allergens,
+              brands: brands,
+              profile: profile,
+              initialBarcode: initialBarcode,
+              origin: origin,
+              onRetryCatalog: onRetryCatalog,
+              onReturnToCommunity: () {
+                Navigator.pop(context);
+                _onNavIndexChanged(origin.tabIndex);
+              },
+            ),
           ),
         ),
       );
@@ -694,6 +749,8 @@ class MainContainerState extends State<MainContainer> {
               onNavIndexChanged: _onNavIndexChanged,
               recentActivity: _recentActivity,
               isLoading: _scanHistory == null,
+              catalogStatus: widget.allergenCatalogStatus,
+              onRetryCatalog: widget.onRetryAllergens,
             ),
             SearchScanScreen(
               userProfile: widget.userProfile,
