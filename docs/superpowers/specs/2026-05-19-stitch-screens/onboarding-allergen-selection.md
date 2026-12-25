@@ -361,7 +361,7 @@ The app's prior 52 / 16 is a screen-local override and should be removed.
 
 Per Round 1 decision, onboarding becomes a two-step flow. Step 1 (this screen,
 allergen selection) is followed by **`onboarding-step-2-notifications.md`**
-(new spec — collects display name + requests notification permission). Progress
+(collects the display name; its notification block is removed until notifications exist, #682). Progress
 bar `value: 0.5` on step 1; `value: 1.0` on step 2. Step 2's "המשך" sets
 `hasCompletedOnboarding: true` and persists `displayName`.
 
