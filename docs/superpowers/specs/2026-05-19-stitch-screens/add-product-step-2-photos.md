@@ -244,6 +244,17 @@ Aligned: two photo-upload slots exist using `PhotoUploadCard` widgets; `_pickFro
 
 **Priority / quick wins:** Tile layout (S2-4 — change `Row` to `Column` so tiles are full-width) and button labels (S2-8/S2-9 — rename "דלג" to "חזרה", wire back navigation, add skip text link) are the highest-impact user-visible fixes. Tip copy (S2-5) is also quick.
 
+### 7.10 Photo storage (#648)
+
+§7.3 and §7.7 were written before the community-verification design (`docs/superpowers/specs/2026-12-24-community-verification-design.md`, D6). As implemented by #648:
+
+- **Bucket and columns.** The bucket is `product-photos`, not `product-images`. It is public (link-readable) and not listable; clients can only upload, one level deep into their own random folder (`<folder uuid>/<micros>.<ext>`, never the user id, #645), up to 100 photos per account per UTC day. The front photo goes to `products.image_url` and the label photo to `products.label_photo_path` (from #645), not `ingredients_image_url`. Both store the object path; the app turns it into the public URL. The database accepts only paths the caller uploaded (a `before insert` trigger on `products` and `product_revisions`).
+- **Upload timing.** Both photos upload one after the other on the step-4 submit (§7.3), before the product is saved. A failure keeps all input and saves nothing: step 4 shows a banner with "נסה שוב" / "שליחה בלי התמונה", and step 2 marks the failed tile with its own retry (§5). A photo already uploaded is not uploaded again on a retry.
+- **Source.** Each slot opens the camera or the gallery through the source sheet (S2-10, §7.6); on web the gallery opens directly.
+- **Size and metadata.** The front photo is picked at up to 1600 px and the label photo at up to 2400 px (so small ingredient print stays readable), JPEG quality 85. Metadata (EXIF/GPS) is stripped with `report_image_bytes.dart` before upload; the type and extension come from the bytes.
+- **Copy.** The label slot reads "רשימת רכיבים ותיבת אלרגנים" with the hint "צלמו מקרוב ובחדות את רשימת הרכיבים יחד עם תיבת האלרגנים"; the front slot's hint is "ודאו שהלוגו והשם ברורים". Under the tiles a grey note says "מוצר בלי ברקוד או בלי תמונה של התווית יישאר במצב "לא נבדק"."
+- **Stitch art.** None of these have Stitch art. They use existing components (`PhotoUploadCard`, the submit-error banner) and tokens (`uncheckedBackground` / `uncheckedText` for the note).
+
 ---
 
 ## Resolved cross-screen note
