@@ -1,5 +1,7 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'account_auth.dart';
+
 /// Thrown by [AuthService.ensureSession] when anonymous sign-in completes
 /// without an error but yields no user (e.g. anonymous sign-ins are disabled
 /// server-side, so the provider returns an empty `AuthResponse` instead of
@@ -27,8 +29,8 @@ class AuthSessionException implements Exception {
 /// [AuthService.ensureSession] has run.
 enum AuthSessionState { authenticated, anonymous, signedOut }
 
-/// Backend foundation for Supabase auth (issue #79) — **session + RLS only, no
-/// auth UI**.
+/// Backend foundation for Supabase auth (issue #79) — session + RLS, plus the
+/// email-code upgrade of step 3 below (#647, [AccountAuth]).
 ///
 /// The MVP keeps working without a logged-in user by bootstrapping an anonymous
 /// Supabase session on startup ([ensureSession]). That gives every install a
@@ -44,7 +46,7 @@ enum AuthSessionState { authenticated, anonymous, signedOut }
 ///   2. (follow-up) On first run with a session, upsert the local profile into
 ///      `profiles` keyed on [currentUserId], then read-through on later runs —
 ///      SharedPreferences becomes an offline cache.
-///   3. (follow-up, needs UI) Offer email/OTP upgrade. Because Supabase upgrades
+///   3. (#647, [requestCode] / [verifyCode]) Email-code upgrade. Because Supabase upgrades
 ///      an anonymous user **in place** (same `auth.users.id`), every row written
 ///      while anonymous survives the upgrade with no data migration.
 /// `is_admin` also moves here (server-trusted), replacing the client-mutable
@@ -71,7 +73,7 @@ enum AuthSessionState { authenticated, anonymous, signedOut }
 /// throws — let that propagate so the write is aborted and the caller can keep
 /// the item for retry rather than silently writing without a session.
 /// `CommunityReviewController.approve` / `.reject` are the first consumers.
-class AuthService {
+class AuthService implements AccountAuth {
   AuthService(this._client);
 
   final SupabaseClient _client;
@@ -99,6 +101,81 @@ class AuthService {
   /// state.
   Stream<AuthSessionState> get sessionState =>
       _auth.onAuthStateChange.map(authSessionStateFor);
+
+  @override
+  bool get isRegistered {
+    final user = currentUser;
+    return user != null && !user.isAnonymous;
+  }
+
+  @override
+  String? get registeredEmail => isRegistered ? currentUser!.email : null;
+
+  @override
+  Stream<void> get accountChanges => _auth.onAuthStateChange.map((_) {});
+
+  /// A new address upgrades the guest in place (an email change on the
+  /// anonymous user, same id); an address that already has an account gets a
+  /// sign-in code for that account, which never creates one.
+  @override
+  Future<CodeRequest> requestCode(String email) async {
+    final user = await ensureSession();
+    if (!user.isAnonymous) {
+      throw const AuthSessionException('already registered');
+    }
+    try {
+      await _auth.updateUser(UserAttributes(email: email));
+      return CodeRequest(email: email, route: CodeRoute.upgradeGuest);
+    } on AuthApiException catch (error) {
+      if (error.code != ErrorCode.emailExists.code) rethrow;
+    }
+    await _auth.signInWithOtp(email: email, shouldCreateUser: false);
+    return CodeRequest(email: email, route: CodeRoute.existingAccount);
+  }
+
+  @override
+  Future<void> resendCode(CodeRequest request) async {
+    switch (request.route) {
+      case CodeRoute.upgradeGuest:
+        await _auth.updateUser(UserAttributes(email: request.email));
+      case CodeRoute.existingAccount:
+        await _auth.signInWithOtp(
+          email: request.email,
+          shouldCreateUser: false,
+        );
+    }
+  }
+
+  @override
+  Future<void> verifyCode(CodeRequest request, String code) async {
+    final response = await _auth.verifyOTP(
+      email: request.email,
+      token: code,
+      type: request.route == CodeRoute.upgradeGuest
+          ? OtpType.emailChange
+          : OtpType.email,
+    );
+    final user = response.session?.user;
+    if (user == null || user.isAnonymous) {
+      throw const AuthSessionException(
+        'verification returned no registered session',
+      );
+    }
+  }
+
+  @override
+  Future<void> signOut() async {
+    try {
+      await _auth.signOut();
+    } on AuthException {
+      // The local session is already gone; server revocation is best effort.
+    }
+    try {
+      await ensureSession();
+    } catch (_) {
+      // A later privileged write retries the bootstrap (#175).
+    }
+  }
 
   /// Idempotently guarantees a session exists, signing in anonymously if not.
   ///
