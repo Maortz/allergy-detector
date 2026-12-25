@@ -1,5 +1,6 @@
 import 'package:app/e2e/e2e_app_services.dart';
 import 'package:app/main.dart';
+import 'package:app/screens/home_screen.dart';
 import 'package:app/screens/main_container.dart';
 import 'package:app/screens/onboarding_screen.dart';
 import 'package:flutter/material.dart';
@@ -64,6 +65,9 @@ final class E2eApp {
               .isNotEmpty,
       reason: 'app shell to finish loading',
     );
+    // The catalog loads in the background after onboarding (#692): wait until
+    // Home no longer shows its chip skeleton.
+    await pumpUntilGone(tester, find.byKey(HomeScreen.catalogLoadingKey));
     // Let the shell finish its first data loads (the Home skeleton waits for
     // the local scan history) and MaterialApp's 200 ms theme animation to the
     // saved appearance.
