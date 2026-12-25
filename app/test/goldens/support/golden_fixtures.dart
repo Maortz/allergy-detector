@@ -29,6 +29,18 @@ abstract final class GoldenFixtures {
       Allergen(id: 'a-sesame', nameHe: 'שומשום', nameEn: 'Sesame');
   static const Allergen fish =
       Allergen(id: 'a-fish', nameHe: 'דגים', nameEn: 'Fish');
+  static const Allergen crustaceans =
+      Allergen(id: 'a-crustaceans', nameHe: 'סרטנאים', nameEn: 'Crustaceans');
+  static const Allergen molluscs =
+      Allergen(id: 'a-molluscs', nameHe: 'רכיכות', nameEn: 'Molluscs');
+  static const Allergen mustard =
+      Allergen(id: 'a-mustard', nameHe: 'חרדל', nameEn: 'Mustard');
+  static const Allergen celery =
+      Allergen(id: 'a-celery', nameHe: 'סלרי', nameEn: 'Celery');
+  static const Allergen lupin =
+      Allergen(id: 'a-lupin', nameHe: 'תורמוס', nameEn: 'Lupin');
+  static const Allergen sulphites =
+      Allergen(id: 'a-sulphites', nameHe: 'סולפיטים', nameEn: 'Sulphites');
 
   static const List<Allergen> catalog = <Allergen>[
     gluten,
@@ -39,6 +51,12 @@ abstract final class GoldenFixtures {
     soy,
     sesame,
     fish,
+    crustaceans,
+    molluscs,
+    mustard,
+    celery,
+    lupin,
+    sulphites,
   ];
 
   /// Onboarding starts with nothing selected.
