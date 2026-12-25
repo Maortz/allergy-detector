@@ -11,7 +11,7 @@ https://app.supabase.com/project/fxtdpzdzdiseabxteokd
 2. Filter by `resolved = false` to see open reports
 3. Sort by `submitted_at` to see newest first
 
-Access: `feedback_reports` has row level security (issue #607). The app can file reports but cannot read, change or delete them; through the API only admins (`profiles.is_admin`) can. The dashboard's Table Editor and SQL editor bypass RLS, so triage here works as before.
+Access: `feedback_reports` has row level security (issue #607). The app can file reports but cannot read, change or delete them; through the API only admins (`profiles.is_admin`) can. The dashboard's Table Editor and SQL editor bypass RLS, so triage here works as before. A client can set only the product, type, message and image of a new report: `id`, `submitted_at` and `resolved` always start at their defaults (issue #613), so a new report is always open and dated when it arrived.
 
 ### Resolving a Report
 1. Open the report row

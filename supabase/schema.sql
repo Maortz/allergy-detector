@@ -618,6 +618,17 @@ create policy "feedback_reports_admin_update" on feedback_reports
 create policy "feedback_reports_admin_delete" on feedback_reports
   for delete using (public.is_admin());
 
+-- Client inserts are limited to the report's own columns (issue #613). The
+-- insert policy above is `with check (true)` and RLS cannot restrict columns,
+-- so a column grant keeps clients from setting resolved, submitted_at or id:
+-- those always take their defaults. The four columns are what FeedbackService
+-- sends (image_path stays checked by feedback_reports_guard_image_path below).
+-- A column added later is not client-insertable until it is added here.
+-- Migration: supabase/migrations/20261225000000_restrict_feedback_reports_insert_columns.sql (issue #613).
+revoke insert on public.feedback_reports from anon, authenticated;
+grant insert (product_id, type, message, image_path)
+  on public.feedback_reports to anon, authenticated;
+
 -- ---------------------------------------------------------------------------
 -- Anonymous user retention policy (issue #172).
 --
