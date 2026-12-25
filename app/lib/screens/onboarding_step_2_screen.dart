@@ -1,8 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:permission_handler/permission_handler.dart';
 import '../core/app_keys.dart';
 import '../models/user_profile.dart';
-import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_typography.dart';
 import '../widgets/e2e_target.dart';
@@ -23,7 +21,6 @@ class OnboardingStep2Screen extends StatefulWidget {
 
 class _OnboardingStep2ScreenState extends State<OnboardingStep2Screen> {
   late TextEditingController _nameController;
-  bool _notifGranted = false;
 
   @override
   void initState() {
@@ -41,11 +38,6 @@ class _OnboardingStep2ScreenState extends State<OnboardingStep2Screen> {
   }
 
   bool get _canSubmit => _nameController.text.trim().isNotEmpty;
-
-  Future<void> _requestNotifications() async {
-    final status = await Permission.notification.request();
-    if (status.isGranted) setState(() => _notifGranted = true);
-  }
 
   void _complete() {
     final updated = widget.userProfile.copyWith(
@@ -202,97 +194,11 @@ class _OnboardingStep2ScreenState extends State<OnboardingStep2Screen> {
                 ),
               ),
 
-              // 5. Notification block
-              Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  AppSpacing.margin,
-                  AppSpacing.lg,
-                  AppSpacing.margin,
-                  0,
-                ),
-                child: Container(
-                  decoration: BoxDecoration(
-                    color: cs.surfaceContainerLowest,
-                    borderRadius: BorderRadius.circular(12),
-                    boxShadow: [
-                      BoxShadow(
-                        color: cs.shadow.withValues(alpha: 0.08),
-                        blurRadius: 4,
-                        offset: const Offset(0, 2),
-                      ),
-                    ],
-                  ),
-                  padding: const EdgeInsets.all(AppSpacing.md),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.center,
-                    children: [
-                      Icon(
-                        Icons.notifications_active,
-                        size: 32,
-                        color: cs.primary,
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        'התראות חכמות',
-                        style: AppTypography.labelBold.copyWith(
-                          color: cs.onSurface,
-                        ),
-                        textAlign: TextAlign.center,
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        'קבל התראות כשמצאנו מוצר חדש שעלול לסכן אותך.',
-                        style: AppTypography.bodyMd.copyWith(
-                          color: cs.onSurfaceVariant,
-                        ),
-                        textAlign: TextAlign.center,
-                        maxLines: 2,
-                      ),
-                      const SizedBox(height: 12),
-                      if (_notifGranted)
-                        OutlinedButton.icon(
-                          onPressed: null,
-                          icon: const Icon(Icons.check_circle, size: 18),
-                          label: const Text('אושר'),
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: context.colors.safeText,
-                            backgroundColor: context.colors.safeBackground,
-                            side: BorderSide(
-                              color: context.colors.safeText,
-                              width: 1.5,
-                            ),
-                            minimumSize: const Size(double.infinity, 40),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                          ),
-                        )
-                      else
-                        OutlinedButton.icon(
-                          onPressed: _requestNotifications,
-                          icon: const Icon(Icons.notifications_none, size: 18),
-                          label: const Text('אפשר התראות'),
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: cs.primary,
-                            side: BorderSide(
-                              color: cs.primary,
-                              width: 1.5,
-                            ),
-                            minimumSize: const Size(double.infinity, 40),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-              ),
-
-              // 6. Spacer
+              // No notification block until the app can send notifications (#682).
+              // 5. Spacer
               const SizedBox(height: AppSpacing.lg),
 
-              // 7. "סיים" CTA
+              // 6. "סיים" CTA
               Padding(
                 padding: const EdgeInsets.all(AppSpacing.margin),
                 child: SizedBox(

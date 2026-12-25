@@ -1,12 +1,13 @@
-# Onboarding — Step 2 (Name + Notifications)
+# Onboarding — Step 2 (Name; notifications removed, #682)
 Stitch screen: *(no Stitch screen — derived spec per `onboarding-allergen-selection §7.4` resolution)*
 Maps to: `app/lib/screens/onboarding_step_2_screen.dart` (new file)
 
 ## 1. Purpose & context
 
 Step 2 of the 2-step onboarding flow. Step 1 (`onboarding-allergen-selection`)
-captured the user's allergen profile; step 2 collects the user's display name
-and optionally requests notification permission. On completion this screen
+captured the user's allergen profile; step 2 collects the user's display name.
+It used to request notification permission. That block is removed until the
+app can send notifications (#682). On completion this screen
 sets `UserProfile.hasCompletedOnboarding = true`, persists `displayName`, and
 hands off to `MainContainer`.
 
@@ -25,7 +26,7 @@ Single `Scaffold` body, `Directionality(textDirection: TextDirection.rtl)`,
 | Progress row | ~24 pt | "שלב 2 מתוך 2" · "100% הושלם" |
 | Linear progress bar | 6 pt | 100 % fill, `AppColors.primary` |
 | Name field | ~80 pt | Label "מה השם שלך?" + `TextField` |
-| Notification block | ~140 pt | Icon + heading + body + outlined "אפשר התראות" button |
+| ~~Notification block~~ | — | Removed (#682), see §4.2 |
 | Spacer | flex | — |
 | Continue button | 48 pt | "סיים" — full-width primary |
 
@@ -40,7 +41,7 @@ Background: `AppColors.background` `#F9FAFB`. Horizontal margins: 16 pt.
 | 3 | Step-counter row | Mirrors step 1 §4.3 with values "שלב 2 מתוך 2" / "100% הושלם" |
 | 4 | Linear progress bar | `LinearProgressIndicator(value: 1.0)`, height 6 pt |
 | 5 | Name `TextField` | Standard outlined input |
-| 6 | Notification request block | Screen-specific (§4.3) |
+| 6 | ~~Notification request block~~ | Removed (#682) |
 | 7 | Primary CTA "סיים" | see `_components-glossary.md#primary-button` |
 
 ## 4. Sub-components / element design
@@ -59,17 +60,13 @@ Background: `AppColors.background` `#F9FAFB`. Horizontal margins: 16 pt.
 
 ### 4.2 Notification request block
 
-- Container: `#FFFFFF` bg, `BorderRadius.circular(12)`, padding 16 pt, subtle drop-shadow.
-- Internal `Column(crossAxisAlignment: CrossAxisAlignment.center)`:
-  - Icon: `Icons.notifications_active`, 32 pt, `#00478D`.
-  - Gap 8 pt.
-  - Heading: "התראות חכמות" — Inter SemiBold 14 pt, `#1F2937`, `TextAlign.center`.
-  - Gap 4 pt.
-  - Body: "קבל התראות כשמצאנו מוצר חדש שעלול לסכן אותך." — Inter Regular 13 pt, `#6B7280`, `TextAlign.center`, max 2 lines.
-  - Gap 12 pt.
-  - Outlined button "אפשר התראות": full-width-min-content, height 40 pt, `BorderRadius.circular(8)`, border 1.5 pt `#00478D`, label Inter SemiBold 13 pt `#00478D`, icon `Icons.notifications_none` leading 18 pt `#00478D`. Tapping triggers the OS notification-permission prompt via `permission_handler`.
-  - After grant (or any user response): button enters a "אופשר" success state (background `#DCFCE7`, border `#16A34A`, icon `Icons.check_circle` `#16A34A`, label `#15803D`). Reversible only via OS settings.
-- The notification step is **optional** — declining (denying the OS prompt) does not block "סיים".
+**Removed (#682).** The app has no notification delivery (no push or
+local-notification package, no `POST_NOTIFICATIONS` on Android). A block
+promising alerts about risky products was a safety promise the app could not
+keep. The icon, "התראות חכמות", the body text and "אפשר התראות" are not
+rendered, and no permission is requested. The Stitch art (`7142e1d9…`) still
+shows the block; this spec overrides it. Bring the block back only together
+with working notification delivery, in a new issue.
 
 ### 4.3 Primary CTA
 
@@ -83,9 +80,6 @@ Background: `AppColors.background` `#F9FAFB`. Horizontal margins: 16 pt.
 |---|---|---|
 | Empty name (initial) | Screen mount | "סיים" disabled (`#D1D5DB` bg, `#9CA3AF` text) |
 | Name typed | User types ≥1 non-whitespace char | "סיים" enabled (`#00478D` bg) |
-| Notification button tapped | User taps "אפשר התראות" | OS permission dialog appears |
-| Notification granted | User accepts | Button transitions to "אופשר" success state |
-| Notification denied | User denies | Button reverts to default; no error shown; "סיים" still enabled |
 | "סיים" tapped (valid) | User submits | `UserProfile.copyWith(displayName, hasCompletedOnboarding: true)` → `onProfileUpdated` → `AppShell` rebuild → `MainContainer` |
 | Back / ✕ | User taps `cancel` | Pops back to step 1 (allergen selection); profile state preserved |
 
@@ -103,7 +97,6 @@ OnboardingStep2Screen({
 ### 6.2 Local state
 
 - `late TextEditingController _nameController;` (initialised to `userProfile.displayName ?? ''`).
-- `NotificationPermissionStatus _notifStatus = .notRequested;` — drives notification button visual.
 
 ### 6.3 Completion side-effects
 
@@ -126,9 +119,7 @@ OnboardingStep2Screen({
 
 ### 6.5 Permission package
 
-Use `permission_handler` to request `Permission.notification`. On web, the
-package is a no-op — the screen behaves identically but the button remains in
-its default state (no OS dialog appears).
+None. Step 2 requests no permission (#682).
 
 ## 7. Open questions / design-vs-app deltas
 
@@ -137,7 +128,7 @@ This spec is derived from `onboarding-allergen-selection §7.4` resolution
 ("implement step 2"). No Stitch screen exists for this step. Visual choices
 mirror step 1's design system (brand header, progress bar, primary button).
 
-### 7.2 Notification provider — out of scope
-The actual notification delivery (FCM / APNs setup) is out of scope for these
-specs. This screen only requests permission; the back-end push pipeline lands
-in a separate spec.
+### 7.2 Notifications — removed until delivery exists (#682)
+Step 2 shows no notification block (§4.2). The Settings → העדפות אפליקציה
+notification switches stay disabled with "הודעות יהיו זמינות בקרוב" (#259).
+Building notifications is a separate, future spec.
