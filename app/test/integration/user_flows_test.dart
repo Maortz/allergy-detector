@@ -176,6 +176,7 @@ void main() {
         allergens: [
           ProductAllergen(allergenId: '1', allergenNameHe: 'גלוטן', severity: 'contains'),
         ],
+        verified: true,
       );
 
       await tester.pumpWidget(
@@ -341,6 +342,7 @@ void main() {
         allergens: [
           ProductAllergen(allergenId: '1', allergenNameHe: 'גלוטן', severity: 'contains'),
         ],
+        verified: true,
       );
 
       await tester.pumpWidget(

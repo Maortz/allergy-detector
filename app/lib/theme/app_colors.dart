@@ -198,6 +198,8 @@ class AppColorsExt extends ThemeExtension<AppColorsExt> {
     required this.cautionHighlight,
     required this.avoidBackground,
     required this.avoidText,
+    required this.uncheckedBackground,
+    required this.uncheckedText,
     required this.avoid,
     required this.onAvoid,
     required this.success,
@@ -235,6 +237,14 @@ class AppColorsExt extends ThemeExtension<AppColorsExt> {
   final Color cautionHighlight;
   final Color avoidBackground;
   final Color avoidText;
+
+  /// Grey pair for a product nobody has checked: the 'לא נבדק' pill and its
+  /// text (#640). Not a warning colour and never green.
+  final Color uncheckedBackground;
+
+  /// Text and icon colour of the grey unchecked pair (#640); see
+  /// [uncheckedBackground].
+  final Color uncheckedText;
   final Color avoid;
   final Color onAvoid;
   final Color success;
@@ -281,6 +291,8 @@ class AppColorsExt extends ThemeExtension<AppColorsExt> {
     cautionHighlight: Color(0xFFCA8A04),
     avoidBackground: Color(0xFFFCE8E6),
     avoidText: Color(0xFFC5221F),
+    uncheckedBackground: Color(0xFFF1F3F4),
+    uncheckedText: Color(0xFF5F6368),
     avoid: Color(0xFFDC2626),
     onAvoid: Color(0xFFFFFFFF),
     success: Color(0xFF0D9488),
@@ -319,6 +331,8 @@ class AppColorsExt extends ThemeExtension<AppColorsExt> {
     cautionHighlight: Color(0xFFFCD34D),
     avoidBackground: Color(0xFF3B0F0A),
     avoidText: Color(0xFFF2897F),
+    uncheckedBackground: Color(0xFF2A2D30),
+    uncheckedText: Color(0xFFBDC1C6),
     avoid: Color(0xFFEF4444),
     // Dark ink on the red fill (WCAG AA 5.1:1, #453); M3 dark "on" roles are dark.
     onAvoid: Color(0xFF0C0F11),
@@ -362,6 +376,8 @@ class AppColorsExt extends ThemeExtension<AppColorsExt> {
     Color? cautionHighlight,
     Color? avoidBackground,
     Color? avoidText,
+    Color? uncheckedBackground,
+    Color? uncheckedText,
     Color? avoid,
     Color? onAvoid,
     Color? success,
@@ -400,6 +416,8 @@ class AppColorsExt extends ThemeExtension<AppColorsExt> {
       cautionHighlight: cautionHighlight ?? this.cautionHighlight,
       avoidBackground: avoidBackground ?? this.avoidBackground,
       avoidText: avoidText ?? this.avoidText,
+      uncheckedBackground: uncheckedBackground ?? this.uncheckedBackground,
+      uncheckedText: uncheckedText ?? this.uncheckedText,
       avoid: avoid ?? this.avoid,
       onAvoid: onAvoid ?? this.onAvoid,
       success: success ?? this.success,
@@ -447,6 +465,9 @@ class AppColorsExt extends ThemeExtension<AppColorsExt> {
           Color.lerp(cautionHighlight, other.cautionHighlight, t)!,
       avoidBackground: Color.lerp(avoidBackground, other.avoidBackground, t)!,
       avoidText: Color.lerp(avoidText, other.avoidText, t)!,
+      uncheckedBackground:
+          Color.lerp(uncheckedBackground, other.uncheckedBackground, t)!,
+      uncheckedText: Color.lerp(uncheckedText, other.uncheckedText, t)!,
       avoid: Color.lerp(avoid, other.avoid, t)!,
       onAvoid: Color.lerp(onAvoid, other.onAvoid, t)!,
       success: Color.lerp(success, other.success, t)!,

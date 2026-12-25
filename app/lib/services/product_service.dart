@@ -148,6 +148,9 @@ class ProductService {
       isKosher: product['is_kosher'] as bool? ?? false,
       isArchived: product['is_archived'] as bool? ?? false,
       allergens: [],
+      // A new product is never checked (#640). The RPC row does not return
+      // `verified`, so it is set here rather than read.
+      verified: false,
     );
   }
 

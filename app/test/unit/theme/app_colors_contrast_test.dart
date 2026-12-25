@@ -32,6 +32,21 @@ void main() {
       background: (cs, c) => c.avoidBackground,
     ),
     _TokenPair(
+      'uncheckedText on uncheckedBackground (unchecked status pill, #640)',
+      text: (cs, c) => c.uncheckedText,
+      background: (cs, c) => c.uncheckedBackground,
+    ),
+    _TokenPair(
+      'uncheckedText on surface (product-details unchecked note, #640)',
+      text: (cs, c) => c.uncheckedText,
+      background: (cs, c) => cs.surface,
+    ),
+    _TokenPair(
+      'uncheckedText on surfaceContainerLow (product card row text, #640)',
+      text: (cs, c) => c.uncheckedText,
+      background: (cs, c) => cs.surfaceContainerLow,
+    ),
+    _TokenPair(
       'avoidText on surfaceContainerHighest (destructive dialog action)',
       text: (cs, c) => c.avoidText,
       background: (cs, c) => cs.surfaceContainerHighest,
@@ -99,6 +114,21 @@ void main() {
       'cautionText on surface (product-details caution status text)',
       text: (cs, c) => c.cautionText,
       background: (cs, c) => cs.surface,
+    ),
+    _TokenPair(
+      'uncheckedText on uncheckedBackground (unchecked status pill, #640)',
+      text: (cs, c) => c.uncheckedText,
+      background: (cs, c) => c.uncheckedBackground,
+    ),
+    _TokenPair(
+      'uncheckedText on surface (product-details unchecked note, #640)',
+      text: (cs, c) => c.uncheckedText,
+      background: (cs, c) => cs.surface,
+    ),
+    _TokenPair(
+      'uncheckedText on surfaceContainerLow (product card row text, #640)',
+      text: (cs, c) => c.uncheckedText,
+      background: (cs, c) => cs.surfaceContainerLow,
     ),
     _TokenPair(
       'onPrimary on primary (community-hub help card)',

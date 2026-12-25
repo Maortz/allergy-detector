@@ -181,7 +181,7 @@ Suite B (#433): search, scan and the allergen status computation. Every status a
 | SRC-02 | `peanutMilkShowAll` | Latin (`Crunchy Bites`) and mixed queries find the bidi product; name verbatim, RTL, English brand shown, no overflow | run |
 | SRC-03 | `peanutMilk` | `לא נמצאו תוצאות` + `נסה מילת חיפוש אחרת או סרוק ברקוד` + `search_off` (§5.3) | run |
 | SRC-04 | `peanutMilk` | Query `שו`: Safe + Caution listed, Avoid hidden (default filter) | run |
-| SRC-05 | `peanutMilkShowAll` | Query `שו`: Safe, Caution and Avoid listed; the three tokens are distinct | run |
+| SRC-05 | `peanutMilkShowAll` | Query `שו`: Safe, Caution and Avoid listed; the status tokens are distinct | run |
 | SRC-06 | `safeOnly` | Query `שו`: only Safe listed | run |
 | SRC-07 | `peanutMilkShowAll` | Safe pill (`בטוח`, `ללא אלרגנים עבורך`, green tokens); `אלרגנים שנבדקו` with blue peanut + milk chips (product-details-safe) | run |
 | SRC-08 | `peanutMilkShowAll` | Caution pill (`זהירות`, `עלול להכיל אלרגנים`, amber tokens); amber milk chips; milk highlighted bold amber in ingredients (product-details-caution) | run |
@@ -195,6 +195,7 @@ Suite B (#433): search, scan and the allergen status computation. Every status a
 | SRC-13 (row placeholder) | `peanutMilkShowAll` | Image-less row thumbnail is `Icons.fastfood` (glossary `#product-row`) | skipped → #499 |
 | SRC-14 | `peanutMilk`, backend down | A fresh cached query (`mayContainMilk`) still shows its row as Caution (label + colour, so a lost allergen link fails), the `מצב לא מקוון - מציג תוצאות שמורות` banner, no error state | run |
 | SRC-15 | `peanutMilk`, backend down, clock + 31 min | Stale cache (`mayContainMilk`): `שגיאה בטעינת תוצאות` + `נסה שוב`, no rows; after `comeBack` + retry the rows load | run |
+| SRC-16 | `peanutMilkShowAll` | Unverified product (`unverified`): row and details show the grey `לא נבדק` pill (`uncheckedText` / `uncheckedBackground`) with `המידע עוד לא אומת. בדקו את התווית`; no `אלרגנים שנבדקו`; no `בטוח` anywhere (#640) | run |
 | SCN-01 | `peanutMilk` | Injected known barcode opens the product; it appears under `נסרק לאחרונה` (search-scan §7.4) | run |
 | SCN-01 (status) | `peanutMilk` | Scanned contains-peanut product is Avoid on details and in the recent-scan card | run |
 | SCN-02 | `peanutMilk` | Unknown barcode: the not-found sheet shows the barcode, `הוספת המוצר` and `סריקה נוספת` (search-scan §7.9, #643), never the lookup-error `שגיאה בחיפוש מוצר`; `הוספת המוצר` opens the wizard with the barcode filled in; ✕ returns to the Scan tab with no dialog; a repeat scan shows the sheet again and `סריקה נוספת` closes it; recent scans stay empty | run |

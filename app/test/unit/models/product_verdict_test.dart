@@ -15,11 +15,46 @@ void main() {
     test('safe when no selected allergen matches', () {
       final p = Product(id: 'p', nameHe: 'חלווה', allergens: [
         _a('sesame', 'שומשום', 'contains'),
-      ]);
+      ], verified: true);
       final v = profile.verdictFor(p);
       expect(v.status, AllergenStatus.safe);
       expect(v.matchedAllergenNameHe, isNull);
       expect(v.contextualText, 'בטוח לצריכה');
+    });
+
+    test('unchecked when no selected allergen matches and nobody checked it '
+        '(#640)', () {
+      final p = Product(id: 'p', nameHe: 'חלווה', allergens: [
+        _a('sesame', 'שומשום', 'contains'),
+      ]);
+      final v = profile.verdictFor(p);
+      expect(v.status, AllergenStatus.unchecked);
+      expect(v.matchedAllergenNameHe, isNull);
+      expect(v.contextualText, 'המידע עוד לא אומת');
+      expect(v.contextualText, isNot(contains('בטוח')));
+    });
+
+    test('warnings never depend on checking (#640)', () {
+      for (final verified in [true, false]) {
+        final avoid = Product(id: 'p', nameHe: 'x', allergens: [
+          _a('peanut', 'בוטנים', 'contains'),
+        ], verified: verified);
+        final caution = Product(id: 'p', nameHe: 'x', allergens: [
+          _a('milk', 'חלב', 'may_contain'),
+        ], verified: verified);
+        expect(profile.verdictFor(avoid).status, AllergenStatus.avoid);
+        expect(profile.verdictFor(caution).status, AllergenStatus.caution);
+      }
+    });
+
+    test('with no allergens selected, only a checked product is safe (#640)',
+        () {
+      const empty = UserProfile();
+      expect(empty.statusFor(const Product(id: 'p', nameHe: 'x')),
+          AllergenStatus.unchecked);
+      expect(
+          empty.statusFor(const Product(id: 'p', nameHe: 'x', verified: true)),
+          AllergenStatus.safe);
     });
 
     test('avoid names the contained allergen', () {
@@ -73,14 +108,17 @@ void main() {
     });
 
     test('statusFor agrees with verdictFor', () {
-      for (final allergens in [
-        <ProductAllergen>[],
-        [_a('peanut', 'בוטנים', 'contains')],
-        [_a('milk', 'חלב', 'may_contain')],
-        [_a('sesame', 'שומשום', 'contains')],
-      ]) {
-        final p = Product(id: 'p', nameHe: 'x', allergens: allergens);
-        expect(profile.statusFor(p), profile.verdictFor(p).status);
+      for (final verified in [true, false]) {
+        for (final allergens in [
+          <ProductAllergen>[],
+          [_a('peanut', 'בוטנים', 'contains')],
+          [_a('milk', 'חלב', 'may_contain')],
+          [_a('sesame', 'שומשום', 'contains')],
+        ]) {
+          final p = Product(
+              id: 'p', nameHe: 'x', allergens: allergens, verified: verified);
+          expect(profile.statusFor(p), profile.verdictFor(p).status);
+        }
       }
     });
   });
@@ -90,6 +128,15 @@ void main() {
       const v = ProductVerdict.safe();
       expect(v.status, AllergenStatus.safe);
       expect(v.matchedAllergenNameHe, isNull);
+    });
+
+    test('const unchecked carries no allergen (#640)', () {
+      const v = ProductVerdict.unchecked();
+      expect(v.status, AllergenStatus.unchecked);
+      expect(v.matchedAllergenNameHe, isNull);
+      expect(ProductVerdict.uncheckedLabel, 'לא נבדק');
+      expect(ProductVerdict.uncheckedPageNote,
+          'המידע עוד לא אומת. בדקו את התווית');
     });
   });
 }

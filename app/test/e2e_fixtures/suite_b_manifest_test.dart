@@ -23,7 +23,7 @@ void main() {
 
     test('every Suite B case has at least one shot', () {
       expect(SuiteBShots.all.map((s) => s.caseId).toSet(), {
-        for (var i = 1; i <= 15; i++) 'SRC-${i.toString().padLeft(2, '0')}',
+        for (var i = 1; i <= 16; i++) 'SRC-${i.toString().padLeft(2, '0')}',
         'SCN-01', 'SCN-02', 'SCN-03', //
         'DET-01', 'DET-02',
       });
@@ -57,7 +57,7 @@ void main() {
           for (final p in SuiteBQueries.statusMixFixtures)
             p.expectedWithPeanutMilk,
         },
-        FixtureStatus.values.toSet(),
+        {FixtureStatus.safe, FixtureStatus.caution, FixtureStatus.avoid},
       );
       expect(
         E2eBaseSeed.productNames

@@ -199,6 +199,7 @@ void main() {
               severity: 'contains',
             ),
           ],
+          verified: true,
         );
         await tester.pumpWidget(createWidgetUnderTest(
           product: safeProduct,
@@ -212,6 +213,76 @@ void main() {
         expect(find.text('ללא אלרגנים עבורך'), findsOneWidget);
         // Old merged label must be gone.
         expect(find.text('✓ בטוח - ללא אלרגנים עבורך'), findsNothing);
+      });
+
+      testWidgets('unchecked: grey pill "לא נבדק" + label note, never "בטוח" '
+          '(#640)', (tester) async {
+        final unchecked = Product(
+          id: 'test-1',
+          nameHe: 'מוצר שלא נבדק',
+          allergens: [
+            ProductAllergen(
+              allergenId: '99',
+              allergenNameHe: 'אלרגן אחר',
+              severity: 'contains',
+            ),
+          ],
+        );
+        await tester.pumpWidget(createWidgetUnderTest(
+          product: unchecked,
+          profile: const UserProfile(
+            selectedAllergenIds: {},
+            hasCompletedOnboarding: true,
+          ),
+        ));
+
+        final colors = AppColorsExt.light();
+        const note = 'המידע עוד לא אומת. בדקו את התווית';
+        expect(find.byKey(const ValueKey<String>('product.status.unchecked')),
+            findsOneWidget);
+        expect(find.text('לא נבדק'), findsOneWidget);
+        expect(find.text(note), findsOneWidget);
+        expect(find.byIcon(Icons.help), findsOneWidget);
+        expect(find.textContaining('בטוח'), findsNothing);
+        expect(tester.widget<Text>(find.text('לא נבדק')).style!.color,
+            colors.uncheckedText);
+        expect(tester.widget<Text>(find.text(note)).style!.color,
+            colors.uncheckedText);
+      });
+
+      testWidgets('unchecked note wraps at 320 dp without overflow (#640)',
+          (tester) async {
+        tester.view.physicalSize = const Size(320, 915);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.reset);
+        await tester.pumpWidget(createWidgetUnderTest(
+          product: TestFixtures.createProduct(),
+          profile: const UserProfile(hasCompletedOnboarding: true),
+        ));
+
+        expect(tester.takeException(), isNull);
+        final rect =
+            tester.getRect(find.text('המידע עוד לא אומת. בדקו את התווית'));
+        expect(rect.left, greaterThanOrEqualTo(0));
+        expect(rect.right, lessThanOrEqualTo(320));
+      });
+
+      testWidgets('an unverified caution product still shows "זהירות" (#640)',
+          (tester) async {
+        final cautionProduct = Product(
+          id: 'test-2',
+          nameHe: 'מוצר בדיקה',
+          allergens: [
+            ProductAllergen(
+              allergenId: '1',
+              allergenNameHe: 'גלוטן',
+              severity: 'may_contain',
+            ),
+          ],
+        );
+        await tester.pumpWidget(createWidgetUnderTest(product: cautionProduct));
+        expect(find.text('זהירות'), findsOneWidget);
+        expect(find.text('לא נבדק'), findsNothing);
       });
     });
 
@@ -309,6 +380,7 @@ void main() {
               severity: 'contains',
             ),
           ],
+          verified: true,
         );
         await tester.pumpWidget(createWidgetUnderTest(
           product: safeProduct,
@@ -336,6 +408,7 @@ void main() {
               severity: 'may_contain',
             ),
           ],
+          verified: true,
         );
         await tester.pumpWidget(createWidgetUnderTest(
           product: cautionProduct,
@@ -364,6 +437,44 @@ void main() {
           allergenCatalog: TestFixtures.sampleAllergens,
         ));
 
+        expect(find.text('אלרגנים שנבדקו'), findsNothing);
+      });
+
+      testWidgets('section is hidden on an unchecked product (#640)',
+          (tester) async {
+        await tester.pumpWidget(createWidgetUnderTest(
+          product: TestFixtures.createProduct(),
+          profile: const UserProfile(
+            selectedAllergenIds: {'3', '4'},
+            hasCompletedOnboarding: true,
+          ),
+          allergenCatalog: TestFixtures.sampleAllergens,
+        ));
+        expect(find.text('אלרגנים שנבדקו'), findsNothing);
+      });
+
+      testWidgets('section is hidden on an unchecked caution product (#640)',
+          (tester) async {
+        final cautionProduct = Product(
+          id: 'p-caution-unchecked',
+          nameHe: 'מוצר',
+          allergens: [
+            ProductAllergen(
+              allergenId: '3',
+              allergenNameHe: 'ביצים',
+              severity: 'may_contain',
+            ),
+          ],
+        );
+        await tester.pumpWidget(createWidgetUnderTest(
+          product: cautionProduct,
+          profile: const UserProfile(
+            selectedAllergenIds: {'3'},
+            hasCompletedOnboarding: true,
+          ),
+          allergenCatalog: TestFixtures.sampleAllergens,
+        ));
+        expect(find.text('זהירות'), findsOneWidget);
         expect(find.text('אלרגנים שנבדקו'), findsNothing);
       });
     });

@@ -87,6 +87,7 @@ void main() {
       expect(level.allows(AllergenStatus.safe), true);
       expect(level.allows(AllergenStatus.caution), true);
       expect(level.allows(AllergenStatus.avoid), true);
+      expect(level.allows(AllergenStatus.unchecked), true);
     });
 
     test('cautionAndAbove admits safe + caution; rejects avoid', () {
@@ -94,13 +95,15 @@ void main() {
       expect(level.allows(AllergenStatus.safe), true);
       expect(level.allows(AllergenStatus.caution), true);
       expect(level.allows(AllergenStatus.avoid), false);
+      expect(level.allows(AllergenStatus.unchecked), true);
     });
 
-    test('safeOnly admits only safe', () {
+    test('safeOnly admits only safe (hides unchecked, #640)', () {
       const level = ProductFilterLevel.safeOnly;
       expect(level.allows(AllergenStatus.safe), true);
       expect(level.allows(AllergenStatus.caution), false);
       expect(level.allows(AllergenStatus.avoid), false);
+      expect(level.allows(AllergenStatus.unchecked), false);
     });
   });
 }
