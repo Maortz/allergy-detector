@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:app/widgets/status_badge.dart';
 import 'package:app/models/allergen.dart';
+import 'package:app/theme/app_colors.dart';
 
 void main() {
   group('StatusBadge', () {
@@ -55,6 +56,27 @@ void main() {
 
       expect(find.text('בטוח'), findsOneWidget);
       expect(find.byIcon(Icons.check_circle), findsNothing);
+    });
+
+    testWidgets('displays grey "לא נבדק" with help icon for unchecked (#640)',
+        (tester) async {
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(body: StatusBadge(status: AllergenStatus.unchecked)),
+        ),
+      );
+
+      final colors = AppColorsExt.light();
+      expect(find.text('לא נבדק'), findsOneWidget);
+      expect(find.byIcon(Icons.help), findsOneWidget);
+      expect(find.textContaining('בטוח'), findsNothing);
+      expect(tester.widget<Text>(find.text('לא נבדק')).style!.color,
+          colors.uncheckedText);
+      final box = tester.widget<Container>(find
+          .ancestor(of: find.text('לא נבדק'), matching: find.byType(Container))
+          .first);
+      expect((box.decoration! as BoxDecoration).color,
+          colors.uncheckedBackground);
     });
   });
 }

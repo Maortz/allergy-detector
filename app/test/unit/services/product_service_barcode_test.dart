@@ -179,14 +179,15 @@ void main() {
       expect(product.allergenIds, ['peanut', 'milk']);
     });
 
-    test('a scanned product is Avoid / Caution / Safe against the profile',
+    test('a scanned product is Avoid / Caution / Unchecked against the profile',
         () async {
       final product = await _scan([_peanutRow, _milkMayContainRow]);
 
       expect(_statusFor({'peanut'}, product), AllergenStatus.avoid);
       expect(_statusFor({'milk'}, product), AllergenStatus.caution);
       expect(_statusFor({'peanut', 'milk'}, product), AllergenStatus.avoid);
-      expect(_statusFor({'sesame'}, product), AllergenStatus.safe);
+      // The row has no verified column, so no match is "not checked" (#640).
+      expect(_statusFor({'sesame'}, product), AllergenStatus.unchecked);
     });
 
     test('an allergen listed as both contains and may_contain stays Avoid',

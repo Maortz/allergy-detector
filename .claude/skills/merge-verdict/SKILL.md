@@ -8,7 +8,7 @@ description: >
   for every PR; then, for review-passing PRs lacking a green CI run, re-runs the
   failed or cancelled CI jobs (an empty commit only when no re-run is possible);
   finally auto-merges at most one pipeline PR that has stayed READY through a
-  60-minute quiet window. Never approves.
+  30-minute quiet window. Never approves.
 ---
 
 # Merge Verdict
@@ -337,9 +337,11 @@ Verdict bodies:
 The maintainer approved auto-merge on 2026-12-10, with a quiet window so they
 can step in before a merge. Settings:
 
-- `QUIET_MINUTES = 60` — how long a PR must stay READY, untouched, before it
-  merges. The maintainer may lower it (or set it to 0) once auto-merge has
-  proven itself; change only this value.
+- `QUIET_MINUTES = 30` (maintainer, 2026-12-25; it was 60) — how long a PR must
+  stay READY, untouched, before it merges. The maintainer may lower it (or set
+  it to 0). When it changes, also set the quiet-window `MAX` in
+  `.claude/skills/agent-pipeline/SKILL.md` to 5 minutes more, or the pipeline
+  wakes up too late to use it.
 - Kill switch: if the file `/tmp/automerge-off` exists, skip Phase D entirely
   and say so in the summary. The pause file `/tmp/cron-paused` stops the whole
   pipeline; this one stops only merging.

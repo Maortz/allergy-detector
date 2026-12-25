@@ -30,13 +30,31 @@ void main() {
       expect(s(E2eProducts.containsPeanutMayContainMilk), FixtureStatus.avoid);
       expect(s(E2eProducts.unselectedOnly), FixtureStatus.safe);
       expect(s(E2eProducts.everyAllergen), FixtureStatus.avoid);
+      expect(s(E2eProducts.unverified), FixtureStatus.unchecked);
     });
 
-    test('noAllergens and fresh see every product as safe', () {
+    test('noAllergens and fresh see checked products as safe and the '
+        'unverified one as unchecked (#640)', () {
       for (final p in E2eProducts.all) {
-        expect(E2ePersona.noAllergens.expectedStatus(p), FixtureStatus.safe);
-        expect(E2ePersona.fresh.expectedStatus(p), FixtureStatus.safe);
+        final expected =
+            p.verified ? FixtureStatus.safe : FixtureStatus.unchecked;
+        expect(E2ePersona.noAllergens.expectedStatus(p), expected,
+            reason: p.key);
+        expect(E2ePersona.fresh.expectedStatus(p), expected, reason: p.key);
       }
+    });
+
+    test('only checked fixtures are declared safe (#640)', () {
+      for (final p in E2eProducts.all) {
+        if (p.expectedWithPeanutMilk == FixtureStatus.safe) {
+          expect(p.verified, isTrue, reason: p.key);
+        }
+        if (p.expectedWithPeanutMilk == FixtureStatus.unchecked) {
+          expect(p.verified, isFalse, reason: p.key);
+        }
+      }
+      expect(E2eProducts.all.where((p) => !p.verified).map((p) => p.key),
+          ['unverified']);
     });
 
     test('expectations are refused for an undeclared allergen set', () {

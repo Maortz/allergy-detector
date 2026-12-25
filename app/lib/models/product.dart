@@ -11,6 +11,11 @@ class Product {
   final bool isArchived;
   final List<String>? allergenIds;
 
+  /// `products.verified` — true only after the community checked the product.
+  /// `false` (also when the column is absent) means "not checked", which can
+  /// never render Safe (#640, `UserProfile.verdictFor`).
+  final bool verified;
+
   const Product({
     required this.id,
     required this.nameHe,
@@ -23,6 +28,7 @@ class Product {
     this.allergens = const [],
     this.isArchived = false,
     this.allergenIds,
+    this.verified = false,
   });
 
   /// Maps a `products` row as `select('*, brands(name_he)')`
@@ -49,6 +55,7 @@ class Product {
       isArchived: json['is_archived'] as bool? ?? false,
       allergens: allergens,
       allergenIds: allergenIds,
+      verified: json['verified'] as bool? ?? false,
     );
   }
 

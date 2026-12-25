@@ -42,9 +42,11 @@ void main() {
         'external_source_id': null,
         'last_synced_at': null,
         'is_archived': false,
-        'verified': false,
+        // Every fixture except `unverified` is seeded checked (#640).
+        'verified': true,
         'created_at': E2eTimestamps.catalog,
       });
+      expect(productRow(E2eProducts.unverified)['verified'], isFalse);
     });
 
     test('productAllergenRows', () {

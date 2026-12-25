@@ -105,6 +105,30 @@ void main() {
       expect(product.isArchived, false);
     });
 
+    test('default verified is false (#640)', () {
+      expect(const Product(id: '1', nameHe: 'Test').verified, isFalse);
+    });
+
+    test('fromJson reads verified (#640)', () {
+      expect(
+          Product.fromJson({'id': '6', 'name_he': 'x', 'verified': true})
+              .verified,
+          isTrue);
+      expect(
+          Product.fromJson({'id': '7', 'name_he': 'x', 'verified': false})
+              .verified,
+          isFalse);
+    });
+
+    test('fromJson treats a missing or null verified as not checked (#640)',
+        () {
+      expect(Product.fromJson({'id': '8', 'name_he': 'x'}).verified, isFalse);
+      expect(
+          Product.fromJson({'id': '9', 'name_he': 'x', 'verified': null})
+              .verified,
+          isFalse);
+    });
+
     test('default allergens is empty list', () {
       final product = Product(id: '1', nameHe: 'Test');
       expect(product.allergens, isEmpty);

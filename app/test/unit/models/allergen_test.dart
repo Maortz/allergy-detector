@@ -28,11 +28,12 @@ void main() {
       expect(allergen.emoji, isNull);
     });
 
-    test('AllergenStatus enum has three values', () {
-      expect(AllergenStatus.values.length, 3);
+    test('AllergenStatus enum has four values', () {
+      expect(AllergenStatus.values.length, 4);
       expect(AllergenStatus.values.contains(AllergenStatus.safe), true);
       expect(AllergenStatus.values.contains(AllergenStatus.caution), true);
       expect(AllergenStatus.values.contains(AllergenStatus.avoid), true);
+      expect(AllergenStatus.values.contains(AllergenStatus.unchecked), true);
     });
   });
 }

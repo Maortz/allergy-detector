@@ -240,8 +240,8 @@ The screen (or its parent `ActiveSearchScreen` widget) owns:
 For each product in `results`, the row widget computes:
 - `containsMatch = product.containsAllergens.any((a) => userProfile.selectedAllergenIds.contains(a.id))`
 - `mayContainMatch = product.mayContainAllergens.any((a) => userProfile.selectedAllergenIds.contains(a.id))`
-- Verdict: `containsMatch` → **Avoid**; else `mayContainMatch` → **Caution**; else → **Safe**.
-- `detailText`: first matched allergen name (Hebrew), e.g. "מכיל אגוזי לוז" or "חשש לגלוטן"; if Safe → "בטוח לצריכה".
+- Verdict: `containsMatch` → **Avoid**; else `mayContainMatch` → **Caution**; else `product.verified` → **Safe**, otherwise **Unchecked** (DD-20).
+- `detailText`: first matched allergen name (Hebrew), e.g. "מכיל אגוזי לוז" or "חשש לגלוטן"; if Safe → "בטוח לצריכה"; if Unchecked → "המידע עוד לא אומת".
 
 ### 6.5 Row data model (per result item)
 ```dart
