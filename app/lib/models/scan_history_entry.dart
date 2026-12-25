@@ -55,6 +55,19 @@ class ScanHistoryEntry {
         scannedAt: scannedAt,
       );
 
+  /// This entry with the newest server data for its product (#641): same
+  /// [productId] and [scannedAt]; name, brand, image, allergens and check
+  /// state from [product].
+  ScanHistoryEntry refreshedFrom(Product product) => ScanHistoryEntry(
+        productId: productId,
+        nameHe: product.nameHe,
+        brandNameHe: product.brandNameHe,
+        imageUrl: product.imageUrl,
+        allergens: product.allergens,
+        verified: product.verified,
+        scannedAt: scannedAt,
+      );
+
   /// The saved product data as a [Product], for [UserProfile.statusFor].
   Product toProduct() => Product(
         id: productId,

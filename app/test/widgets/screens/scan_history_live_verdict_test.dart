@@ -48,12 +48,23 @@ Future<void> _settle(WidgetTester tester) async {
   }
 }
 
-Widget _host(UserProfile profile) => MaterialApp(
+Widget _host(UserProfile profile, {ProductsByIdsFetcher? fetch}) =>
+    MaterialApp(
       home: MainContainer(
         userProfile: profile,
         allergens: const [],
         onProfileUpdated: (_) {},
+        fetchProductsByIds: fetch,
       ),
+    );
+
+Product _copy(Product p, {String? nameHe, bool? verified}) => Product(
+      id: p.id,
+      nameHe: nameHe ?? p.nameHe,
+      brandNameHe: p.brandNameHe,
+      imageUrl: p.imageUrl,
+      allergens: p.allergens,
+      verified: verified ?? p.verified,
     );
 
 List<RecentActivity> _homeFeed(WidgetTester tester) =>
@@ -155,6 +166,74 @@ void main() {
       expect(_badge(tester, find.byType(ScanHistoryScreen)),
           AllergenStatus.unchecked);
       expect(find.text('בטוח'), findsNothing);
+    });
+  });
+
+  group('server refresh (#641)', () {
+    testWidgets('MainContainer refreshes every entry in one request',
+        (tester) async {
+      final milkDrink = Product(
+        id: 'p-milk',
+        nameHe: 'משקה חלב',
+        verified: true,
+        allergens: [
+          ProductAllergen(
+            allergenId: 'milk',
+            allergenNameHe: 'חלב',
+            severity: 'contains',
+          ),
+        ],
+      );
+      await ScanHistoryService.record(peanutBar, base);
+      await ScanHistoryService.record(milkDrink, base);
+      final calls = <List<String>>[];
+      Future<List<Product>> fetch(List<String> ids) async {
+        calls.add(ids);
+        return [
+          _copy(peanutBar, verified: false),
+          _copy(milkDrink, verified: false),
+        ];
+      }
+
+      await tester.pumpWidget(_host(base, fetch: fetch));
+      await _settle(tester);
+
+      expect(calls, hasLength(1));
+      expect(calls.single, containsAll(['p-peanut', 'p-milk']));
+      expect(_homeFeed(tester).map((a) => a.status),
+          everyElement(AllergenStatus.unchecked));
+    });
+
+    testWidgets('offline, MainContainer keeps the verdict from the saved '
+        'allergens', (tester) async {
+      await ScanHistoryService.record(peanutBar, base);
+
+      await tester.pumpWidget(_host(
+        base.copyWith(selectedAllergenIds: {'peanut'}),
+        fetch: (_) async => throw Exception('offline'),
+      ));
+      await _settle(tester);
+
+      expect(_homeFeed(tester).single.status, AllergenStatus.avoid);
+      expect(_scanRow(tester).single.status, AllergenStatus.avoid);
+    });
+
+    testWidgets('ScanHistoryScreen shows refreshed data', (tester) async {
+      await ScanHistoryService.record(peanutBar, base);
+
+      await tester.pumpWidget(MaterialApp(
+        home: ScanHistoryScreen(
+          userProfile: const UserProfile(),
+          fetchProductsByIds: (_) async => [
+            _copy(peanutBar, nameHe: 'חטיף בוטנים חדש', verified: false),
+          ],
+        ),
+      ));
+      await tester.pumpAndSettle();
+
+      expect(find.text('חטיף בוטנים חדש'), findsOneWidget);
+      expect(_badge(tester, find.byType(ScanHistoryScreen)),
+          AllergenStatus.unchecked);
     });
   });
 }
