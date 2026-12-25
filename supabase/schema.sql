@@ -14,13 +14,21 @@ create table brands (
   external_source_id text,
   created_at timestamptz not null default now(),
   -- Admin-trusted-brands columns (admin-trusted-brands.md §6.1). is_verified is
-  -- the admin trust flag, separate from trust_score (product verified badge).
+  -- the admin trust flag, separate from trust_score (not shown in the app, #642).
   -- Migration: supabase/migrations/20261218000000_add_brands_admin_columns.sql (issue #503).
   -- is_verified and notes are publicly readable (anon) via brands_public_read; do not store private data in notes.
   is_verified boolean not null default false,
   last_updated timestamptz not null default now(),
   notes text
 );
+
+-- One brand per name (issue #505): the same name with other case or padding
+-- spaces is a duplicate. btrim + lower only. A duplicate insert fails 23505;
+-- addBrand / addProduct reuse the existing row, the admin form shows "already
+-- exists", the importer looks names up the same way.
+-- Migration: supabase/migrations/20261224000000_add_brands_name_he_unique_index.sql
+-- (stops with a list of existing duplicates; it never merges rows).
+create unique index brands_name_he_unique_idx on brands (lower(btrim(name_he)));
 
 create table allergens (
   id uuid primary key default uuid_generate_v4(),
@@ -45,6 +53,21 @@ create table products (
   -- Community review approval flag (issue #263).
   -- Migration: supabase/migrations/20260628000001_products_verified_and_community_update.sql (issue #350).
   verified boolean not null default false,
+  -- Community verification (issue #645, community-verification design 4.2).
+  -- status: 'unchecked' until two trusted people confirm the product, then
+  -- 'checked'; 'under_review' while a credible allergen correction is
+  -- pending. verified stays equal to status = 'checked' (the #646 functions
+  -- write both; the old client approval writes only verified until #626).
+  -- Products are public: label_photo_path must not hold a user id (#648).
+  -- Migration: supabase/migrations/20261225130000_add_product_revisions_and_reputation.sql (issue #645).
+  status text not null default 'unchecked' constraint products_status_check check (status in ('unchecked', 'checked', 'under_review')),
+  checked_at timestamptz,
+  label_photo_path text,
+  merged_into uuid references public.products(id) on delete set null,
+  is_discontinued boolean not null default false,
+  country_of_manufacture text,
+  manufacturer_name text,
+  importer_name text,
   created_at timestamptz not null default now()
 );
 
@@ -330,6 +353,12 @@ create table profiles (
   product_filter_level text not null default 'caution_and_above',
   has_completed_onboarding boolean not null default false,
   is_admin boolean not null default false,
+  -- Trust (issue #645, design 4.3): trusted at reputation >= 100 or as an
+  -- admin (is_trusted_reviewer); founders start at 500. Both are frozen for
+  -- client roles by guard_profiles_trust, like is_admin.
+  -- Migration: supabase/migrations/20261225130000_add_product_revisions_and_reputation.sql (issue #645).
+  reputation integer not null default 0,
+  is_founder boolean not null default false,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
@@ -425,9 +454,11 @@ create trigger profiles_set_updated_at
   before update on profiles
   for each row execute function public.set_updated_at();
 
--- The DB owns brands.last_updated: inserts take the column default and every
--- update (admin screen, imports, SQL Editor) is stamped with the DB clock, not
--- the writing device's clock (issue #503).
+-- The DB owns brands.last_updated: every insert and update (admin screen,
+-- contributors, imports, SQL Editor) is stamped with the DB clock, not the
+-- writing device's clock (issue #503). Inserts too since #505, so a client
+-- cannot back-date a new row.
+-- Migration: supabase/migrations/20261223210000_add_brands_contributor_insert.sql (issue #505).
 create or replace function public.set_brands_last_updated()
 returns trigger
 language plpgsql
@@ -440,7 +471,7 @@ end;
 $$;
 
 create trigger brands_set_last_updated
-  before update on brands
+  before insert or update on brands
   for each row execute function public.set_brands_last_updated();
 
 -- Prevent privilege escalation: the owner-only RLS policies let a user write any
@@ -531,6 +562,29 @@ $$;
 create policy "brands_admin_insert" on brands
   for insert with check (public.is_admin());
 
+-- Contributors add brands unverified (issue #505, add-product-step-1-barcode.md
+-- §7.7). Any signed-in client (every install signs in anonymously, so every app
+-- user has the `authenticated` role) may insert a brand only unverified; an
+-- admin approves it later in the admin brands screen. Unverified pins every
+-- column the contributor does not own (PR #622 review): is_verified false,
+-- trust_score the 0.5 default (>= 0.7 draws the verified check-mark),
+-- logo_url / notes / external_source_id null, created_at the column default
+-- (now() is fixed for the transaction). A contributor writes only name_he and
+-- name_en; anything else fails with 42501. last_updated is stamped by
+-- brands_set_last_updated. Policies are OR'd, so admins still insert any row
+-- through brands_admin_insert. `anon` (no session) still cannot insert.
+-- Migration: supabase/migrations/20261223210000_add_brands_contributor_insert.sql (issue #505).
+create policy "brands_contributor_insert_unverified" on brands
+  for insert to authenticated
+  with check (
+    is_verified = false
+    and trust_score = 0.5
+    and logo_url is null
+    and notes is null
+    and external_source_id is null
+    and created_at = now()
+  );
+
 create policy "brands_admin_update" on brands
   for update using (public.is_admin()) with check (public.is_admin());
 
@@ -563,6 +617,17 @@ create policy "feedback_reports_admin_update" on feedback_reports
 
 create policy "feedback_reports_admin_delete" on feedback_reports
   for delete using (public.is_admin());
+
+-- Client inserts are limited to the report's own columns (issue #613). The
+-- insert policy above is `with check (true)` and RLS cannot restrict columns,
+-- so a column grant keeps clients from setting resolved, submitted_at or id:
+-- those always take their defaults. The four columns are what FeedbackService
+-- sends (image_path stays checked by feedback_reports_guard_image_path below).
+-- A column added later is not client-insertable until it is added here.
+-- Migration: supabase/migrations/20261225000000_restrict_feedback_reports_insert_columns.sql (issue #613).
+revoke insert on public.feedback_reports from anon, authenticated;
+grant insert (product_id, type, message, image_path)
+  on public.feedback_reports to anon, authenticated;
 
 -- ---------------------------------------------------------------------------
 -- Anonymous user retention policy (issue #172).
@@ -811,3 +876,130 @@ create policy "report_images_owner_insert" on storage.objects
 create policy "report_images_admin_read" on storage.objects
   for select to authenticated
   using (bucket_id = 'report-images' and public.is_admin());
+
+-- ---------------------------------------------------------------------------
+-- Community verification (issue #645, community-verification design 4.2).
+--
+-- Structure and access rules; the functions that use them are #646. Clients
+-- cannot insert, update or delete product_revisions or revision_votes (no
+-- write policy, and no privilege but select). Anyone may read revisions
+-- except proposer_id; a signed-in user reads only their own votes. Deleting
+-- an auth user keeps its revisions and votes with the user id set to null.
+-- pending_reviews stays until #626.
+--
+-- Migration: supabase/migrations/20261225130000_add_product_revisions_and_reputation.sql (issue #645).
+-- ---------------------------------------------------------------------------
+
+-- Freezes reputation and is_founder for the client roles: a client write
+-- (PostgREST as anon or authenticated) keeps the stored values on update and
+-- the column defaults on insert, whatever it sends, like is_admin.
+-- Unlike guard_profiles_is_admin it keys on current_user, not on the JWT
+-- role: a SECURITY DEFINER function owned by postgres (the #646 / #662
+-- verification functions) runs as its owner and may change reputation for
+-- the caller, while a direct client write cannot. The service role, the SQL
+-- Editor and migrations are not client roles. SECURITY INVOKER on purpose:
+-- as SECURITY DEFINER, current_user would always be the owner.
+create or replace function public.guard_profiles_trust()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if current_user in ('anon', 'authenticated') then
+    if tg_op = 'INSERT' then
+      new.reputation := 0;
+      new.is_founder := false;
+    else
+      new.reputation := old.reputation;
+      new.is_founder := old.is_founder;
+    end if;
+  end if;
+  return new;
+end;
+$$;
+
+create trigger profiles_guard_trust
+  before insert or update on public.profiles
+  for each row execute function public.guard_profiles_trust();
+
+-- 3. is_trusted_reviewer() --------------------------------------------------
+
+-- True when the calling auth.uid() has a reputation of at least 100 or is an
+-- admin (design 4.3; founders start at 500). Same shape as is_admin():
+-- SECURITY DEFINER so the profiles owner-RLS does not block the lookup,
+-- search_path pinned to '' with every name schema-qualified, STABLE.
+create or replace function public.is_trusted_reviewer()
+returns boolean
+language sql
+stable
+security definer set search_path = ''
+as $$
+  select exists (
+    select 1 from public.profiles
+    where id = auth.uid()
+      and (reputation >= 100 or is_admin = true)
+  );
+$$;
+
+grant execute on function public.is_trusted_reviewer() to anon, authenticated;
+
+-- 4. product_revisions and revision_votes -----------------------------------
+
+create table if not exists public.product_revisions (
+  id uuid primary key default gen_random_uuid(),
+  product_id uuid not null references public.products(id) on delete cascade,
+  kind text not null constraint product_revisions_kind_check check (kind in ('create', 'edit')),
+  changes jsonb not null default '{}'::jsonb constraint product_revisions_changes_check check (jsonb_typeof(changes) = 'object'),
+  previous jsonb constraint product_revisions_previous_check check (jsonb_typeof(previous) = 'object'),
+  reasons text[] not null default '{}',
+  note text,
+  proposer_id uuid references auth.users(id) on delete set null,
+  state text not null default 'pending' constraint product_revisions_state_check check (state in ('pending', 'accepted', 'rejected', 'superseded')),
+  created_at timestamptz not null default now(),
+  decided_at timestamptz,
+  constraint product_revisions_decided_check check ((state = 'pending') = (decided_at is null))
+);
+
+create unique index if not exists product_revisions_one_pending_create
+  on public.product_revisions (product_id)
+  where kind = 'create' and state = 'pending';
+create index if not exists idx_product_revisions_product
+  on public.product_revisions (product_id, created_at desc);
+create index if not exists idx_product_revisions_state
+  on public.product_revisions (state, created_at);
+create index if not exists idx_product_revisions_proposer
+  on public.product_revisions (proposer_id);
+
+create table if not exists public.revision_votes (
+  id uuid primary key default gen_random_uuid(),
+  revision_id uuid not null references public.product_revisions(id) on delete cascade,
+  voter_id uuid references auth.users(id) on delete set null,
+  vote text not null constraint revision_votes_vote_check check (vote in ('confirm', 'reject')),
+  reason text,
+  via_scan boolean not null default false,
+  created_at timestamptz not null default now(),
+  constraint revision_votes_one_per_account unique (revision_id, voter_id)
+);
+
+create index if not exists idx_revision_votes_voter
+  on public.revision_votes (voter_id);
+
+alter table public.product_revisions enable row level security;
+alter table public.revision_votes enable row level security;
+
+create policy "product_revisions_public_read" on public.product_revisions
+  for select to anon, authenticated using (true);
+
+create policy "revision_votes_self_read" on public.revision_votes
+  for select to authenticated using (voter_id = (select auth.uid()));
+
+-- RLS has no write policy for either table, and the client roles lose every
+-- privilege but select, so a write fails with 42501 before RLS. proposer_id
+-- is withheld by a column grant: a column added later is not readable by
+-- clients until it is added here.
+revoke all on table public.product_revisions from anon, authenticated;
+grant select (id, product_id, kind, changes, previous, reasons, note, state, created_at, decided_at)
+  on table public.product_revisions to anon, authenticated;
+
+revoke all on table public.revision_votes from anon, authenticated;
+grant select on table public.revision_votes to authenticated;

@@ -18,7 +18,7 @@
 // - Fixture barcodes are 13 digits starting with [E2eBarcodes.reservedPrefix].
 //   [E2eBarcodes.unknown] is reserved and never seeded.
 // - Every timestamp is a fixed UTC instant (ISO-8601 with `Z`), never `now()`.
-// - The allergen catalog is NOT duplicated: fixtures reference the 8 ids from
+// - The allergen catalog is NOT duplicated: fixtures reference the 14 ids from
 //   supabase/seed.sql, and a test pins them against that file.
 
 /// `product_allergens.severity`.
@@ -218,6 +218,12 @@ abstract final class E2eAllergens {
   static const soyId = 'a0000000-0000-0000-0000-000000000006';
   static const sesameId = 'a0000000-0000-0000-0000-000000000007';
   static const fishId = 'a0000000-0000-0000-0000-000000000008';
+  static const crustaceansId = 'a0000000-0000-0000-0000-000000000009';
+  static const molluscsId = 'a0000000-0000-0000-0000-000000000010';
+  static const mustardId = 'a0000000-0000-0000-0000-000000000011';
+  static const celeryId = 'a0000000-0000-0000-0000-000000000012';
+  static const lupinId = 'a0000000-0000-0000-0000-000000000013';
+  static const sulphitesId = 'a0000000-0000-0000-0000-000000000014';
 
   static const peanuts =
       FixtureAllergen(id: peanutsId, nameHe: 'בוטנים', nameEn: 'Peanuts');
@@ -231,8 +237,35 @@ abstract final class E2eAllergens {
   static const sesame =
       FixtureAllergen(id: sesameId, nameHe: 'שומשום', nameEn: 'Sesame');
   static const fish = FixtureAllergen(id: fishId, nameHe: 'דגים', nameEn: 'Fish');
+  static const crustaceans = FixtureAllergen(
+      id: crustaceansId, nameHe: 'סרטנאים', nameEn: 'Crustaceans');
+  static const molluscs =
+      FixtureAllergen(id: molluscsId, nameHe: 'רכיכות', nameEn: 'Molluscs');
+  static const mustard =
+      FixtureAllergen(id: mustardId, nameHe: 'חרדל', nameEn: 'Mustard');
+  static const celery =
+      FixtureAllergen(id: celeryId, nameHe: 'סלרי', nameEn: 'Celery');
+  static const lupin =
+      FixtureAllergen(id: lupinId, nameHe: 'תורמוס', nameEn: 'Lupin');
+  static const sulphites =
+      FixtureAllergen(id: sulphitesId, nameHe: 'סולפיטים', nameEn: 'Sulphites');
 
-  static const all = [peanuts, treeNuts, eggs, dairy, gluten, soy, sesame, fish];
+  static const all = [
+    peanuts,
+    treeNuts,
+    eggs,
+    dairy,
+    gluten,
+    soy,
+    sesame,
+    fish,
+    crustaceans,
+    molluscs,
+    mustard,
+    celery,
+    lupin,
+    sulphites,
+  ];
 
   /// The allergen set every "peanut + milk" persona selects.
   static const peanutMilkIds = {peanutsId, dairyId};
@@ -253,8 +286,7 @@ abstract final class E2eBrands {
   static const englishNameId = 'e2e00000-0000-4000-8001-000000000004';
   static const longNameId = 'e2e00000-0000-4000-8001-000000000005';
 
-  /// Trusted brand: trust_score >= 0.7 renders the verified badge (BrandCard
-  /// threshold).
+  /// Trusted brand: high trust_score (a DB column the app no longer shows, #642).
   static const trusted = FixtureBrand(
     key: 'trusted',
     id: trustedId,
@@ -263,7 +295,7 @@ abstract final class E2eBrands {
     trustScore: 0.95,
   );
 
-  /// Unverified brand (trust_score below the badge threshold).
+  /// Unverified brand (low trust_score).
   static const unverified = FixtureBrand(
     key: 'unverified',
     id: unverifiedId,
@@ -390,8 +422,15 @@ abstract final class E2eProducts {
     barcode: '2990428000006',
     brandId: E2eBrands.longNameId,
     category: 'מאפים',
-    ingredients: 'קמח חיטה, חמאה, ביצים, בוטנים, אגוזים, סויה, שומשום, דגים',
+    ingredients:
+        'קמח חיטה, חמאה, ביצים, בוטנים, אגוזים, סויה, שומשום, דגים, סרטנאים, רכיכות, חרדל, סלרי, תורמוס, סולפיטים',
     allergens: [
+      FixtureAllergenLink.contains(E2eAllergens.crustaceansId),
+      FixtureAllergenLink.contains(E2eAllergens.molluscsId),
+      FixtureAllergenLink.contains(E2eAllergens.mustardId),
+      FixtureAllergenLink.contains(E2eAllergens.celeryId),
+      FixtureAllergenLink.contains(E2eAllergens.lupinId),
+      FixtureAllergenLink.contains(E2eAllergens.sulphitesId),
       FixtureAllergenLink.contains(E2eAllergens.peanutsId),
       FixtureAllergenLink.contains(E2eAllergens.treeNutsId),
       FixtureAllergenLink.contains(E2eAllergens.eggsId),

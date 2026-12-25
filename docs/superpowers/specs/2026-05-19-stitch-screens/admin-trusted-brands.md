@@ -222,8 +222,8 @@ The screen reads from and writes to the `brands` table (see `supabase/schema.sql
 `is_verified`, `last_updated` and `notes` were added by migration
 `supabase/migrations/20261218000000_add_brands_admin_columns.sql` (#503).
 `is_verified` is the admin trust flag. It is independent of `trust_score`,
-the 0–1 score behind the product-details verified badge (`BrandCard`, ≥ 0.7),
-and the two are not synced. Other `brands` columns (`name_en`, `trust_score`,
+a 0–1 score the app no longer shows (#642 removed the brand ✓ it drove on
+product rows and the product page), and the two are not synced. Other `brands` columns (`name_en`, `trust_score`,
 `external_source_id`, `created_at`) are not read or written by this screen.
 The DB owns `last_updated`: the column default stamps inserts and the
 `brands_set_last_updated` before-update trigger stamps every update, so the

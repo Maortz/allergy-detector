@@ -8,7 +8,9 @@ insert into brands (id, name_he, name_en, trust_score) values
   ('b0000000-0000-0000-0000-000000000002', 'מאפיית א.א.', 'A.A. Bakery', 0.4),
   ('b0000000-0000-0000-0000-000000000003', 'אסם', 'Osem', 0.9);
 
--- Allergens (no foreign keys)
+-- Allergens (no foreign keys): the 14 Annex 2 groups, the same rows as
+-- migration 20261225120000_add_annex2_allergens.sql (#644). on conflict:
+-- after db reset the migration has already inserted them.
 insert into allergens (id, name_he, name_en) values
   ('a0000000-0000-0000-0000-000000000001', 'בוטנים', 'Peanuts'),
   ('a0000000-0000-0000-0000-000000000002', 'אגוזים', 'Tree Nuts'),
@@ -17,7 +19,14 @@ insert into allergens (id, name_he, name_en) values
   ('a0000000-0000-0000-0000-000000000005', 'גלוטן', 'Gluten'),
   ('a0000000-0000-0000-0000-000000000006', 'סויה', 'Soy'),
   ('a0000000-0000-0000-0000-000000000007', 'שומשום', 'Sesame'),
-  ('a0000000-0000-0000-0000-000000000008', 'דגים', 'Fish');
+  ('a0000000-0000-0000-0000-000000000008', 'דגים', 'Fish'),
+  ('a0000000-0000-0000-0000-000000000009', 'סרטנאים', 'Crustaceans'),
+  ('a0000000-0000-0000-0000-000000000010', 'רכיכות', 'Molluscs'),
+  ('a0000000-0000-0000-0000-000000000011', 'חרדל', 'Mustard'),
+  ('a0000000-0000-0000-0000-000000000012', 'סלרי', 'Celery'),
+  ('a0000000-0000-0000-0000-000000000013', 'תורמוס', 'Lupin'),
+  ('a0000000-0000-0000-0000-000000000014', 'סולפיטים', 'Sulphites')
+on conflict do nothing;
 
 -- Products (references brands)
 insert into products (id, name_he, barcode, brand_id, category, is_kosher) values

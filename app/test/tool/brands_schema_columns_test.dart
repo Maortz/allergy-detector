@@ -73,17 +73,29 @@ void main() {
 
   test('schema.sql and the #503 migration both let the DB own last_updated',
       () {
-    final trigger = RegExp(
-      r'create trigger brands_set_last_updated\s+before update on brands\s+'
-      r'for each row execute function public\.set_brands_last_updated\(\)',
-    );
+    RegExp trigger(String events) => RegExp(
+          'create trigger brands_set_last_updated\\s+before $events on brands'
+          r'\s+for each row execute function public\.set_brands_last_updated\(\)',
+        );
+    // #503 stamped updates only; #505 (PR #622 review) stamps inserts too, so
+    // the final schema and the later migration fire on both.
+    final paths = {
+      '../supabase/schema.sql': trigger('insert or update'),
+      '../supabase/migrations/20261218000000_add_brands_admin_columns.sql':
+          trigger('update'),
+      '../supabase/migrations/20261223210000_add_brands_contributor_insert.sql':
+          trigger('insert or update'),
+    };
+    for (final MapEntry(key: path, value: pattern) in paths.entries) {
+      expect(File(path).readAsStringSync(), contains(pattern), reason: path);
+    }
     for (final path in [
       '../supabase/schema.sql',
       '../supabase/migrations/20261218000000_add_brands_admin_columns.sql',
     ]) {
-      final sql = File(path).readAsStringSync();
-      expect(sql, contains(trigger), reason: path);
-      expect(sql, contains('new.last_updated = now();'), reason: path);
+      expect(File(path).readAsStringSync(),
+          contains('new.last_updated = now();'),
+          reason: path);
     }
   });
 
