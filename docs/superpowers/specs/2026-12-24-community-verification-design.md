@@ -155,7 +155,7 @@ The pipeline picks `release:blocker` issues before all other work, after its CI 
 | C1 | #660 | Founder badge and real reputation instead of the per-session points | nice to have |
 | C2 | #661 | Remove the Open Food Facts importer (after PR #622) | internal |
 | C3 | #662 | Earning and losing reputation, so new users become trusted | post-launch |
-| – | #637 | Brand, manufacturer and importer as entities with trust (draft: `2026-12-25-company-trust-design.md`) | post-launch |
+| – | #637 | Brand, manufacturer and importer as entities with trust (design: `2026-12-25-company-trust-design.md`) | post-launch |
 
 C3 matters soon after launch: until it ships, only founders can turn a product green.
 

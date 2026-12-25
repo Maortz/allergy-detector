@@ -1,17 +1,21 @@
 # Brand, manufacturer, importer and country: trust after the first release
 
 Date: 2026-12-25
-Status: **draft for the maintainer's review.** Nothing here is part of the first release, and no issue is filed before the decisions in §8.
+Status: **for the maintainer's approval**, on the branch `release/next-phase`. Nothing here is part of the first release. The issues (§7) are filed once this document is merged there.
 Builds on: `2026-12-24-community-verification-design.md` (D8, D9), #637, #655, #660, #662
 
 ## 1. Goal
 
 The first release answers "was this product checked?". This phase answers "who stands behind it?", and gives the community something to complete together.
 
-Two rules from the first design stay in force:
+Decisions that apply to everything below:
 
-- A company's reputation **never** changes a product's own status. A product from an excellent importer is still grey until two trusted people check it.
-- Only positive information about companies is shown.
+| # | Decision | Status |
+| --- | --- | --- |
+| T1 | We name the brands, manufacturers and importers that we trust to do their best on allergens. There is no score and no list of facts about companies. | Decided 2026-12-25 (PR #689) |
+| T2 | We never rate anyone as bad. A company without a mark is simply one we say nothing about. | Decided 2026-12-25 (PR #689) |
+| T3 | The mark is not a promise. Everybody can make mistakes, and the app says so next to it. | Decided 2026-12-25 (PR #689) |
+| T4 | The mark **never** changes a product's own status. A product from a trusted importer is still grey until two trusted people check it. | From D9 |
 
 ## 2. What a package can prove
 
@@ -23,43 +27,21 @@ Two rules from the first design stay in force:
 
 So the three fields must stay optional, and a missing manufacturer is normal for store brands.
 
-Public registers that the law requires the Ministry of Health to publish:
+The public registers of the Ministry of Health do not help to choose whom to trust. Every legal manufacturer has a license (section 29(c)) and, since August 2026, a good manufacturing certificate or an approved safety plan (section 41). A "proper importer" (section 115(b)) has submitted a quality plan, which does not say that it tests shipments for allergens. The mark is therefore our own judgement, and the app says so.
 
-| Register | What it proves | What it does not prove |
-| --- | --- | --- |
-| Licensed manufacturers (section 29(c)) | The plant may make this type of food | Nothing special: every manufacturer needs a license |
-| Good manufacturing certificates and approved safety plans (section 41, as in force since 1 August 2026) | The plant has one of the two | Nothing special either: every manufacturer now needs one of them |
-| "Proper importers" (section 115(b)) | The importer submitted a quality and safety plan that covers composition and labelling | That it tests shipments for allergens |
+## 3. The trusted mark
 
-**No register says that a company is reliable on allergens.** Any single score would be our own opinion.
+A brand, a manufacturer or an importer can carry one mark: **"אנחנו סומכים עליהם"**.
 
-## 3. Proposal: facts with a source, not a score
+- **Who gives it:** an admin. There are no votes on companies: a popular brand would win votes without being any safer.
+- **A reason in one line**, shown with the mark when there is one, for example "בודקים כל משלוח לשומשום". A reason about allergens always names them, so that a sesame test does not calm someone allergic to milk.
+- **For admins only:** where the reason comes from (a link, a letter, a phone call and its date) and when to look at it again. After 12 months (starting value) without a new look, the mark is hidden, not deleted.
+- **Taking it away** is quiet. The mark disappears, and the app shows no notice and no history.
+- **Each role has its own mark.** The maintainer's own example works: the manufacturer is unknown to us, and the importer is trusted because it tests every shipment.
+- **It looks different from "checked":** a neutral color and no check mark, so that nobody reads it as green (#642 removed exactly this confusion).
+- **Tapping it explains it:** "אנחנו סומכים על החברה שהיא עושה כמיטב יכולתה. זו לא ערובה, וטעויות יכולות לקרות לכולם. אם מוצר נבדק או לא נקבע רק לפי התווית שלו."
 
-#637 proposed a `trust_score` and a `tests_imports` flag. This design replaces both with **facts**. Each fact has a kind, a scope, a source and an expiry date:
-
-| Kind | Example shown to the user |
-| --- | --- |
-| `allergen_testing` | "בודק כל משלוח לשומשום" + source and date |
-| `dedicated_line` | "קו ייצור נפרד ללא בוטנים" + source and date |
-| `proper_importer` | "רשום כיבואן נאות במשרד הבריאות" + date checked |
-
-A manufacturing license or certificate is not a fact worth showing, because every legal manufacturer has one (§2).
-
-Why this is better than a score:
-
-- The maintainer's own example works: "the manufacturer is not known, but the importer tests every shipment for sesame" is one fact on the importer.
-- "Tests imports" as yes or no hides **which allergen**. A user allergic to milk must not be calmed by a sesame test.
-- A fact can be checked, corrected and dated. A score of 0.7 cannot.
-- We repeat what a source says and do not rate companies ourselves.
-
-Rules:
-
-1. A fact is published by an admin, with a link or a document. A statement by the company itself is allowed and is labelled "לפי הצהרת החברה".
-2. A fact expires after 12 months (starting value) and disappears until an admin checks it again.
-3. A fact about allergens names them. On the product page it is shown only to users who avoid one of them; the company page shows all.
-4. Tags use a neutral color and no check mark, so that they can never look like the green "checked" state (#642 removed exactly this confusion).
-5. No fact means "no information", and the company page says so. It is never shown as a warning.
-6. **Recalls are handled on the product**, not on the company: the recalled product is corrected or removed. An admin also looks at the company's facts again.
+**Recalls are handled on the product**, not on the company: the recalled product is corrected or removed (#656). An admin also looks at the company's mark again.
 
 ## 4. Data
 
@@ -68,11 +50,11 @@ The label text and the company are kept apart:
 - `products.manufacturer_name`, `importer_name` and `country_of_manufacture` stay. They are what the label says, and the community confirms them.
 - New `products.manufacturer_id` and `importer_id` (nullable) link to `companies`. They are set from the text and are not part of a revision. A wrong link can therefore never change checked data, and linking never needs a new check.
 
-New tables:
+New tables and columns:
 
 - `companies`: `id`, `name_he`, `name_en`, `country`, `website`, `created_at`
 - `company_names`: every spelling seen on labels, unique, pointing to one company. A label text that matches is linked automatically. The rest wait in an admin list, most common first
-- `company_facts`: `company_id`, `kind`, `text_he`, `allergen_ids`, `source_url`, `source_type` (`register`, `company_statement`, `document`), `checked_at`, `expires_at`
+- `trusted_marks`: one row for a brand **or** a company, with `reason_he` (public, optional), `source` and `marked_by` (admins only), `marked_at`, `review_on`. Clients can read only which brand or company has a current mark, and its reason
 - `brands.owner_company_id` (nullable)
 
 Users never create companies directly. They type what the label says, as in the first release. This avoids for companies the spam problem that brands have (#624).
@@ -88,51 +70,48 @@ Users never create companies directly. They type what the label says, as in the 
 
 ## 5. What users see
 
-**Product page**, new section "מי עומד מאחורי המוצר": brand, manufacturer, importer and country, each only when known. A company with a relevant fact shows it in one line. Tapping opens its page.
+**Product page**, new section "מי עומד מאחורי המוצר": brand, manufacturer, importer and country, each only when known, with the mark next to those that have it. Tapping a name opens its page.
 
 **Brand and company page:**
 
-- Its facts, each with source and date, or "אין לנו מידע נוסף על החברה"
+- The mark with its reason and explanation, when there is one. Without a mark the page says nothing about trust
 - Progress: "12 מתוך 18 מוצרים נבדקו"
 - Its products, those waiting for a check first, with a button that starts checking them
 
+**"חברות שאנחנו סומכים עליהן"**, a page in the community tab that lists every marked brand, manufacturer and importer with its reason.
+
 ## 6. How this helps the community
 
-The progress line is the strongest part. "6 products left to finish this brand" is a small, clear goal, it leads directly to the second confirmation that a green product needs, and it uses only data that exists after the first release. It does not depend on any trust decision, so it comes first.
-
-Users can also **suggest a fact**: a registered user picks a company, writes what they know and adds a link or a photo. An admin publishes or declines it. A published suggestion appears in "my contributions". There are no votes on companies: a popular brand would win votes without being any safer.
+- **The list of trusted companies** gives people a reason to open the app before they have scanned anything.
+- **The progress line** is a small, clear goal: "6 products left to finish this brand". It leads directly to the second confirmation that a green product needs, and it uses only data that exists after the first release.
+- **Users can suggest a company:** a registered user picks a brand, manufacturer or importer, writes why they trust it and may add a link or a photo. An admin decides. An accepted suggestion appears in "my contributions".
 
 ## 7. Work, in order
 
 | Key | Work | After | Size |
 | --- | --- | --- | --- |
-| P1 | Brand page with progress and "help check" | first release | M |
+| P1 | Brand page with progress and "help check" | first release, #662 | M |
 | P2 | `companies`, `company_names`, links from label texts, admin commands to link and merge | #655 | M |
 | P3 | "Who stands behind it" on the product page; company page (reuses P1) | P1, P2 | M |
-| P4 | `company_facts` with sources, expiry, admin commands and tags | P3 | M |
-| P5 | Suggest a fact | P4, #653 | M |
+| P4 | Trusted marks: table, admin commands, the mark with its explanation, the list page | P3 | M |
+| P5 | Suggest a company | P4, #653 | S |
 
 #662 (earning reputation) comes before all of these: until it ships, only founders and admins can turn a product green, and more visitors to P1 would not produce more checked products.
 
-### Two cheap changes to the first release
+The marks for **brands** need neither P2 nor P3. If they are wanted sooner, that part of P4 can follow P1 directly.
 
-1. **#655:** the country is chosen from a list and stored as a two-letter code. With free text, "ישראל", "Israel" and "תוצרת הארץ" would have to be cleaned up later.
-2. **#656:** the runbook says what an admin does when a recall for an undeclared allergen is published.
+After approval, #637 is split into P1–P5.
 
-## 8. Decisions for the maintainer
+## 8. Open questions
 
-1. **Facts or score?** Recommended: facts with a source, no score (§3).
-2. **May users suggest facts?** Recommended: yes, with a source, published only by an admin (§6).
-3. **Is the brand progress page first?** Recommended: yes, straight after #662 (§7).
-
-After these, #637 is split into P1–P5.
+1. **Do companies take part themselves?** "Trusted companies are already part of the community" could also mean that a company gets its own account, for example to answer a question about its product. This design does **not** include that. If it is wanted, it needs its own design: how we know that the account belongs to the company, and that its word never counts as one of the two confirmations.
+2. **Suggestions by users (P5) and the brand page first (P1)** follow the recommendation in the first draft. They were not answered separately.
 
 ## 9. Not checked
 
 - The text of Israeli Standard 1145 (food labelling), including any rule about the country of manufacture.
 - Whether the manufacturer-code procedure of 2013 is still in force unchanged.
-- Whether the public registers may be copied automatically. This design needs only an admin who reads them.
-- Legal advice on publishing statements about companies. Get it before P4.
+- Legal advice on publishing a list of companies we trust, for example whether it can be read as an advertisement or a promise. Get it before P4.
 
 ## Sources
 
