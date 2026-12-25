@@ -4,8 +4,9 @@ import 'dart:io';
 import 'package:app/models/brand.dart';
 import 'package:app/models/product.dart';
 import 'package:app/services/brand_service.dart';
-import 'package:app/services/photo_upload_service.dart';
+import 'package:app/services/product_photo_service.dart';
 import 'package:app/services/product_service.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 /// Supabase client that is never contacted (all calls are overridden).
@@ -99,11 +100,12 @@ class GoldenBrandService extends BrandService {
   Future<void> updateVerification(String brandId, bool isVerified) async {}
 }
 
-/// Photo upload that always fails (step-2 upload-error state).
-class FailingPhotoUploadService extends PhotoUploadService {
-  const FailingPhotoUploadService();
+/// Photo upload that always fails (the step-4 photo error and the step-2
+/// upload-error tile, #648).
+class FailingPhotoUploader implements ProductPhotoUploader {
+  const FailingPhotoUploader();
 
   @override
-  Future<String> upload(String localPath) =>
-      Future<String>.error(const SocketException('upload failed'));
+  Future<String> upload(XFile photo) =>
+      Future<String>.error(const SocketException('Connection refused'));
 }
