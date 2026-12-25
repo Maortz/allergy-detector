@@ -16,11 +16,9 @@ class AuthSessionException implements Exception {
   String toString() => 'AuthSessionException: $message';
 }
 
-/// Coarse auth state the app reasons about. The MVP has no login UI, so the
-/// only states that matter are "we have a session" vs "we don't (yet)" — but
-/// [anonymous] is split out from [authenticated] now (issue #174) so the auth
-/// UI to come (login / signup / upgrade-account prompts) can distinguish a
-/// guest from a fully-upgraded account without churning callers later.
+/// Coarse auth state the app reasons about (issue #174). [authenticated] is a
+/// registered account (email-code sign-in, #647); [anonymous] is a guest on
+/// the anonymous session every install starts with.
 ///
 /// Callers that only care about "logged in vs not" should treat [anonymous]
 /// the same as [authenticated]; both carry a live session.

@@ -95,7 +95,7 @@ This needs an image rebuilt after #489 (`docker compose build`) and a recreated 
 
 ## Architecture
 
-The app is a **Hebrew/RTL-first Flutter app** (Android, iOS, Web) backed by Supabase. No authentication in MVP — allergen profiles are stored locally via SharedPreferences.
+The app is a **Hebrew/RTL-first Flutter app** (Android, iOS, Web) backed by Supabase. Every install starts with an anonymous Supabase session, and a guest can sign in with a 6-digit email code that upgrades the same user in place (`AuthService` implements `AccountAuth`; `SignInScreen`, `requireSignIn`; spec `sign-in.md`, #647). Allergen profiles stay local in SharedPreferences either way.
 
 **Startup flow** (`main.dart → AppShell`):
 1. Supabase is initialized from `--dart-define` env vars.

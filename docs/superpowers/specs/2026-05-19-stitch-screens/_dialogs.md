@@ -66,9 +66,7 @@ Shown when the user taps "התנתקות" in the user or admin nav drawer, OR ta
 - **Body:** "כל הגדרות הפרופיל ישמרו במכשיר. תוכל להתחבר שוב בכל עת."
 - **Actions:**
   - **"ביטול"** — `TextButton`, foreground `#374151`. Dismiss; drawer/Settings stays.
-  - **"התנתק"** — `TextButton`, foreground `#DC2626`. Confirms logout: clears `UserProfile` from SharedPreferences (`display_name`, `email`, `selected_allergen_ids`, `avatar_data`, `weekly_scans_count`, `product_filter_level`), sets `has_completed_onboarding = false`, and leaves `OnboardingScreen` as the only screen, with no drawer or Settings route left in the stack. `OnboardingScreen` is `AppShell`'s `home` once the profile is cleared, so a caller on a pushed route (Settings) pops back to the root route (`popUntil(route.isFirst)`) instead of pushing a second onboarding with `pushAndRemoveUntil`, which would also remove `AppShell` (#496).
-
-> MVP has no authentication. "Logout" means clearing local preferences only.
+  - **"התנתק"** — `TextButton`, foreground `#DC2626`. Confirms logout through `performLogout` (#647, `settings-profile §5.6`). A signed-in account signs out to a new guest session and keeps the local profile; the current screen stays and shows "התנתקת מהחשבון. הפרופיל נשמר במכשיר.". A guest's logout clears `UserProfile` from SharedPreferences (`display_name`, `email`, `selected_allergen_ids`, `avatar_data`, `weekly_scans_count`, `product_filter_level`), sets `has_completed_onboarding = false`, and leaves `OnboardingScreen` as the only screen, with no drawer or Settings route left in the stack. `OnboardingScreen` is `AppShell`'s `home` once the profile is cleared, so a caller on a pushed route (Settings) pops back to the root route (`popUntil(route.isFirst)`) instead of pushing a second onboarding with `pushAndRemoveUntil`, which would also remove `AppShell` (#496).
 
 **Used by:** `nav-drawer-user §5.4`, `nav-drawer-admin §5.3`, `settings-profile §5.6`.
 
