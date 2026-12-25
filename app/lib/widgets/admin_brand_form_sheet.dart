@@ -49,6 +49,9 @@ class _BrandFormSheetContentState extends State<_BrandFormSheetContent> {
   String? _previewUrl;
   Timer? _debounce;
   bool _isSaving = false;
+  // Set when the name belongs to another brand (unique index, #505); cleared
+  // as soon as the name changes.
+  bool _nameTaken = false;
 
   bool get _isValid => _nameController.text.trim().isNotEmpty;
 
@@ -61,7 +64,7 @@ class _BrandFormSheetContentState extends State<_BrandFormSheetContent> {
     _notesController = TextEditingController(text: widget.brand?.notes ?? '');
     _isVerified = widget.brand?.isVerified ?? false;
     _previewUrl = widget.brand?.logoUrl;
-    _nameController.addListener(() => setState(() {}));
+    _nameController.addListener(() => setState(() => _nameTaken = false));
     _logoUrlController.addListener(_onLogoUrlChanged);
   }
 
@@ -108,6 +111,13 @@ class _BrandFormSheetContentState extends State<_BrandFormSheetContent> {
           AppToast.success(context, 'המותג נשמר', messenger: messenger);
         }
       }
+    } on DuplicateBrandException {
+      if (!mounted) return;
+      // The name is the problem, not the connection: no retry action.
+      setState(() {
+        _isSaving = false;
+        _nameTaken = true;
+      });
     } catch (_) {
       setState(() => _isSaving = false);
       if (mounted) {
@@ -238,6 +248,7 @@ class _BrandFormSheetContentState extends State<_BrandFormSheetContent> {
                       maxLength: 60,
                       decoration: InputDecoration(
                         hintText: 'הזן שם מותג',
+                        errorText: _nameTaken ? 'מותג בשם הזה כבר קיים' : null,
                         border: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(8),
                         ),

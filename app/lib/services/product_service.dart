@@ -19,6 +19,12 @@ class AddProductSessionException implements Exception {
   String toString() => 'AddProductSessionException: no session ($cause)';
 }
 
+/// The key `brands_name_he_unique_idx` compares brand names by: `btrim`
+/// (spaces only, like Postgres) then `lower`. Two names with the same key are
+/// the same brand (#505).
+String normalizedBrandName(String nameHe) =>
+    nameHe.replaceAll(RegExp(r'^ +| +$'), '').toLowerCase();
+
 class ProductService {
   final SupabaseClient _client;
   final AuthService _authService;
@@ -95,23 +101,13 @@ class ProductService {
     String? brandId;
 
     if (brandName != null && brandName.isNotEmpty) {
-      final brandResponse = await _client
-          .from('brands')
-          .select('id')
-          .eq('name_he', brandName)
-          .maybeSingle();
-      
+      final brandResponse =
+          await _brandByName(_client.from('brands').select('id'), brandName);
+
       if (brandResponse != null) {
         brandId = brandResponse['id'] as String;
       } else {
-        final newBrand = await _client
-            .from('brands')
-            .insert({
-              'name_he': brandName,
-              'trust_score': 0.5,
-            })
-            .select()
-            .single();
+        final newBrand = await _insertBrandOrReuse(brandName);
         brandId = newBrand['id'] as String;
       }
     }
@@ -156,26 +152,95 @@ class ProductService {
     );
   }
 
+  /// The one `brands` row [query] finds for [nameHe], or null. The unique
+  /// index (#505) keeps new duplicates out, but a database that has not
+  /// applied it yet (or an older stack) can still hold two rows of one name,
+  /// and a plain `.maybeSingle()` would then throw (406, "Results contain 2
+  /// rows") for every user (PR #622 review). The verified row wins, then the
+  /// oldest; `id` makes the pick stable.
+  Future<Map<String, dynamic>?> _brandByName(
+    PostgrestFilterBuilder<List<Map<String, dynamic>>> query,
+    String nameHe,
+  ) =>
+      query
+          .eq('name_he', nameHe)
+          .order('is_verified', ascending: false)
+          .order('created_at', ascending: true)
+          .order('id', ascending: true)
+          .limit(1)
+          .maybeSingle();
+
   /// Inserts a new vendor/brand by Hebrew name and returns the stored name.
   /// Mirrors the brand auto-create already performed inside [addProduct] so the
   /// add-product wizard can create a vendor inline (#266). Reuses an existing
-  /// brand with the same [nameHe] instead of inserting a duplicate row, since
-  /// there is no DB-level unique constraint on `name_he`.
+  /// brand with the same [nameHe] instead of inserting a duplicate row: the
+  /// exact-name lookup first, then, when the insert hits the unique index on
+  /// `lower(btrim(name_he))` (another case or padding, or a concurrent
+  /// insert), the row that index matched. A new brand is stored unverified
+  /// (`is_verified = false`), the only kind RLS lets a non-admin insert; an
+  /// admin approves it in the admin brands screen (#505).
   Future<String> addBrand(String nameHe) async {
-    final existing = await _client
-        .from('brands')
-        .select('name_he')
-        .eq('name_he', nameHe)
-        .maybeSingle();
+    final existing =
+        await _brandByName(_client.from('brands').select('name_he'), nameHe);
     if (existing != null) return existing['name_he'] as String;
 
-    final row = await _client
-        .from('brands')
-        .insert({'name_he': nameHe, 'trust_score': 0.5})
-        .select('name_he')
-        .single();
+    final row = await _insertBrandOrReuse(nameHe);
     return row['name_he'] as String;
   }
+
+  /// Inserts a new unverified brand and returns its `id` and `name_he`.
+  /// `brands.name_he` is unique on `lower(btrim(name_he))`
+  /// (`brands_name_he_unique_idx`, #505), so the insert fails with `23505`
+  /// when the name exists, also with another case or padding spaces, or when a
+  /// concurrent client inserted it first. That is not an error here: the
+  /// existing row is the brand, so it is returned instead.
+  Future<Map<String, dynamic>> _insertBrandOrReuse(String nameHe) async {
+    try {
+      return await _client
+          .from('brands')
+          // RLS lets a non-admin insert only unverified brands: the 0.5
+          // default trust score, is_verified false, nothing else (#505).
+          .insert({'name_he': nameHe, 'trust_score': 0.5, 'is_verified': false})
+          .select('id, name_he')
+          .single();
+    } on PostgrestException catch (e) {
+      if (e.code != _uniqueViolation) rethrow;
+      final existing = await _brandByNormalizedName(nameHe);
+      if (existing == null) rethrow;
+      return existing;
+    }
+  }
+
+  /// The brand whose name equals [nameHe] after `btrim` + `lower`, the way
+  /// `brands_name_he_unique_idx` compares, or null. Same pick as
+  /// [_brandByName] when several rows qualify. The server can only match the
+  /// case-insensitive `ilike` pattern; the padding-tolerant comparison is
+  /// done here, on the (few) rows that contain the name.
+  Future<Map<String, dynamic>?> _brandByNormalizedName(String nameHe) async {
+    final key = normalizedBrandName(nameHe);
+    final rows = await _client
+        .from('brands')
+        .select('id, name_he')
+        .ilike('name_he', '%${_escapeLike(nameHe.trim())}%')
+        .order('is_verified', ascending: false)
+        .order('created_at', ascending: true)
+        .order('id', ascending: true)
+        .limit(50);
+    for (final row in rows) {
+      if (normalizedBrandName(row['name_he'] as String) == key) return row;
+    }
+    return null;
+  }
+
+  /// Escapes the `LIKE` wildcards in [value], so a brand name that contains
+  /// `%` or `_` matches literally.
+  static String _escapeLike(String value) => value
+      .replaceAll('\\', '\\\\')
+      .replaceAll('%', '\\%')
+      .replaceAll('_', '\\_');
+
+  /// Postgres `unique_violation`.
+  static const _uniqueViolation = '23505';
 
   Future<void> archiveProduct(String productId) async {
     await _client

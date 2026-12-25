@@ -22,6 +22,14 @@ create table brands (
   notes text
 );
 
+-- One brand per name (issue #505): the same name with other case or padding
+-- spaces is a duplicate. btrim + lower only. A duplicate insert fails 23505;
+-- addBrand / addProduct reuse the existing row, the admin form shows "already
+-- exists", the importer looks names up the same way.
+-- Migration: supabase/migrations/20261224000000_add_brands_name_he_unique_index.sql
+-- (stops with a list of existing duplicates; it never merges rows).
+create unique index brands_name_he_unique_idx on brands (lower(btrim(name_he)));
+
 create table allergens (
   id uuid primary key default uuid_generate_v4(),
   name_he text not null unique,
@@ -425,9 +433,11 @@ create trigger profiles_set_updated_at
   before update on profiles
   for each row execute function public.set_updated_at();
 
--- The DB owns brands.last_updated: inserts take the column default and every
--- update (admin screen, imports, SQL Editor) is stamped with the DB clock, not
--- the writing device's clock (issue #503).
+-- The DB owns brands.last_updated: every insert and update (admin screen,
+-- contributors, imports, SQL Editor) is stamped with the DB clock, not the
+-- writing device's clock (issue #503). Inserts too since #505, so a client
+-- cannot back-date a new row.
+-- Migration: supabase/migrations/20261223210000_add_brands_contributor_insert.sql (issue #505).
 create or replace function public.set_brands_last_updated()
 returns trigger
 language plpgsql
@@ -440,7 +450,7 @@ end;
 $$;
 
 create trigger brands_set_last_updated
-  before update on brands
+  before insert or update on brands
   for each row execute function public.set_brands_last_updated();
 
 -- Prevent privilege escalation: the owner-only RLS policies let a user write any
@@ -530,6 +540,29 @@ $$;
 -- management and *enforces* that only admins can use it.
 create policy "brands_admin_insert" on brands
   for insert with check (public.is_admin());
+
+-- Contributors add brands unverified (issue #505, add-product-step-1-barcode.md
+-- §7.7). Any signed-in client (every install signs in anonymously, so every app
+-- user has the `authenticated` role) may insert a brand only unverified; an
+-- admin approves it later in the admin brands screen. Unverified pins every
+-- column the contributor does not own (PR #622 review): is_verified false,
+-- trust_score the 0.5 default (>= 0.7 draws the verified check-mark),
+-- logo_url / notes / external_source_id null, created_at the column default
+-- (now() is fixed for the transaction). A contributor writes only name_he and
+-- name_en; anything else fails with 42501. last_updated is stamped by
+-- brands_set_last_updated. Policies are OR'd, so admins still insert any row
+-- through brands_admin_insert. `anon` (no session) still cannot insert.
+-- Migration: supabase/migrations/20261223210000_add_brands_contributor_insert.sql (issue #505).
+create policy "brands_contributor_insert_unverified" on brands
+  for insert to authenticated
+  with check (
+    is_verified = false
+    and trust_score = 0.5
+    and logo_url is null
+    and notes is null
+    and external_source_id is null
+    and created_at = now()
+  );
 
 create policy "brands_admin_update" on brands
   for update using (public.is_admin()) with check (public.is_admin());

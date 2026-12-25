@@ -134,8 +134,8 @@ void main() {
       expect(reviews.single.reports, {(_peanut, 'contains'), (_milk, 'may_contain')});
     });
 
-    // Skipped: spec divergence, see #505.
-    testWidgets('ADD-01 (brand list) step 1 lists the catalog brands (spec §6)', skip: true, (tester) async {
+    // #505: MainContainer loads the catalog brands and passes them in.
+    testWidgets('ADD-01 (brand list) step 1 lists the catalog brands (spec §6)', (tester) async {
       await E2eApp.launch(tester, persona: E2ePersona.peanutMilk);
       final w = AddProductPage(tester);
       await w.openFromCommunity();
@@ -146,8 +146,9 @@ void main() {
       }
     });
 
-    // Skipped: spec divergence, see #505.
-    testWidgets('ADD-01 (new brand) a contributor can add a brand that is not in the catalog', skip: true, (tester) async {
+    // #505: brands_contributor_insert_unverified lets a non-admin insert an
+    // unverified brand.
+    testWidgets('ADD-01 (new brand) a contributor can add a brand that is not in the catalog', (tester) async {
       await E2eApp.launch(tester, persona: E2ePersona.peanutMilk);
       final w = AddProductPage(tester);
       await w.openFromCommunity();
@@ -160,6 +161,7 @@ void main() {
       await takeShot(tester, SuiteCShots.add01NewBrand);
       expect(find.text(AddProductPage.brandAddFailed), findsNothing);
       expect(w.brandShown(name), isTrue);
+      expect(await suiteDb.brandVerified(name), isFalse, reason: 'stored unverified for an admin to approve');
     });
 
     testWidgets('ADD-02 step 1 blocks Continue until name and brand are valid; barcode takes digits only', (tester) async {
@@ -557,10 +559,44 @@ void main() {
       final name = SuiteCData.brandName('rls');
       Matcher rls() => throwsA(isA<PostgrestException>().having((e) => e.code, 'code', '42501'));
 
-      await expectLater(app.from('brands').insert({'name_he': name, 'trust_score': 0.5}), rls());
+      // #505: a non-admin may insert a brand only unverified, and cannot verify it afterwards.
+      await expectLater(app.from('brands').insert({'name_he': name, 'trust_score': 0.5, 'is_verified': true}), rls());
+      // PR #622 review: "unverified" pins every server-owned column, not only is_verified
+      // (trust_score >= 0.7 draws the verified check-mark).
+      for (final bypass in <Map<String, Object>>[
+        {'trust_score': 1.0},
+        {'logo_url': 'https://example.invalid/logo.png'},
+        {'notes': 'ADMIN APPROVED'},
+        {'external_source_id': 'off:1'},
+        {'created_at': '2000-01-01T00:00:00Z'},
+      ]) {
+        await expectLater(
+            app.from('brands').insert({'name_he': SuiteCData.brandName('rls-bypass'), 'is_verified': false, ...bypass}),
+            rls(),
+            reason: '$bypass');
+      }
+      final contributed = SuiteCData.brandName('rls-unverified');
+      await app.from('brands').insert({'name_he': contributed, 'trust_score': 0.5});
+      expect(await suiteDb.brandVerified(contributed), isFalse);
+      // One brand per name, compared as lower(btrim(name_he)) (#505): another case and padding
+      // spaces is the same name, so the insert fails with a unique violation.
+      await expectLater(
+          app.from('brands').insert({'name_he': ' ${contributed.toUpperCase()} ', 'trust_score': 0.5}),
+          throwsA(isA<PostgrestException>().having((e) => e.code, 'code', '23505')));
+      final selfVerified = await app.from('brands').update({'is_verified': true}).eq('name_he', contributed).select('id');
+      expect(selfVerified, isEmpty, reason: 'only admins verify a brand');
+      expect(await suiteDb.brandVerified(contributed), isFalse);
 
       await db.setAdmin(uid, isAdmin: true);
       await app.from('brands').insert({'name_he': name, 'trust_score': 0.5});
+      // An admin still inserts any row (brands_admin_insert).
+      await app.from('brands').insert({
+        'name_he': SuiteCData.brandName('rls-admin'),
+        'trust_score': 1.0,
+        'is_verified': true,
+        'logo_url': 'https://example.invalid/logo.png',
+        'notes': 'admin',
+      });
       final updated = await app.from('brands').update({'trust_score': 0.9}).eq('name_he', name).select('id');
       expect(updated, hasLength(1));
 
@@ -569,7 +605,8 @@ void main() {
       expect(denied, isEmpty, reason: 'RLS USING hides the row from a non-admin update');
       expect(await suiteDb.brandTrustScore(name), 0.9);
       await expectLater(
-          app.from('brands').insert({'name_he': SuiteCData.brandName('rls-2'), 'trust_score': 0.5}), rls());
+          app.from('brands').insert({'name_he': SuiteCData.brandName('rls-2'), 'trust_score': 0.5, 'is_verified': true}),
+          rls());
     });
 
     testWidgets('ADM-04 (UI) a demoted admin editing a brand sees an error, never false success', (tester) async {

@@ -46,8 +46,8 @@ Reserved for Suite C: barcodes `29904287xxxxx` and brand names `E2E-C …`. `app
 |---|---|---|
 | ADD-01 | Full wizard → success screen (`ממתין לאישור`); the `products` row has the trusted brand id and `product_allergens` = {peanut contains, milk may_contain} with catalog UUIDs | runs |
 | ADD-01 (review queue) | The submission creates one `pending_reviews` row: `pending`, `allergen_reports` = exactly {peanut contains, milk may_contain} with catalog UUIDs (#42); written by `add_product_with_allergens` (#506) | runs (unskipped by #506; first run against a live stack pending) |
-| ADD-01 (brand list) | Step 1's brand menu lists the catalog brands (spec §6) | skipped → #505 |
-| ADD-01 (new brand) | A contributor can add a brand that is not in the catalog | skipped → #505 |
+| ADD-01 (brand list) | Step 1's brand menu lists the catalog brands (spec §6); `MainContainer` loads them and passes them to the wizard (#505) | runs |
+| ADD-01 (new brand) | A contributor can add a brand that is not in the catalog; the row is stored with `is_verified = false` (#505) | runs |
 | ADD-02 | Continue disabled until name + brand are valid; §7.6 error copy; barcode takes digits only | runs |
 | ADD-03 | Back ×3 and forward keeps barcode, name, brand, contains and may-contain picks | runs |
 | ADD-04 | Backend down at submit: offline error, still step 4, no row; retry inserts exactly one row | runs |
@@ -65,7 +65,7 @@ Reserved for Suite C: barcodes `29904287xxxxx` and brand names `E2E-C …`. `app
 | ADM-02 | Promoted uid after relaunch: admin drawer, `שלום, מנהל`, both section labels, all six rows | runs |
 | ADM-03 | Admin brands: search filters, add brand, toggle verified on the added `E2E-C adm03` brand; the toggle is polled in `brands.is_verified` (#503) | runs |
 | ADM-03 (avatar) | Admin brands opened from the drawer through `MainContainer._navigateToAdminBrands`: the `BrandAppBar` avatar of `AdminBrandsScreen` shows the stored name's initial (`ר`), no person icon, so dropping the route's `profile:` hand-off fails it (#564) | runs |
-| ADM-04 | `brands` RLS through the app's session: insert denied (`42501`) as non-admin; insert + update allowed as admin; after a mid-session demotion the update affects no row and a new insert is denied | runs |
+| ADM-04 | `brands` RLS through the app's session: as non-admin, a verified insert is denied (`42501`), so is one that sets a server-owned column (`trust_score: 1.0`, `logo_url`, `notes`, `external_source_id`, a back-dated `created_at`), an unverified insert is allowed and cannot be verified by its author, and a second insert of the same name in another case with padding spaces fails with `23505` (`brands_name_he_unique_idx`, #505); insert (any column, including a verified row) + update allowed as admin; after a mid-session demotion the update affects no row and a new verified insert is denied | runs |
 | ADM-04 (UI) | A demoted admin editing a brand sees an error, never a false success | runs |
 
 ADM-02 asserts **six** admin rows, as `nav-drawer-admin.md` lists them; the issue's "7 admin rows" is a miscount.
