@@ -62,12 +62,18 @@ current `headRefOid`. A PR with no run, a stale run (run SHA ≠ current head), 
 run, or a pending run is **not green** and (if it also passes review + conflict
 gates) is a candidate for re-trigger.
 
-**`SKIPPED` counts as green** for a required job, but only when the job
-`Detect code changes` in the same run is `SUCCESS`. `ci.yml` skips jobs on
-purpose: all three on a docs-only change, and the iOS job on every PR until
-2026-12-30T00:00:00Z (maintainer, 2026-12-25: the first release is Android
-only). A skipped job is never a re-trigger candidate. After that time `ci.yml`
-builds iOS on PRs again by itself. Pushes to master build iOS the whole time.
+**When `SKIPPED` counts as green.** `ci.yml` skips required jobs on purpose in two
+cases. Both need `Detect code changes` in the same run to be `SUCCESS`:
+
+- **Docs-only change:** all three jobs are `SKIPPED`. Always green.
+- **iOS pause** (maintainer, 2026-12-25: the first release is Android only): only
+  `Build iOS (no codesign)` is `SKIPPED`, the web and APK jobs ran. Green only while
+  the current time (`date -u`) is before **2026-12-30T00:00:00Z**. From then on it is
+  **not green**, whenever the run was made: the PR was never built for iOS. It is a
+  re-trigger candidate, see "iOS skip left over from the pause" in Step C1.
+
+Any other `SKIPPED` required job is not green. After the pause `ci.yml` builds iOS
+on PRs again by itself; pushes to master build iOS the whole time.
 
 ## The CI workflow
 
@@ -154,9 +160,10 @@ gh pr checks <n>   # or read statusCheckRollup from step 1
 
 A PR is a **re-trigger candidate** when it passed the review gate AND the
 conflict gate (`mergeable == MERGEABLE`) AND the CI on the current `headRefOid`
-has **finished** without being all `SUCCESS`/`NEUTRAL`: a completed run with a
-failed or cancelled required job, or no run at all for the current head (stale
-run on an older SHA only). A run that is still `queued`, `in_progress` or
+has **finished** without being green as defined under Gates: a completed run with a
+failed or cancelled required job, an iOS skip left over from the pause, or no run
+at all for the current head (stale run on an older SHA only). A job whose
+`SKIPPED` counts as green does not make a PR a candidate. A run that is still `queued`, `in_progress` or
 `pending` is **not** a candidate: leave it alone and re-check next pass (the
 workflow has `cancel-in-progress: true`, so pushing a commit while a run is
 about to finish would cancel it).
@@ -209,6 +216,13 @@ attempt number from `gh run view`):
   **NOT READY (CI failed)**. Read the failing step with
   `gh run view $RUN --json jobs --jq '.jobs[] | select(.conclusion=="failure") | {name, steps: [.steps[] | select(.conclusion=="failure") | .name]}'`.
   When unsure, treat it as a code failure.
+- **iOS skip left over from the pause** (Gates: iOS `SKIPPED`, web and APK ran, and
+  the time is 2026-12-30T00:00:00Z or later): re-run the **whole** run, whatever its
+  attempt number, with `gh run rerun $RUN --repo Maortz/allergy-detector` (no
+  `--failed`, no `--job`: `--failed` does not re-run skipped jobs, and
+  `Detect code changes` must run again to see that the pause is over). iOS then
+  builds, so this cannot repeat. Do it before any other rule here, except that a
+  **code failure** in the web or APK job still means NOT READY without a re-run.
 - Run `attempt == 1` and a flake-candidate job that is NOT the iOS capacity case
   below → `gh run rerun $RUN --repo Maortz/allergy-detector --failed`, but only
   when EVERY non-green job is a flake candidate and no iOS capacity cancellation
@@ -413,7 +427,8 @@ Verdict values:
 - Never approve, request-changes, or edit application code. Never merge
   except through Phase D, and never more than one PR per pass.
 - The only writes allowed: verdict comments on PRs, `gh run rerun --failed` or
-  `gh run rerun --job <id>` on candidate PRs' completed runs, empty commits on candidate PR branches (the C2
+  `gh run rerun --job <id>` on candidate PRs' completed runs (a full `gh run rerun`
+  only for an iOS skip left over from the pause), empty commits on candidate PR branches (the C2
   fallback only), and the Phase D squash-merge with its comment. Nothing else.
 - Prefer the re-run: it leaves `headRefOid` untouched, so the review marker and a
   READY marker stay valid and the quiet window does not restart. Pushing an
