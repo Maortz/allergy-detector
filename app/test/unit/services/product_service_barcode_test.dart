@@ -139,7 +139,7 @@ void main() {
           {
             'id': 'p-plain',
             'name_he': 'מוצר ללא מותג',
-            'barcode': '7290000000002',
+            'barcode': '7290000000022',
             'brand_id': null,
             'brands': null,
             'is_kosher': null,
@@ -149,7 +149,7 @@ void main() {
       );
 
       final product =
-          await _serviceWith(httpClient).searchProduct('7290000000002');
+          await _serviceWith(httpClient).searchProduct('7290000000022');
 
       expect(product!.isKosher, isFalse);
       expect(product.brandNameHe, isNull);
@@ -157,14 +157,44 @@ void main() {
       expect(product.allergens, isEmpty);
     });
 
-    test('an unknown barcode returns null without querying allergens',
+    test('an unknown valid barcode returns null without querying allergens',
         () async {
       final httpClient = _RecordingHttpClient(productsBody: '[]');
 
-      final product = await _serviceWith(httpClient).searchProduct('0000');
+      final product =
+          await _serviceWith(httpClient).searchProduct('7290000066318');
 
       expect(product, isNull);
       expect(httpClient.requests, hasLength(1));
+    });
+
+    test('an invalid barcode names no product and sends no request (#679)',
+        () async {
+      final httpClient = _RecordingHttpClient(
+        productsBody: jsonEncode([_kosherRow()]),
+      );
+      final service = _serviceWith(httpClient);
+
+      expect(await service.searchProduct('0000'), isNull);
+      expect(await service.searchProduct('7290000066319'), isNull);
+      expect(
+        await service.searchProduct('https://example.com/promo?id=1'),
+        isNull,
+      );
+      expect(httpClient.requests, isEmpty);
+    });
+
+    test('a UPC-A is looked up in its 13-digit form (#679)', () async {
+      final httpClient = _RecordingHttpClient(
+        productsBody: jsonEncode([_kosherRow()]),
+      );
+
+      await _serviceWith(httpClient).searchProduct('042100005264');
+
+      expect(
+        httpClient.requests.first.url.queryParameters['barcode'],
+        'eq.0042100005264',
+      );
     });
   });
 

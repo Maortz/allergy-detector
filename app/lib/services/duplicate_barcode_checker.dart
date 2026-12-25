@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import '../models/product.dart';
+import '../utils/gtin.dart';
 
 /// Looks a barcode up in the product catalog; resolves to null when unknown.
 typedef BarcodeLookup = Future<Product?> Function(String barcode);
@@ -11,9 +12,10 @@ typedef BarcodeLookup = Future<Product?> Function(String barcode);
 /// (spec `add-product-step-1-barcode.md` §5 / §7.5, #507), so the wizard can
 /// send the user to that product's details instead of creating a duplicate.
 ///
-/// * Only GTIN-shaped barcodes (all digits, length 8, 12, 13 or 14) are looked
-///   up, so partial input, QR text and store codes never query the backend and
-///   never match a product whose barcode is a prefix of what is being typed.
+/// * Only valid product barcodes (`Gtin.canonical`, #679) are looked up, in
+///   their canonical form, so partial input, QR text, mistyped numbers and
+///   store codes never query the backend and never match a product whose
+///   barcode is a prefix of what is being typed.
 /// * Typed input is debounced ([defaultDebounce]) to avoid a query per
 ///   keystroke; scanned barcodes pass `immediate: true` and are looked up at
 ///   once.
@@ -33,8 +35,6 @@ class DuplicateBarcodeChecker {
   /// Pause after the last keystroke before a typed barcode is looked up.
   static const Duration defaultDebounce = Duration(milliseconds: 500);
 
-  static final RegExp _gtin = RegExp(r'^(\d{8}|\d{12,14})$');
-
   final BarcodeLookup _lookup;
   final void Function(Product product) _onDuplicate;
   final Duration _debounce;
@@ -48,13 +48,13 @@ class DuplicateBarcodeChecker {
 
   /// Feeds the current barcode value. Typed input waits for the debounce;
   /// pass [immediate] for scans. Any earlier pending or in-flight lookup is
-  /// superseded, even when [raw] itself is not GTIN-shaped (e.g. cleared).
+  /// superseded, even when [raw] itself is not a valid barcode (e.g. cleared).
   void check(String raw, {bool immediate = false}) {
     if (_disposed) return;
     _timer?.cancel();
     final generation = ++_generation; // invalidates any in-flight lookup
-    final barcode = raw.trim();
-    if (!_gtin.hasMatch(barcode)) return;
+    final barcode = Gtin.canonical(raw);
+    if (barcode == null) return;
     if (immediate) {
       unawaited(_run(barcode, generation));
     } else {
