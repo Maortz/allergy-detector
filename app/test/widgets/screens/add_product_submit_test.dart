@@ -4,10 +4,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:app/models/add_product_origin.dart';
 import 'package:app/models/allergen.dart';
 import 'package:app/models/product.dart';
 import 'package:app/models/user_profile.dart';
 import 'package:app/screens/add_product_screen.dart';
+import 'package:app/screens/add_product_success_screen.dart';
 import 'package:app/services/product_service.dart';
 import 'package:app/widgets/profile_avatar.dart';
 
@@ -63,7 +65,12 @@ void main() {
     Allergen(id: 'a0000000-0000-0000-0000-000000000002', nameHe: 'ביצים'),
   ];
   const brands = ['תנובה', 'שטראוס'];
-  Widget host(ProductService service, {UserProfile? profile}) => MaterialApp(
+  Widget host(
+    ProductService service, {
+    UserProfile? profile,
+    AddProductOrigin origin = AddProductOrigin.community,
+  }) =>
+      MaterialApp(
         localizationsDelegates: const [
           GlobalMaterialLocalizations.delegate,
           GlobalWidgetsLocalizations.delegate,
@@ -73,6 +80,7 @@ void main() {
           brands: brands,
           productService: service,
           profile: profile,
+          origin: origin,
         ),
       );
 
@@ -129,6 +137,25 @@ void main() {
     expect(service.calls, 1);
     expect(service.lastName, 'מוצר בדיקה');
     expect(find.text('המוצר נוסף בהצלחה!'), findsOneWidget);
+  });
+
+  testWidgets('a scan-origin submit returns to Scan on the success screen '
+      '(#643)', (tester) async {
+    await tester.pumpWidget(
+        host(_FakeProductService(), origin: AddProductOrigin.scan));
+    await goToStep4(tester);
+
+    await tester.ensureVisible(find.widgetWithText(ElevatedButton, 'סיום ושליחה'));
+    await tester.tap(find.widgetWithText(ElevatedButton, 'סיום ושליחה'));
+    await tester.pump();
+    await tester.pumpAndSettle();
+
+    expect(
+      tester.widget<AddProductSuccessScreen>(find.byType(AddProductSuccessScreen))
+          .origin,
+      AddProductOrigin.scan,
+    );
+    expect(find.text('חזרה לסריקה'), findsOneWidget);
   });
 
   testWidgets('the app-bar ✕ is disabled while a submit is in flight (#473)',
