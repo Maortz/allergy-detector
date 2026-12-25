@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:app/models/product.dart';
+import 'package:app/models/product_verdict.dart';
 import 'package:app/screens/product_details.dart';
 import 'package:app/screens/scan_history_screen.dart';
 import 'package:app/screens/saved_products_screen.dart';
@@ -145,6 +146,24 @@ void main() {
         find.textContaining('פתח את לשונית הסריקה'),
         findsOneWidget,
       );
+    });
+
+    testWidgets('status-colour answer explains the grey unchecked state (#675)',
+        (tester) async {
+      await tester.pumpWidget(_wrap(const HelpCenterScreen()));
+      await tester.tap(find.text('מה המשמעות של צבעי הסטטוס?'));
+      await tester.pumpAndSettle();
+
+      final answer = find.textContaining('ירוק = בטוח');
+      expect(answer, findsOneWidget);
+      final text = tester.widget<Text>(answer).data!;
+      expect(text, contains('כתום = ייתכנו עקבות (זהירות)'));
+      expect(
+        text,
+        contains('אדום = מכיל אלרגן שסימנת והאפליקציה ממליצה להימנע'),
+      );
+      expect(text, contains('אפור = ${ProductVerdict.uncheckedLabel}: '));
+      expect(text, contains(ProductVerdict.uncheckedPageNote));
     });
 
     testWidgets('contact button calls onContactTap', (tester) async {
