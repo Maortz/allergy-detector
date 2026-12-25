@@ -54,9 +54,11 @@ AllergenCategory categoryFor(Allergen allergen) {
       key.contains('soy') ||
       key.contains('legume') ||
       key.contains('peanut') ||
+      key.contains('lupin') ||
       key.contains('גלוטן') ||
       key.contains('סויה') ||
-      key.contains('בוטנים')) {
+      key.contains('בוטנים') ||
+      key.contains('תורמוס')) {
     return AllergenCategory.glutenLegumes;
   }
   if (key.contains('nut') ||
