@@ -34,6 +34,7 @@ abstract final class UxFixtures {
     nameHe: 'משקה סויה',
     brandNameHe: 'אלפרו',
     allergens: const [],
+    verified: true,
   );
 
   static final Product cautionProduct = Product(
@@ -47,6 +48,7 @@ abstract final class UxFixtures {
         severity: 'may_contain',
       ),
     ],
+    verified: true,
   );
 
   static final Product avoidProduct = Product(

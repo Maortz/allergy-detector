@@ -424,6 +424,32 @@ void main() {
       expect(find.text('לא נבדק'), findsNothing);
     });
 
+    testWidgets('the grey pill fits at 320 dp and 2x text without overflow',
+        (tester) async {
+      tester.view.physicalSize = const Size(320, 640);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(MaterialApp(
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context)
+              .copyWith(textScaler: const TextScaler.linear(2)),
+          child: child!,
+        ),
+        home: Directionality(
+          textDirection: TextDirection.rtl,
+          child: Scaffold(
+            body: ProductCard(
+              product: unchecked,
+              userProfile: const UserProfile(selectedAllergenIds: {'1'}),
+            ),
+          ),
+        ),
+      ));
+
+      expect(tester.takeException(), isNull);
+      expect(find.text('לא נבדק'), findsOneWidget);
+    });
+
     testWidgets('dark theme uses the dark unchecked token', (tester) async {
       await tester.pumpWidget(
           rtl(unchecked, {'1'}, theme: buildDarkAppTheme()));

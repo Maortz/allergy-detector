@@ -17,6 +17,7 @@ void main() {
       ProductAllergen(
           allergenId: 'a2', allergenNameHe: 'אגוזים', severity: 'may_contain'),
     ],
+    verified: true,
   );
 
   testWidgets('ProductCard shows avoid for matching contains allergen',

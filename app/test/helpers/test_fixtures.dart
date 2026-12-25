@@ -38,11 +38,13 @@ class TestFixtures {
     String? id,
     String? nameHe,
     List<ProductAllergen>? allergens,
+    bool verified = false,
   }) {
     return Product(
       id: id ?? 'test-prod',
       nameHe: nameHe ?? 'מוצר בדיקה',
       allergens: allergens ?? [],
+      verified: verified,
     );
   }
 

@@ -88,7 +88,7 @@ class ProductCard extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Row(
+                        LayoutBuilder(builder: (context, constraints) => Row(
                           children: [
                             Flexible(
                               child: Row(
@@ -133,9 +133,18 @@ class ProductCard extends StatelessWidget {
                                 ],
                               ),
                             ),
-                            _buildStatusBadge(context),
+                            // At large text scales on a narrow row the pill
+                            // takes at most half the row and wraps its label
+                            // instead of overflowing ("לא נבדק" is the widest
+                            // label, #640). No effect when it fits.
+                            ConstrainedBox(
+                              constraints: BoxConstraints(
+                                maxWidth: constraints.maxWidth / 2,
+                              ),
+                              child: _buildStatusBadge(context),
+                            ),
                           ],
-                        ),
+                        )),
                         const SizedBox(height: 4),
                         _buildBrandRow(context),
                         const SizedBox(height: AppSpacing.xs),
@@ -260,12 +269,14 @@ class ProductCard extends StatelessWidget {
         children: [
           Icon(statusIcon, color: color, size: 14),
           const SizedBox(width: 4),
-          Text(
-            statusLabel,
-            style: TextStyle(
-              color: color,
-              fontSize: 12,
-              fontWeight: FontWeight.bold,
+          Flexible(
+            child: Text(
+              statusLabel,
+              style: TextStyle(
+                color: color,
+                fontSize: 12,
+                fontWeight: FontWeight.bold,
+              ),
             ),
           ),
         ],
