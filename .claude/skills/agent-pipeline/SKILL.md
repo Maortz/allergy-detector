@@ -90,7 +90,7 @@ After all stages complete (or are skipped), run the watcher **in the background*
 scripts/pipeline/wait-for-change.sh --interval 300 --max <MAX>
 ```
 
-- `MAX` = **3900** (65 min) when a PR is READY and waiting out the Phase D quiet window, so the merge happens soon after the window ends; otherwise **14400** (4 h heartbeat).
+- `MAX` = **2100** (35 min, `QUIET_MINUTES` + 5) when a PR is READY and waiting out the Phase D quiet window, so the merge happens soon after the window ends; otherwise **14400** (4 h heartbeat).
 - It polls every 5 minutes with three `gh` calls and prints `changed` or `timeout`. Either way, start the next cycle at stage 0.
 - It honours the pause gate itself: while `/tmp/cron-paused` exists it never exits and prints `paused — waiting...` every 5 minutes. A change made during the pause is picked up as soon as the file is removed.
 
