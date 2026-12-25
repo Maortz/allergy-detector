@@ -12,7 +12,7 @@ The screen is **not a wizard step** — it does not display wizard chrome (no pr
 
 **Entry point:** Navigated to programmatically after the wizard's Step 4 "שמור מוצר" action completes (success path only). The back stack should be cleared so the user cannot navigate back into the wizard.
 
-**Exit points:** A single "חזרה לקהילה" primary button returns the user to the Community tab (index 2 of the main `IndexedStack`/`NavigationBar`). No other exit except the standard bottom-nav tabs present on this screen (see §5).
+**Exit points:** A single "חזרה לקהילה" primary button returns the user to the Community tab (index 2 of the main `IndexedStack`/`NavigationBar`). No other exit except the standard bottom-nav tabs present on this screen (see §5). Opened from the Scan tab's not-found sheet (#643), the button reads "חזרה לסריקה" and returns to the Scan tab instead (§7.8).
 
 ---
 
@@ -236,3 +236,12 @@ Aligned: nothing — the screen has not been created.
 | SU-10 | `AppColors.success` token `#0D9488` defined in `AppColors` | Not defined in `app/lib/theme/app_colors.dart` (token missing codebase-wide) |
 
 **Priority / quick wins:** This entire screen must be created before the Add-Product feature is shippable. The implementation should follow `feedback_success_screen.dart` as a structural template. The most urgent prerequisite is wiring step 4's `onPressed` (S4-10) so the wizard can actually reach this screen.
+
+### 7.8 Return target follows the entry point (#643)
+
+`AddProductSuccessScreen.origin` (`AddProductOrigin.community`, the default, or `AddProductOrigin.scan`) picks where the flow returns:
+
+- **community** (Community tab "הוספת מוצר חדש"): CTA "חזרה לקהילה" with `groups`, the "קהילה" tab active, the CTA returns to Community.
+- **scan** (Scan tab not-found sheet "הוספת המוצר", search-scan.md §7.9): CTA "חזרה לסריקה" with `qr_code_scanner`, the "סריקה" tab active, the CTA returns to Scan.
+
+The community variant (and its goldens) is unchanged.
