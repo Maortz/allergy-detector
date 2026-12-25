@@ -151,7 +151,7 @@ abstract final class SuiteBShots {
   static const scn02NotFound = E2eShot(
     id: 'SCN-02-not-found',
     screen: 'search-scan',
-    description: 'Unknown barcode',
+    description: 'Unknown barcode: not-found sheet (#643)',
   );
   static const scn03Denied = E2eShot(
     id: 'SCN-03-denied',

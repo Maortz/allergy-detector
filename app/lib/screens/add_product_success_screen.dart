@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../models/add_product_origin.dart';
 import '../models/user_profile.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
@@ -7,6 +8,8 @@ import '../widgets/bottom_nav_bar.dart';
 import '../widgets/brand_app_bar.dart';
 
 class AddProductSuccessScreen extends StatelessWidget {
+  /// Returns to the tab the flow started from ([origin]); the name predates
+  /// #643.
   final VoidCallback onReturnToCommunity;
 
   /// Optional per-tab routing for the bottom nav. Receives the tapped index.
@@ -17,14 +20,25 @@ class AddProductSuccessScreen extends StatelessWidget {
   /// person-icon fallback. The avatar is decorative (not a button).
   final UserProfile? profile;
 
+  /// Where the add-product flow started; drives the CTA copy/icon and the
+  /// active bottom-nav tab (add-product-success.md §7.8, #643).
+  final AddProductOrigin origin;
+
   const AddProductSuccessScreen({
     super.key,
     required this.onReturnToCommunity,
     this.onNavTap,
     this.profile,
+    this.origin = AddProductOrigin.community,
   });
 
   void _returnToCommunity() => onReturnToCommunity();
+
+  /// CTA copy and icon for [origin] (add-product-success.md §7.8, #643).
+  (String, IconData) get _returnAction => switch (origin) {
+        AddProductOrigin.community => ('חזרה לקהילה', Icons.groups),
+        AddProductOrigin.scan => ('חזרה לסריקה', Icons.qr_code_scanner),
+      };
 
   @override
   Widget build(BuildContext context) {
@@ -51,7 +65,7 @@ class AddProductSuccessScreen extends StatelessWidget {
           ),
         ),
         bottomNavigationBar: BottomNavBar(
-          currentIndex: 2,
+          currentIndex: origin.tabIndex,
           onTap: onNavTap ?? (_) => _returnToCommunity(),
         ),
       ),
@@ -176,12 +190,13 @@ class AddProductSuccessScreen extends StatelessWidget {
 
   Widget _buildCommunityButton(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
+    final (label, icon) = _returnAction;
     return SizedBox(
       width: double.infinity,
       child: FilledButton.icon(
         onPressed: _returnToCommunity,
-        icon: const Icon(Icons.groups),
-        label: const Text('חזרה לקהילה'),
+        icon: Icon(icon),
+        label: Text(label),
         style: FilledButton.styleFrom(
           backgroundColor: colorScheme.primary,
           foregroundColor: colorScheme.onPrimary,

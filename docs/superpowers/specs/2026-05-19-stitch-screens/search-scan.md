@@ -140,6 +140,8 @@ Two side-by-side cards built with `Row` + two `Expanded` children (or fixed `(sc
 | **Camera permission denied** | OS denies camera access | `ScannerService` renders a permission-error widget (platform-defined); viewfinder placeholder shown |
 | **Web / unsupported platform** | Running on web | `ScannerService` web-safe fallback — viewfinder shows static placeholder image (no live feed) |
 | **Barcode detected** | `mobile_scanner` fires `BarcodeCapture` | App navigates to product-detail screen (or shows a result card); scanner is paused |
+| **Barcode not found** | A completed lookup (camera, web manual entry, gallery image) finds no product | Not-found bottom sheet, see §7.9; scanning pauses until it closes, and while the add-product flow it opens is on screen |
+| **Lookup failed** | Network or server error during the lookup | SnackBar "שגיאה בחיפוש מוצר"; never the not-found sheet (§7.9) |
 | **Flash toggled on** | Tap `flash_on` button | Icon changes to `flash_off`; `ScannerService.toggleTorch()` called |
 | **Search bar tapped** | Tap anywhere on search field | `ActiveSearchScreen` overlay slides in from top (or pushes as a route); viewfinder pauses |
 | **Recently-scanned row tapped** | Tap the row | Navigate to the product-detail screen for the last cached product |
@@ -240,3 +242,13 @@ so those are out of scope here.
 | SS8 | Search hint "חפש מוצר או מותג..."; passive tap-target → `ActiveSearchScreen` overlay (§7.6) | ✅ **FIXED 2026-06-09** — `SearchInput` now `readOnly: true` with `onTap` pushing `SearchScreenContent`; hint text diverges ("מרכיב" vs "מותג") — cosmetic only |
 
 **Remaining (re-verified against code + goldens 2026-12-21, #470):** none. SS8's hint copy ("מרכיב" vs "מותג") stays a cosmetic delta. `onDetect` barcode → product lookup wired 2026-06-09 (SS spec §5 "Barcode detected" path implemented).
+
+### 7.9 Barcode not found — add the product (#643)
+
+When a completed lookup (camera, web manual entry or gallery image) finds no product, a modal bottom sheet (`widgets/barcode_not_found_sheet.dart`) opens over the Scan tab. Top to bottom: a `search_off` icon, the title "מוצר לא נמצא במאגר", the label "ברקוד" over the scanned barcode (LTR digits), the body "אפשר להוסיף את המוצר למאגר, והקהילה תבדוק אותו.", a filled "הוספת המוצר" (`add`) and an outlined "סריקה נוספת" (`qr_code_scanner`). Dismissing the sheet (tap outside, swipe, system back) counts as "סריקה נוספת". Scanning pauses while the sheet is open, so repeat detections of the same barcode open no second sheet. It stays paused while the add-product wizard and then its success screen cover the Scan tab: `onAddProduct` returns the wizard route's future and the scan awaits it, and any detection that arrives while another route is above the Scan tab is dropped (the wizard replaces itself with the success screen, which ends that future early).
+
+- **"הוספת המוצר"** opens the add-product wizard through `MainContainer`'s shared add-product entry, the same one the Community tab uses (same inputs, including the brand list). The barcode is filled into the step-1 field; it is not looked up again (the scan just did), and it does not count as unsaved input until the user edits it, so leaving the untouched wizard shows no D-1 dialog.
+- **Return:** leaving the wizard (✕ or system back) or finishing it lands back on the Scan tab. On the success screen the CTA reads "חזרה לסריקה" and the Scan tab is active (add-product-success.md §7.8). The camera resumes through `CameraSessionCoordinator` (#420).
+- **Errors:** only a completed lookup with no product opens the sheet; `BarcodeLookup` throws on a network or server error, and a failure keeps the "שגיאה בחיפוש מוצר" SnackBar. The app never claims a product is missing when the lookup failed.
+- A host that does not wire `SearchScanScreen.onAddProduct` shows only "סריקה נוספת".
+- No Stitch art and no golden exist for this state.

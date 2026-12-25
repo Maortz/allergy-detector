@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../core/app_services_scope.dart';
+import '../models/add_product_origin.dart';
 import '../models/allergen.dart';
 import '../models/recent_scan.dart';
 import '../models/scan_history_entry.dart';
@@ -489,7 +490,16 @@ class MainContainerState extends State<MainContainer> {
   Future<List<String>> _brandNamesWithin(Future<List<String>> load) =>
       load.timeout(brandLoadTimeout, onTimeout: () => const []);
 
-  Future<void> _navigateToAddProduct() async {
+  /// Opens the add-product wizard. Both entry points (Community "הוספת מוצר
+  /// חדש", Scan not-found "הוספת המוצר", #643) share this method so they open
+  /// the same wizard with the same inputs; [origin] picks the tab the flow
+  /// returns to and [initialBarcode] fills the step-1 field. The future
+  /// completes when the wizard route closes, so the Scan tab can stay busy
+  /// until then.
+  Future<void> _navigateToAddProduct({
+    String? initialBarcode,
+    AddProductOrigin origin = AddProductOrigin.community,
+  }) async {
     if (_openingAddProduct) return;
     setState(() => _openingAddProduct = true);
     try {
@@ -500,16 +510,18 @@ class MainContainerState extends State<MainContainer> {
         brands = await _brandNamesWithin(_brandNames = _loadBrandNames());
       }
       if (!mounted) return;
-      await Navigator.push(
+      await Navigator.push<void>(
         context,
         MaterialPageRoute(
           builder: (_) => AddProductWizard(
             allergens: widget.allergens,
             brands: brands,
             profile: widget.userProfile,
+            initialBarcode: initialBarcode,
+            origin: origin,
             onReturnToCommunity: () {
               Navigator.pop(context);
-              _onNavIndexChanged(2);
+              _onNavIndexChanged(origin.tabIndex);
             },
           ),
         ),
@@ -611,6 +623,10 @@ class MainContainerState extends State<MainContainer> {
               onProfileUpdated: widget.onProfileUpdated,
               recentScans: _recentScans,
               onScanRecorded: _loadScanHistory,
+              onAddProduct: (barcode) => _navigateToAddProduct(
+                initialBarcode: barcode,
+                origin: AddProductOrigin.scan,
+              ),
             ),
             CommunityScreen(
               currentNavIndex: _currentIndex,

@@ -198,10 +198,10 @@ Suite B (#433): search, scan and the allergen status computation. Every status a
 | SRC-16 | `peanutMilkShowAll` | Unverified product (`unverified`): row and details show the grey `לא נבדק` pill (`uncheckedText` / `uncheckedBackground`) with `המידע עוד לא אומת. בדקו את התווית`; no `אלרגנים שנבדקו`; no `בטוח` anywhere (#640) | run |
 | SCN-01 | `peanutMilk` | Injected known barcode opens the product; it appears under `נסרק לאחרונה` (search-scan §7.4) | run |
 | SCN-01 (status) | `peanutMilk` | Scanned contains-peanut product is Avoid on details and in the recent-scan card | run |
-| SCN-02 | `peanutMilk` | Unknown barcode: SnackBar `מוצר לא נמצא במאגר` (not the lookup-error `שגיאה בחיפוש מוצר`), no details, still on the Scan tab, recent scans still empty | run |
+| SCN-02 | `peanutMilk` | Unknown barcode: the not-found sheet shows the barcode, `הוספת המוצר` and `סריקה נוספת` (search-scan §7.9, #643), never the lookup-error `שגיאה בחיפוש מוצר`; `הוספת המוצר` opens the wizard with the barcode filled in; ✕ returns to the Scan tab with no dialog; a repeat scan shows the sheet again and `סריקה נוספת` closes it; recent scans stay empty | run |
 | SCN-03 | `peanutMilk` | Camera denied state | skipped (native dialog; see e2e-framework-decision.md) |
 | DET-01 (Android) | `peanutMilk` | Share sends one share_plus `share` request whose text holds the Hebrew name + barcode; no clipboard toast | run (Android only) |
 | DET-01 (web) | `peanutMilk` | Share falls back to the clipboard: toast `הקישור הועתק ללוח` (#391), or `שגיאה לא צפויה. נסה שוב.` when the browser denies the clipboard write (#501); no uncaught exception | run (web only) |
 | DET-02 | `peanutMilk` | Back from details keeps the query and the scroll offset (±1 px); the row is still hit-testable | run |
 
-SCN-02: `search-scan.md` defines no not-found state, so the case asserts behaviour, plus the app's not-found SnackBar copy: it is not a spec string, but it is the only thing that tells "not found" from a failed lookup.
+SCN-02: the not-found state is `search-scan.md` §7.9 (#643); a failed lookup keeps the `שגיאה בחיפוש מוצר` SnackBar and never opens the sheet.

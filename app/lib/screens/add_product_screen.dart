@@ -6,6 +6,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../core/app_keys.dart';
 import '../core/app_services.dart';
 import '../core/app_services_scope.dart';
+import '../models/add_product_origin.dart';
 import '../models/allergen.dart';
 import '../models/product.dart';
 import '../models/user_profile.dart';
@@ -53,8 +54,8 @@ class AddProductWizard extends StatefulWidget {
   /// that fails on demand to exercise the error → retry → success path.
   final PhotoUploadService? photoUploadService;
 
-  /// Wired by the host to navigate to the Community tab (spec §1 — index 2
-  /// of the main `IndexedStack`). If null, falls back to a single
+  /// Wired by the host; returns to the tab the flow started from ([origin]);
+  /// the name predates #643. If null, falls back to a single
   /// `Navigator.maybePop()` which lands the user wherever the wizard was
   /// pushed from — fine for a screen that pushed the wizard directly,
   /// but spec-incorrect for any deep-link/external entry.
@@ -76,6 +77,15 @@ class AddProductWizard extends StatefulWidget {
   /// keeps the person-icon fallback.
   final UserProfile? profile;
 
+  /// Barcode the Scan tab could not find (#643): shown in the step-1 field.
+  /// Not looked up again (the scan just did), and not counted as unsaved
+  /// input until the user edits it.
+  final String? initialBarcode;
+
+  /// Where the wizard was opened from; forwarded to the success screen, whose
+  /// CTA and active tab follow it (#643).
+  final AddProductOrigin origin;
+
   /// Optional factory wrapping the [MobileScanner] widget. In production this is
   /// null and the real [MobileScanner] is mounted; tests inject a no-op builder
   /// to avoid platform-channel camera init in the test VM.
@@ -96,6 +106,8 @@ class AddProductWizard extends StatefulWidget {
     this.scannerService,
     this.feedbackService,
     this.profile,
+    this.initialBarcode,
+    this.origin = AddProductOrigin.community,
     this.mobileScannerBuilder,
   });
 
@@ -247,6 +259,9 @@ class AddProductWizardState extends State<AddProductWizard> {
     super.initState();
     _services = AppServicesScope.of(context);
     _brands = List<String>.from(widget.brands);
+    // Setting `text` does not fire `onChanged`, so no duplicate lookup runs.
+    final initial = widget.initialBarcode;
+    if (initial != null && initial.isNotEmpty) _barcodeController.text = initial;
     // The closure keeps `_productService` lazy: a wizard that never sees a
     // GTIN-shaped barcode never touches `Supabase.instance`.
     _duplicateChecker = DuplicateBarcodeChecker(
@@ -467,7 +482,8 @@ class AddProductWizardState extends State<AddProductWizard> {
   /// exit-confirmation prompt when leaving the wizard from step 1 (issue #328).
   bool get _hasUnsavedData =>
       _nameController.text.trim().isNotEmpty ||
-      _barcodeController.text.trim().isNotEmpty ||
+      // An untouched pre-filled barcode (#643) is not the user's input.
+      _barcodeController.text.trim() != (widget.initialBarcode ?? '').trim() ||
       _selectedBrand != null ||
       _selectedContains.isNotEmpty ||
       _selectedMayContain.isNotEmpty ||
@@ -533,6 +549,7 @@ class AddProductWizardState extends State<AddProductWizard> {
         MaterialPageRoute(
           builder: (ctx) => AddProductSuccessScreen(
             profile: widget.profile,
+            origin: widget.origin,
             onReturnToCommunity: widget.onReturnToCommunity ??
                 () => Navigator.of(ctx).maybePop(),
           ),

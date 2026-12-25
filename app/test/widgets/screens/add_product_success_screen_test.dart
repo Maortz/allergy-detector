@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:app/core/app_keys.dart';
+import 'package:app/models/add_product_origin.dart';
 import 'package:app/models/user_profile.dart';
 import 'package:app/screens/add_product_success_screen.dart';
 import 'package:app/widgets/bottom_nav_bar.dart';
@@ -13,14 +14,47 @@ void main() {
       VoidCallback? onReturnToCommunity,
       ValueChanged<int>? onNavTap,
       UserProfile? profile,
+      AddProductOrigin origin = AddProductOrigin.community,
     }) =>
         MaterialApp(
           home: AddProductSuccessScreen(
             onReturnToCommunity: onReturnToCommunity ?? () {},
             onNavTap: onNavTap,
             profile: profile,
+            origin: origin,
           ),
         );
+
+    testWidgets('community origin: CTA "חזרה לקהילה", Community tab active',
+        (tester) async {
+      await tester.pumpWidget(buildSubject());
+      expect(find.widgetWithText(FilledButton, 'חזרה לקהילה'), findsOneWidget);
+      expect(tester.widget<BottomNavBar>(find.byType(BottomNavBar)).currentIndex,
+          2);
+    });
+
+    testWidgets('scan origin (#643): CTA "חזרה לסריקה", Scan tab active',
+        (tester) async {
+      var tapped = false;
+      await tester.pumpWidget(buildSubject(
+        origin: AddProductOrigin.scan,
+        onReturnToCommunity: () => tapped = true,
+      ));
+
+      final cta = find.widgetWithText(FilledButton, 'חזרה לסריקה');
+      expect(cta, findsOneWidget);
+      expect(find.text('חזרה לקהילה'), findsNothing);
+      expect(
+        find.descendant(of: cta, matching: find.byIcon(Icons.qr_code_scanner)),
+        findsOneWidget,
+      );
+      expect(tester.widget<BottomNavBar>(find.byType(BottomNavBar)).currentIndex,
+          1);
+
+      await tester.tap(cta);
+      await tester.pump();
+      expect(tapped, isTrue);
+    });
 
     testWidgets('renders headline, body, and success check icon', (tester) async {
       await tester.pumpWidget(buildSubject());
