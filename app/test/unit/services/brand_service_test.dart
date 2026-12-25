@@ -13,6 +13,7 @@ class _RecordingHttpClient extends http.BaseClient {
     this.getStatus = 200,
     this.getBody = '[]',
     this.postBody = const {},
+    this.postStatus = 201,
   });
 
   final int getStatus;
@@ -20,6 +21,7 @@ class _RecordingHttpClient extends http.BaseClient {
 
   /// A JSON object: `.single()` asks for `application/vnd.pgrst.object+json`.
   final Map<String, dynamic> postBody;
+  final int postStatus;
   final List<http.Request> requests = [];
 
   @override
@@ -27,7 +29,7 @@ class _RecordingHttpClient extends http.BaseClient {
     requests.add(request as http.Request);
     final (status, body) = switch (request.method) {
       'GET' => (getStatus, getBody),
-      'POST' => (201, jsonEncode(postBody)),
+      'POST' => (postStatus, jsonEncode(postBody)),
       // PATCH / DELETE: postgrest maps an empty body to null.
       _ => (204, ''),
     };
@@ -171,6 +173,76 @@ void main() {
       final request = httpClient.requests.single;
       expect(request.method, 'DELETE');
       expect(request.url.queryParameters['id'], 'eq.b1');
+    });
+  });
+
+  group('BrandService.saveBrand on a taken name (#505)', () {
+    // brands_name_he_unique_idx: unique violation 23505, HTTP 409.
+    const uniqueViolation = {
+      'code': '23505',
+      'message': 'duplicate key value violates unique constraint '
+          '"brands_name_he_unique_idx"',
+      'details': null,
+      'hint': null,
+    };
+
+    test('a unique violation becomes DuplicateBrandException', () async {
+      final httpClient =
+          _RecordingHttpClient(postStatus: 409, postBody: uniqueViolation);
+
+      await expectLater(
+        _serviceWith(httpClient).saveBrand(const Brand(name: 'תנובה')),
+        throwsA(isA<DuplicateBrandException>()),
+      );
+    });
+
+    test('any other PostgREST error is rethrown unchanged', () async {
+      final httpClient = _RecordingHttpClient(postStatus: 403, postBody: {
+        ...uniqueViolation,
+        'code': '42501',
+        'message': 'new row violates row-level security policy',
+      });
+
+      await expectLater(
+        _serviceWith(httpClient).saveBrand(const Brand(name: 'תנובה')),
+        throwsA(isA<PostgrestException>()
+            .having((e) => e.code, 'code', '42501')),
+      );
+    });
+  });
+
+  group('BrandService.fetchBrandNames (#505)', () {
+    test('selects only name_he, ordered by name_he, and lists each name once',
+        () async {
+      final httpClient = _RecordingHttpClient(
+        getBody: jsonEncode([
+          {'name_he': 'אסם'},
+          {'name_he': 'תנובה'},
+          {'name_he': 'תנובה'},
+        ]),
+      );
+
+      final names = await _serviceWith(httpClient).fetchBrandNames();
+
+      final request = httpClient.requests.single;
+      expect(request.url.path, endsWith('/rest/v1/brands'));
+      expect(request.url.queryParameters['select'], 'name_he');
+      expect(request.url.queryParameters['order'], startsWith('name_he.asc'));
+      expect(names, ['אסם', 'תנובה']);
+    });
+
+    test('surfaces a PostgREST error', () async {
+      final httpClient = _RecordingHttpClient(
+        getStatus: 400,
+        getBody: '{"code":"42703","message":"column brands.name_he does not '
+            'exist","details":null,"hint":null}',
+      );
+
+      await expectLater(
+        _serviceWith(httpClient).fetchBrandNames(),
+        throwsA(isA<PostgrestException>()
+            .having((e) => e.code, 'code', '42703')),
+      );
     });
   });
 }

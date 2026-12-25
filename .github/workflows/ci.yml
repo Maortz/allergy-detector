@@ -6,9 +6,11 @@ on:
   push:
     branches: [master]
 
-# Cancel superseded runs on the same ref to save runner minutes.
+# Cancel superseded runs of the same PR to save runner minutes. Each push to
+# master gets its own group, so a later merge never cancels (or holds up) an
+# earlier master run: while PRs skip iOS, master is the only place it builds.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
   cancel-in-progress: true
 
 jobs:
@@ -23,6 +25,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       code: ${{ steps.filter.outputs.code }}
+      ios: ${{ steps.ios.outputs.ios }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -61,6 +64,27 @@ jobs:
           done < <(git diff --name-only "$range")
           echo "code=$code" >> "$GITHUB_OUTPUT"
           echo "code=$code"
+
+      # TEMPORARY (maintainer, 2026-12-25): the first release is Android only,
+      # so PRs do not wait for a macOS runner until IOS_PR_PAUSE_UNTIL. The iOS
+      # job is skipped on pull requests, which counts as a pass for the required
+      # check. Pushes to master still build iOS. After that time PRs build iOS
+      # again without any change here; this step can then be removed.
+      - name: Decide whether to build iOS
+        id: ios
+        env:
+          EVENT: ${{ github.event_name }}
+          CODE: ${{ steps.filter.outputs.code }}
+          IOS_PR_PAUSE_UNTIL: '2026-12-30T00:00:00Z'
+        run: |
+          ios="$CODE"
+          until=$(date -u -d "$IOS_PR_PAUSE_UNTIL" +%s)
+          if [ "$EVENT" = "pull_request" ] && [ "$(date -u +%s)" -lt "$until" ]; then
+            echo "iOS does not build on pull requests until $IOS_PR_PAUSE_UNTIL."
+            ios=false
+          fi
+          echo "ios=$ios" >> "$GITHUB_OUTPUT"
+          echo "ios=$ios"
 
   build:
     name: Analyze, Test & Build (web)
@@ -174,10 +198,13 @@ jobs:
   ios:
     name: Build iOS (no codesign)
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    # Skipped on pull requests until 2026-12-30, see the `ios` step above.
+    if: needs.changes.outputs.ios == 'true'
     runs-on: macos-latest
-    # Blocking: every PR must keep the iOS build compiling. (It used to carry
-    # `continue-on-error: true`, which let a real iOS compile error pass CI.)
+    # Required check. It builds on every code push to master, and on PRs again
+    # from 2026-12-30T00:00:00Z; until then a PR's skipped job counts as passed.
+    # When it runs, it blocks: never add `continue-on-error: true`, which once
+    # let a real iOS compile error pass CI.
     #
     # Hosted macOS runners are capacity-constrained. If GitHub cannot acquire
     # one, the job is CANCELLED ("The job was not acquired by Runner of type

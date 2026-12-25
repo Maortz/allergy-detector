@@ -250,6 +250,7 @@ The Stitch step-4 render's 6-allergen subset is an artifact.
   do NOT add a separate "generic nuts" entry. The Stitch step-4 render's
   "אגוזים" single chip is an artifact; users select individual nuts under
   "אגוזים וזרעים" in both steps.
+- **14-group catalog (#644).** The catalog has the 14 groups of EU 1169/2011 Annex 2. Lupin (תורמוס) is a legume and sits under "גלוטן וקטניות"; fish, crustaceans, molluscs, mustard, celery and sulphites sit under the fourth group "אחר" (`AllergenCategory.other` in `allergen_categories.dart`). Icons: the glossary icon-mapping table.
 
 ### 7.4 Selected-chip style delta vs Variant C
 Step 3 selected chips use a **solid `#00478D` fill** with white icon+text (Variant C as specced in glossary). Step 4 selected chips use a **white background + blue border + `check_circle` badge** with unchanged icon+label colours. If both step 3 and step 4 share `AllergenChip` Variant C, the implementation must parameterize the selected style, or introduce a **Variant C2** for step 4. Recommend updating the glossary to add `wizardSelectedBordered` to the variant enum once confirmed with PM/designer.

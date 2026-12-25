@@ -76,8 +76,9 @@ void main() {
   });
 
   group('AllergenCard fits narrow grid tiles (#455)', () {
-    // Longest seed-catalog name (supabase/seed.sql).
-    const allergen = Allergen(id: 'id-nuts', nameHe: 'אגוזים', nameEn: 'Nuts');
+    // Longest catalog name (supabase/seed.sql, #644).
+    const allergen =
+        Allergen(id: 'id-sulphites', nameHe: 'סולפיטים', nameEn: 'Sulphites');
 
     Future<void> pumpTile(
       WidgetTester tester,
@@ -128,7 +129,7 @@ void main() {
       await pumpTile(tester, const Size(106, 106));
       final card = tester.getRect(find.byType(AllergenCard));
       final icon = tester.getRect(find.byType(Icon).first);
-      final label = tester.getRect(find.text('אגוזים'));
+      final label = tester.getRect(find.text('סולפיטים'));
       expect(icon.top - card.top, closeTo(card.bottom - label.bottom, 0.01));
     });
   });

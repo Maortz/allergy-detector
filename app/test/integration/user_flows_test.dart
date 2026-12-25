@@ -123,7 +123,6 @@ void main() {
         barcode: '7290123456789',
         brandId: 'brand-1',
         brandNameHe: 'טרה',
-        brandTrustScore: 0.85,
         allergens: [
           ProductAllergen(allergenId: '1', allergenNameHe: 'גלוטן', severity: 'contains'),
         ],
@@ -312,7 +311,6 @@ void main() {
         nameHe: 'פסטו בולו',
         barcode: '7290123456789',
         brandNameHe: 'טרה',
-        brandTrustScore: 0.85,
         allergens: const [],
       );
 

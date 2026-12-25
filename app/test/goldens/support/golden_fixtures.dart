@@ -29,6 +29,18 @@ abstract final class GoldenFixtures {
       Allergen(id: 'a-sesame', nameHe: 'שומשום', nameEn: 'Sesame');
   static const Allergen fish =
       Allergen(id: 'a-fish', nameHe: 'דגים', nameEn: 'Fish');
+  static const Allergen crustaceans =
+      Allergen(id: 'a-crustaceans', nameHe: 'סרטנאים', nameEn: 'Crustaceans');
+  static const Allergen molluscs =
+      Allergen(id: 'a-molluscs', nameHe: 'רכיכות', nameEn: 'Molluscs');
+  static const Allergen mustard =
+      Allergen(id: 'a-mustard', nameHe: 'חרדל', nameEn: 'Mustard');
+  static const Allergen celery =
+      Allergen(id: 'a-celery', nameHe: 'סלרי', nameEn: 'Celery');
+  static const Allergen lupin =
+      Allergen(id: 'a-lupin', nameHe: 'תורמוס', nameEn: 'Lupin');
+  static const Allergen sulphites =
+      Allergen(id: 'a-sulphites', nameHe: 'סולפיטים', nameEn: 'Sulphites');
 
   static const List<Allergen> catalog = <Allergen>[
     gluten,
@@ -39,6 +51,12 @@ abstract final class GoldenFixtures {
     soy,
     sesame,
     fish,
+    crustaceans,
+    molluscs,
+    mustard,
+    celery,
+    lupin,
+    sulphites,
   ];
 
   /// Onboarding starts with nothing selected.
@@ -69,7 +87,6 @@ abstract final class GoldenFixtures {
     nameHe: 'חטיף אורז מלא Organic Rice Cakes בטעם מלח ים',
     barcode: '7290000000011',
     brandNameHe: 'Natural Choice',
-    brandTrustScore: 0.92,
     ingredients: 'אורז מלא (98%), מלח ים, שמן חמניות',
     isKosher: true,
     allergens: <ProductAllergen>[
@@ -87,7 +104,6 @@ abstract final class GoldenFixtures {
     nameHe: 'שוקולד מריר 70% Lindt Excellence עם שקדים קלויים',
     barcode: '7290000000028',
     brandNameHe: 'Lindt',
-    brandTrustScore: 0.81,
     ingredients: 'מסת קקאו, סוכר, שקדים (8%), חמאת קקאו, תמצית וניל',
     isKosher: true,
     allergens: <ProductAllergen>[
@@ -110,7 +126,6 @@ abstract final class GoldenFixtures {
     nameHe: 'עוגיות חמאה Butter Cookies במילוי קרם בוטנים וטחינה',
     barcode: '7290000000035',
     brandNameHe: 'מאפיית השף',
-    brandTrustScore: 0.64,
     ingredients: 'קמח חיטה, חמאה (20%), סוכר, חמאת בוטנים, טחינה, ביצים',
     allergens: <ProductAllergen>[
       ProductAllergen(

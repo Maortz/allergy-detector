@@ -119,21 +119,32 @@ the caution analog of Variant B.
   screen; specced as a state in `product-details-safe.md` §5).
 
 ### Allergen icon mapping (all variants share the same icon per allergen)
-| Allergen (HE) | Allergen (EN) | Material Icon |
-|---|---|---|
-| חלב | Milk | `water_drop` |
-| ביצים | Eggs | `egg` |
-| גלוטן | Gluten | `grass` |
-| סויה | Soy | `nutrition` |
-| בוטנים | Peanuts | `park` |
-| אגוז מלך | Walnut | `energy_savings_leaf` |
-| שקד | Almond | `nature` |
-| קשיו | Cashew | `emoji_nature` |
-| פיסטוק | Pistachio | `grain` |
-| פקאן | Pecan | `local_florist` |
-| אגוז לוז | Hazelnut | `spa` |
-| צנובר | Pine nut | `eco` |
-| שומשום | Sesame | (TBD — not confirmed from screenshots) |
+
+The single code table is `app/lib/utils/allergen_icons.dart` (`allergenIconFor` / `allergenIcon`), used by every screen that shows an allergen icon. It matches the English name, the Hebrew name or the id, so UUID catalog rows get their icon (#644); no match shows `label_outline`. Column "Catalog" marks the 14 groups of EU 1169/2011 Annex 2 (the `allergens` table).
+
+| Allergen (HE) | Allergen (EN) | Material Icon | Catalog |
+|---|---|---|---|
+| חלב | Milk (Dairy) | `water_drop` | ✓ |
+| ביצים | Eggs | `egg` | ✓ |
+| גלוטן | Gluten | `grass` | ✓ |
+| סויה | Soy | `nutrition` (Flutter: `local_dining`, Material Icons has no `nutrition`) | ✓ |
+| בוטנים | Peanuts | `park` | ✓ |
+| אגוזים | Tree nuts | `spa` | ✓ |
+| אגוז מלך | Walnut | `energy_savings_leaf` | – |
+| שקד | Almond | `nature` | – |
+| קשיו | Cashew | `emoji_nature` | – |
+| פיסטוק | Pistachio | `grain` | – |
+| פקאן | Pecan | `local_florist` | – |
+| אגוז לוז | Hazelnut | `spa` | – |
+| צנובר | Pine nut | `eco` | – |
+| שומשום | Sesame | `grain` | ✓ |
+| דגים | Fish | `set_meal` | ✓ |
+| סרטנאים | Crustaceans | `pool` | ✓ |
+| רכיכות | Molluscs | `waves` | ✓ |
+| חרדל | Mustard | `filter_vintage` | ✓ |
+| סלרי | Celery | `yard` | ✓ |
+| תורמוס | Lupin | `scatter_plot` | ✓ |
+| סולפיטים | Sulphites | `science` | ✓ |
 
 ### Props (Flutter widget interface — shared enum)
 ```dart
@@ -335,6 +346,8 @@ this entry instead of re-describing the row.
 | **B — Detailed (search/results)** | 24 pt filled status icon | 56 × 56 pt | brand · weight ("אסם • 80 גרם") + optional contextual text ("מכיל אגוזי לוז") below the pill | `active-search-results`, future saved-products |
 
 The contextual text in Variant B sits as a separate `Text` widget below the status-pill within the text column — per DD-3 it is NOT part of the pill component.
+
+The brand on the secondary line has no mark beside it. A ✓ drawn from the brand's trust score read as "this product was checked" and was removed (#642).
 
 ### Props (Flutter widget interface)
 ```dart

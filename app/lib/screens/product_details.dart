@@ -11,6 +11,7 @@ import '../services/feedback_service.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_typography.dart';
+import '../utils/allergen_icons.dart';
 import '../utils/app_toast.dart';
 import '../utils/share_with_clipboard_fallback.dart';
 import '../widgets/e2e_target.dart';
@@ -203,8 +204,8 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                     ),
                     const SizedBox(height: AppSpacing.sm),
                     // One secondary line (product-details-safe §2): a long
-                    // brand ellipsizes like ProductCard and keeps the
-                    // verified badge on-screen (#500).
+                    // brand ellipsizes like ProductCard (#500). No mark beside
+                    // it: a brand ✓ read as "this product was checked" (#642).
                     if (product.brandNameHe != null)
                       Row(
                         textDirection: TextDirection.rtl,
@@ -219,12 +220,6 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                               ),
                             ),
                           ),
-                          if (product.brandTrustScore != null &&
-                              product.brandTrustScore! >= 0.7) ...[
-                            const SizedBox(width: AppSpacing.xs),
-                            Icon(Icons.verified,
-                                size: 16, color: colorScheme.primary),
-                          ],
                         ],
                       ),
                     if (product.isKosher) ...[
@@ -380,7 +375,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                     : _AllergenChipVariant.caution;
             return _AllergenChip(
               label: pa.allergenNameHe,
-              icon: _getAllergenIcon(pa.allergenId),
+              icon: allergenIcon(id: pa.allergenId, nameHe: pa.allergenNameHe),
               variant: variant,
             );
           }).toList(),
@@ -421,7 +416,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                 : _AllergenChipVariant.display;
             return _AllergenChip(
               label: allergen.nameHe,
-              icon: _getAllergenIcon(allergen.id),
+              icon: allergenIconFor(allergen),
               variant: variant,
             );
           }).toList(),
@@ -613,49 +608,6 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
         ),
       ),
     );
-  }
-
-  /// Maps an allergen id substring to a Material icon, aligned with
-  /// `_components-glossary.md#allergen-chip` "Allergen icon mapping". Where the
-  /// glossary names an icon Material does not ship (`nutrition`), the nearest
-  /// valid icon is used and noted here. Keyed on the allergen **id** (the data
-  /// the screen has) rather than the Hebrew name.
-  IconData _getAllergenIcon(String allergenId) {
-    final id = allergenId.toLowerCase();
-    if (id.contains('milk') || id.contains('dairy')) {
-      return Icons.water_drop; // חלב
-    } else if (id.contains('egg')) {
-      return Icons.egg; // ביצים
-    } else if (id.contains('wheat') || id.contains('gluten')) {
-      return Icons.grass; // גלוטן
-    } else if (id.contains('soy')) {
-      return Icons.local_dining; // סויה — glossary "nutrition" (no such icon)
-    } else if (id.contains('peanut')) {
-      return Icons.park; // בוטנים
-    } else if (id.contains('walnut')) {
-      return Icons.energy_savings_leaf; // אגוז מלך
-    } else if (id.contains('almond')) {
-      return Icons.nature; // שקד
-    } else if (id.contains('cashew')) {
-      return Icons.emoji_nature; // קשיו
-    } else if (id.contains('pistachio')) {
-      return Icons.grain; // פיסטוק
-    } else if (id.contains('pecan')) {
-      return Icons.local_florist; // פקאן
-    } else if (id.contains('hazelnut')) {
-      return Icons.spa; // אגוז לוז
-    } else if (id.contains('pine')) {
-      return Icons.eco; // צנובר
-    } else if (id.contains('nut')) {
-      return Icons.spa; // generic nuts fallback
-    } else if (id.contains('fish')) {
-      return Icons.set_meal;
-    } else if (id.contains('shellfish') || id.contains('crustacean')) {
-      return Icons.pool;
-    } else if (id.contains('sesame')) {
-      return Icons.grain; // שומשום (glossary TBD)
-    }
-    return Icons.warning_amber;
   }
 
   /// Builds a friendly Hebrew share summary: product name, brand and barcode.

@@ -8,6 +8,13 @@ import '../../tool/e2e_seed/seed_plan.dart';
 
 final _rest = Uri.parse('http://127.0.0.1:54321/rest/v1');
 
+/// [row] without `status` / `checked_at`: they follow `verified` and are
+/// pinned in the 'product check status (#645)' group.
+Map<String, Object?> _withoutCheckStatus(Map<String, Object?> row) =>
+    Map.of(row)
+      ..remove('status')
+      ..remove('checked_at');
+
 void main() {
   group('rows', () {
     test('brandRow', () {
@@ -23,7 +30,7 @@ void main() {
     });
 
     test('productRow', () {
-      expect(productRow(E2eProducts.mayContainMilk), {
+      expect(_withoutCheckStatus(productRow(E2eProducts.mayContainMilk)), {
         'id': E2eProducts.mayContainMilk.id,
         'name_he': 'עוגיות שיבולת שועל',
         'barcode': '2990428000002',
@@ -197,6 +204,44 @@ void main() {
       expect(req.uri.queryParameters, {'id': 'eq.$uid'});
       expect(req.headers['Prefer'], 'return=representation');
       expect(jsonDecode(req.body!), {'is_admin': true});
+    });
+  });
+
+  group('product check status (#645)', () {
+    test('a verified fixture is seeded checked, at the catalog time', () {
+      final row = productRow(E2eProducts.noAllergens);
+      expect(row['verified'], isTrue);
+      expect(row['status'], 'checked');
+      expect(row['checked_at'], E2eTimestamps.catalog);
+    });
+
+    test('an unverified fixture is seeded unchecked', () {
+      final row = productRow(E2eProducts.unverified);
+      expect(row['verified'], isFalse);
+      expect(row['status'], 'unchecked');
+      expect(row['checked_at'], isNull);
+    });
+
+    test('status is checked exactly when verified, for every fixture', () {
+      for (final p in E2eProducts.all) {
+        final row = productRow(p);
+        expect(row['status'], p.verified ? 'checked' : 'unchecked',
+            reason: p.key);
+        expect(row['checked_at'] != null, p.verified, reason: p.key);
+      }
+    });
+
+    test('productRow writes only columns schema.sql gives products', () {
+      final body = RegExp(r'create table products \((.*?)\n\);', dotAll: true)
+          .firstMatch(File('../supabase/schema.sql').readAsStringSync())!
+          .group(1)!;
+      final columns = {
+        for (final line in body.split('\n').map((l) => l.trim()))
+          if (line.isNotEmpty && !line.startsWith('--'))
+            RegExp(r'^\w+').firstMatch(line)!.group(0)!,
+      };
+      expect(productRow(E2eProducts.noAllergens).keys,
+          everyElement(isIn(columns)));
     });
   });
 

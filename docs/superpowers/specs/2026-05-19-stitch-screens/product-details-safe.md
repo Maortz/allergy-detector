@@ -39,6 +39,7 @@ Canvas: 780 × 2142 px @2× (390 pt wide). Background: `#F8F9FA` with a white sc
 - Below image, ~16 pt horizontal padding, ~12 pt top padding.
 - Product name: "חלב אורגני 3%" — Public Sans Bold 22 pt, `#1F2937`, right-aligned (RTL).
 - Volume/weight sub-title: "700 מ״ל" — Inter Regular 14 pt, `#6B7280`, right-aligned.
+- Brand line: one line, ellipsized when long (#500), with nothing beside it. A ✓ there came from the brand's trust score, read as "this product was checked", and was removed (#642). The product's own check status is a separate element (#651).
 
 ### "אלרגנים שזוהו" (Detected Allergens) section
 - Section label: "אלרגנים שזוהו" — Public Sans SemiBold 16 pt, `#1F2937`, right-aligned, ~16 pt top margin.

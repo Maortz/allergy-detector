@@ -6,6 +6,7 @@ import '../models/allergen.dart';
 import '../models/recent_scan.dart';
 import '../models/scan_history_entry.dart';
 import '../models/user_profile.dart';
+import '../services/brand_service.dart';
 import '../services/scan_history_service.dart';
 import 'home_screen.dart';
 import 'search_scan_screen.dart';
@@ -40,6 +41,12 @@ class MainContainer extends StatefulWidget {
   final ThemeMode themeMode;
   final ValueChanged<ThemeMode>? onThemeModeChanged;
 
+  /// Loads the catalog brand names the add-product wizard's step-1 dropdown
+  /// lists (add-product-step-1-barcode.md §6, #505). Injected for tests; null
+  /// uses [BrandService.fetchBrandNames] on the Supabase client. A failed load
+  /// (or no Supabase, as in widget tests) gives the wizard an empty list.
+  final Future<List<String>> Function()? loadBrandNames;
+
   /// Registered on the live [MainContainer] so terminal screens pushed above
   /// it can return to a specific bottom-nav tab via [switchToTab].
   ///
@@ -63,6 +70,7 @@ class MainContainer extends StatefulWidget {
     required this.onProfileUpdated,
     this.themeMode = ThemeMode.system,
     this.onThemeModeChanged,
+    this.loadBrandNames,
   });
 
   @override
@@ -140,11 +148,30 @@ class MainContainerState extends State<MainContainer> {
   bool _communityStatsLoading = true;
   bool _communityStatsError = false;
 
+  /// Catalog brand names for the add-product wizard (#505). Loaded in
+  /// [initState] so opening the wizard does not wait on the network, and
+  /// reloaded each time the wizard closes so a brand added there is listed
+  /// the next time.
+  late Future<List<String>> _brandNames;
+
+  /// How long opening the add-product wizard waits for one brand load before
+  /// it gives up and opens with an empty list (PR #622 review: offline, the
+  /// open must not hang on the network).
+  @visibleForTesting
+  static const brandLoadTimeout = Duration(seconds: 3);
+
+  /// True from an add-product tap until the wizard it opened closes (PR #622
+  /// review). A second tap while the brand load is in flight is ignored, so
+  /// it cannot stack a second wizard, and the Community button is disabled
+  /// meanwhile, which is the feedback that the tap registered.
+  bool _openingAddProduct = false;
+
   @override
   void initState() {
     super.initState();
     _loadAppVersion(); // needed for both admin drawer footer and user drawer footer (DU10)
     _loadScanHistory();
+    _brandNames = _loadBrandNames();
     // `Supabase.instance` asserts when uninitialised (debug/test builds), so
     // guard the access — widget tests pump [MainContainer] without
     // bootstrapping Supabase and must not crash.
@@ -183,6 +210,20 @@ class MainContainerState extends State<MainContainer> {
         _communityStatsLoading = false;
         _communityStatsError = true;
       });
+    }
+  }
+
+  Future<List<String>> _loadBrandNames() async {
+    try {
+      final load = widget.loadBrandNames ??
+          BrandService(Supabase.instance.client).fetchBrandNames;
+      return await load();
+    } catch (e) {
+      // `Supabase.instance` asserts when uninitialised (widget tests); a
+      // network or RLS error lands here too. The wizard still opens, with
+      // only the "add a new brand" entry.
+      debugPrint('brand names load failed: $e');
+      return const [];
     }
   }
 
@@ -443,20 +484,41 @@ class MainContainerState extends State<MainContainer> {
     );
   }
 
-  void _navigateToAddProduct() {
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) => AddProductWizard(
-          allergens: widget.allergens,
-          profile: widget.userProfile,
-          onReturnToCommunity: () {
-            Navigator.pop(context);
-            _onNavIndexChanged(2);
-          },
+  /// [load], or an empty list once [brandLoadTimeout] passes without an
+  /// answer. [_loadBrandNames] already turns an error into an empty list.
+  Future<List<String>> _brandNamesWithin(Future<List<String>> load) =>
+      load.timeout(brandLoadTimeout, onTimeout: () => const []);
+
+  Future<void> _navigateToAddProduct() async {
+    if (_openingAddProduct) return;
+    setState(() => _openingAddProduct = true);
+    try {
+      var brands = await _brandNamesWithin(_brandNames);
+      // An empty list means the startup load failed or timed out (or the
+      // catalog was empty then): try once more before opening the wizard.
+      if (brands.isEmpty) {
+        brands = await _brandNamesWithin(_brandNames = _loadBrandNames());
+      }
+      if (!mounted) return;
+      await Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => AddProductWizard(
+            allergens: widget.allergens,
+            brands: brands,
+            profile: widget.userProfile,
+            onReturnToCommunity: () {
+              Navigator.pop(context);
+              _onNavIndexChanged(2);
+            },
+          ),
         ),
-      ),
-    );
+      );
+      // A brand added in the wizard is listed the next time it opens.
+      if (mounted) _brandNames = _loadBrandNames();
+    } finally {
+      if (mounted) setState(() => _openingAddProduct = false);
+    }
   }
 
   void _navigateToAdminBrands() {
@@ -554,7 +616,9 @@ class MainContainerState extends State<MainContainer> {
               currentNavIndex: _currentIndex,
               onNavIndexChanged: _onNavIndexChanged,
               allergens: widget.allergens,
-              onAddProductTap: _navigateToAddProduct,
+              // Disabled (null) while an open is in flight (PR #622 review).
+              onAddProductTap:
+                  _openingAddProduct ? null : _navigateToAddProduct,
               userProfile: widget.userProfile,
               reviewController: _reviewController,
               verifiedCount: _verifiedCount,

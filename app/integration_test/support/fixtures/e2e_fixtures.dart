@@ -79,7 +79,6 @@ extension FixtureProductApp on FixtureProduct {
       barcode: barcode,
       brandId: brandId,
       brandNameHe: brand?.nameHe,
-      brandTrustScore: brand?.trustScore,
       imageUrl: imageUrl,
       ingredients: ingredients,
       isKosher: isKosher,
