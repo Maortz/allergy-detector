@@ -9,6 +9,7 @@ import '../models/scan_history_entry.dart';
 import '../models/user_profile.dart';
 import '../services/brand_service.dart';
 import '../services/scan_history_service.dart';
+import '../services/product_service.dart';
 import 'home_screen.dart';
 import 'search_scan_screen.dart';
 import '../services/community_review_controller.dart';
@@ -48,6 +49,12 @@ class MainContainer extends StatefulWidget {
   /// (or no Supabase, as in widget tests) gives the wizard an empty list.
   final Future<List<String>> Function()? loadBrandNames;
 
+  /// Fetches the newest product data for scan history (#641). Injected for
+  /// tests; null uses [ProductService.getByIds] on the Supabase client when
+  /// Supabase is initialised, else history is not refreshed (widget tests,
+  /// goldens).
+  final ProductsByIdsFetcher? fetchProductsByIds;
+
   /// Registered on the live [MainContainer] so terminal screens pushed above
   /// it can return to a specific bottom-nav tab via [switchToTab].
   ///
@@ -72,6 +79,7 @@ class MainContainer extends StatefulWidget {
     this.themeMode = ThemeMode.system,
     this.onThemeModeChanged,
     this.loadBrandNames,
+    this.fetchProductsByIds,
   });
 
   @override
@@ -135,6 +143,21 @@ class MainContainerState extends State<MainContainer> {
   /// `home-dashboard.md §5`.
   List<ScanHistoryEntry>? _scanHistory;
 
+  /// Source of the scan-history refresh (#641): [MainContainer.fetchProductsByIds]
+  /// or the live [ProductService]; null (no refresh) without Supabase.
+  late final ProductsByIdsFetcher? _fetchProductsByIds =
+      widget.fetchProductsByIds ?? _liveProductsByIds();
+
+  /// `Supabase.instance` asserts when uninitialised (widget tests, goldens),
+  /// so guard the access like [_reviewController].
+  static ProductsByIdsFetcher? _liveProductsByIds() {
+    try {
+      return ProductService(Supabase.instance.client).getByIds;
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// Live peer-review data source for the Community tab (issue #54). Null when
   /// Supabase hasn't been initialised (e.g. widget tests that pump
   /// [MainContainer] without bootstrapping Supabase) — the Community screen
@@ -171,7 +194,7 @@ class MainContainerState extends State<MainContainer> {
   void initState() {
     super.initState();
     _loadAppVersion(); // needed for both admin drawer footer and user drawer footer (DU10)
-    _loadScanHistory();
+    _loadThenRefreshScanHistory();
     _brandNames = _loadBrandNames();
     // `Supabase.instance` asserts when uninitialised (debug/test builds), so
     // guard the access — widget tests pump [MainContainer] without
@@ -234,6 +257,24 @@ class MainContainerState extends State<MainContainer> {
     setState(() => _scanHistory = history);
   }
 
+  /// Refreshes every history entry from the server in one request (#641).
+  /// Offline (`refresh` returns null) the loaded entries stay as they are.
+  Future<void> _refreshScanHistory() async {
+    final fetch = _fetchProductsByIds;
+    if (fetch == null) return;
+    final refreshed = await ScanHistoryService.refresh(fetch);
+    if (refreshed == null || !mounted) return;
+    setState(() => _scanHistory = refreshed);
+  }
+
+  /// First load: local history, then one server refresh. Awaited in order so
+  /// a slow local read cannot overwrite refreshed data. Tab switches keep
+  /// calling the local-only [_loadScanHistory] (no request per tab switch).
+  Future<void> _loadThenRefreshScanHistory() async {
+    await _loadScanHistory();
+    await _refreshScanHistory();
+  }
+
   /// The home "פעילות אחרונה" feed: the most recent few scans mapped to the
   /// screen's [RecentActivity] view model. `null` while history is still
   /// loading (drives the home loading state).
@@ -248,7 +289,7 @@ class MainContainerState extends State<MainContainer> {
               brand: e.brandNameHe ?? '',
               imageUrl: e.imageUrl,
               time: e.relativeTime(now),
-              status: e.status,
+              status: e.statusFor(widget.userProfile),
             ))
         .toList();
   }
@@ -271,7 +312,7 @@ class MainContainerState extends State<MainContainer> {
               name: e.nameHe,
               brand: e.brandNameHe ?? '',
               time: e.relativeTime(now),
-              status: e.status,
+              status: e.statusFor(widget.userProfile),
             ))
         .toList();
   }
@@ -344,7 +385,10 @@ class MainContainerState extends State<MainContainer> {
           onThemeModeChanged: widget.onThemeModeChanged,
         );
       case DrawerDestination.scanHistory:
-        screen = const ScanHistoryScreen();
+        screen = ScanHistoryScreen(
+          userProfile: widget.userProfile,
+          fetchProductsByIds: _fetchProductsByIds,
+        );
       case DrawerDestination.savedProducts:
         screen = SavedProductsScreen(
           userProfile: widget.userProfile,

@@ -1,9 +1,13 @@
 import 'dart:convert';
+import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import '../models/allergen.dart';
 import '../models/product.dart';
 import '../models/scan_history_entry.dart';
 import '../models/user_profile.dart';
+
+/// Fetches the newest data for the products with [ids] in one request
+/// (`ProductService.getByIds`), for [ScanHistoryService.refresh] (#641).
+typedef ProductsByIdsFetcher = Future<List<Product>> Function(List<String> ids);
 
 /// Persists the user's recently-resolved products (scan or search → product
 /// details) locally, mirroring the SharedPreferences-backed pattern of
@@ -22,9 +26,13 @@ class ScanHistoryService {
   /// write so the list (and the SharedPreferences string) stay bounded.
   static const maxEntries = 50;
 
-  /// Records that [product] was resolved, computed against [profile] so the
-  /// stored [AllergenStatus] matches what the user saw. Moves an existing
-  /// entry for the same product to the front and trims to [maxEntries].
+  /// Records that [product] was resolved: its snapshot (name, brand, image,
+  /// allergens, check state). Moves an existing entry for the same product to
+  /// the front and trims to [maxEntries].
+  ///
+  /// [profile] is kept for existing call sites and is no longer used: no
+  /// verdict is stored, it is computed for the current profile when the entry
+  /// is read (`ScanHistoryEntry.statusFor`, #641).
   ///
   /// [now] is injectable for deterministic tests; defaults to `DateTime.now()`.
   static Future<void> record(
@@ -32,12 +40,8 @@ class ScanHistoryService {
     UserProfile profile, {
     DateTime? now,
   }) async {
-    final entry = ScanHistoryEntry(
-      productId: product.id,
-      nameHe: product.nameHe,
-      brandNameHe: product.brandNameHe,
-      imageUrl: product.imageUrl,
-      status: profile.statusFor(product),
+    final entry = ScanHistoryEntry.fromProduct(
+      product,
       scannedAt: now ?? DateTime.now(),
     );
 
@@ -70,6 +74,43 @@ class ScanHistoryService {
       return entries.sublist(0, limit);
     }
     return entries;
+  }
+
+  /// Re-fetches every entry's product from the server and rewrites the saved
+  /// snapshots, so a product that lost its check stops being green (#641).
+  ///
+  /// One batched request for the whole history ([fetchProducts] is called
+  /// once with every entry id, newest first), not one request per entry.
+  /// Empty history → `const []` without a request. When the fetch throws
+  /// (offline, server error) nothing is written and `null` is returned: the
+  /// stored allergens keep deciding the verdict.
+  ///
+  /// Storage is re-read after the fetch and merged, so an entry recorded while
+  /// the fetch was in flight is kept. An entry whose product the server did
+  /// not return (deleted, hidden by RLS) is kept unchanged. Returns the saved
+  /// list.
+  static Future<List<ScanHistoryEntry>?> refresh(
+    ProductsByIdsFetcher fetchProducts,
+  ) async {
+    final before = await recentScans();
+    if (before.isEmpty) return const [];
+
+    final List<Product> products;
+    try {
+      products = await fetchProducts([for (final e in before) e.productId]);
+    } catch (e) {
+      debugPrint('scan history refresh failed: $e');
+      return null;
+    }
+
+    final byId = {for (final p in products) p.id: p};
+    final current = await recentScans();
+    final merged = [
+      for (final e in current)
+        if (byId[e.productId] case final p?) e.refreshedFrom(p) else e,
+    ];
+    await _save(merged);
+    return merged;
   }
 
   /// Clears all persisted scan history.
