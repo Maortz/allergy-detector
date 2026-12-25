@@ -10,6 +10,7 @@
 
 import 'dart:io';
 
+import 'package:app/services/product_photo_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../tool/schema_parity.dart';
@@ -349,9 +350,8 @@ void main() {
       expect(code, contains('on conflict (id) do update'));
     });
 
-    // Enabled in Task 5:
-    // test('the app uploads to the bucket the migration creates', () {
-    //   expect(ProductPhotoService.bucket, 'product-photos');
-    // });
+    test('the app uploads to the bucket the migration creates', () {
+      expect(ProductPhotoService.bucket, 'product-photos');
+    });
   });
 }
