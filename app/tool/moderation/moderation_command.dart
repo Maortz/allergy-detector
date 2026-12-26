@@ -40,7 +40,7 @@ final class ModerationAction extends ModerationCommand {
   /// 'discontinue', 'undiscontinue' or 'revert'.
   final String name;
 
-  /// The email, the product id, '<source> into <target>' or the revision id.
+  /// The email, the product id, `<source> into <target>` or the revision id.
   final String subject;
 
   /// The `admin_*` function to call.
@@ -82,7 +82,7 @@ Commands:
   discontinue <product-id>       mark a product as no longer made (still found)
   undiscontinue <product-id>     clear the discontinued mark
   revert <revision-id>           put back the values an accepted correction
-                                 replaced; the product is checked again
+                                 replaced; the product must be checked again
   open-work [--limit <n>]        list credible allergen corrections, products
                                  reported as not existing and allergen reports
 
