@@ -163,6 +163,10 @@ class _AppShellState extends State<AppShell> {
   /// background check answers, and on any failure (#692).
   bool _isAdmin = false;
 
+  /// Bumped on every logout so an admin answer that was in flight for the
+  /// previous profile is dropped (#695).
+  int _adminCheckGeneration = 0;
+
   /// The allergen catalog: the copy kept on the device, refreshed in the
   /// background (#692).
   late final AllergenCatalog _catalog;
@@ -233,9 +237,10 @@ class _AppShellState extends State<AppShell> {
   /// Resolves the admin flag in the background (#692); any failure leaves the
   /// gate closed.
   Future<void> _checkAdmin() async {
+    final generation = _adminCheckGeneration;
     final isAdmin = await ProfileService.resolveAdminGate(
         widget.fetchIsAdmin ?? _liveFetchIsAdmin);
-    if (!mounted) return;
+    if (!mounted || generation != _adminCheckGeneration) return;
     setState(() {
       _isAdmin = isAdmin;
       _profile = _profile.copyWith(isAdmin: isAdmin);
@@ -247,6 +252,13 @@ class _AppShellState extends State<AppShell> {
   void _retryCatalog() => unawaited(_catalog.refresh());
 
   Future<void> _onProfileUpdated(UserProfile profile) async {
+    // A logout (a profile that has not completed onboarding) closes the admin
+    // gate, so the next onboarding does not inherit the previous user's flag
+    // (#695).
+    if (!profile.hasCompletedOnboarding) {
+      _isAdmin = false;
+      _adminCheckGeneration++;
+    }
     // A screen may hold a profile copied before the admin answer arrived, so
     // the server-sourced flag is re-applied here; a logged-out profile stays
     // non-admin until onboarding completes (#692).

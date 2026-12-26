@@ -191,5 +191,44 @@ void main() {
       expect(_shellProfile(tester).isAdmin, isTrue);
       expect(_shellProfile(tester).displayName, 'דניאל');
     });
+
+    testWidgets('a guest logout drops the admin flag: the next onboarding is not admin',
+        (tester) async {
+      _seed(stored: true);
+      final admin = Completer<bool>();
+      await _pumpShell(tester, fetch: _never, isAdmin: () => admin.future);
+      admin.complete(true);
+      await _frames(tester);
+      expect(_shellProfile(tester).isAdmin, isTrue);
+
+      tester
+          .widget<MainContainer>(find.byType(MainContainer))
+          .onProfileUpdated(const UserProfile());
+      await _frames(tester);
+      tester.widget<OnboardingScreen>(find.byType(OnboardingScreen)).onProfileUpdated(
+          TestFixtures.sampleProfile);
+      await _frames(tester);
+      expect(_shellProfile(tester).isAdmin, isFalse);
+    });
+
+    testWidgets('an answer that lands after a guest logout is ignored', (tester) async {
+      _seed(stored: true);
+      final admin = Completer<bool>();
+      await _pumpShell(tester, fetch: _never, isAdmin: () => admin.future);
+
+      tester
+          .widget<MainContainer>(find.byType(MainContainer))
+          .onProfileUpdated(const UserProfile());
+      await _frames(tester);
+      admin.complete(true);
+      await _frames(tester);
+      expect(
+          tester.widget<OnboardingScreen>(find.byType(OnboardingScreen)).userProfile.isAdmin,
+          isFalse);
+      tester.widget<OnboardingScreen>(find.byType(OnboardingScreen)).onProfileUpdated(
+          TestFixtures.sampleProfile);
+      await _frames(tester);
+      expect(_shellProfile(tester).isAdmin, isFalse);
+    });
   });
 }
