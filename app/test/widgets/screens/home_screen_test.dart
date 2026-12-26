@@ -176,6 +176,7 @@ void main() {
       expect(find.text('האלרגנים שבחרת שמורים במכשיר ויוצגו כאן כשהחיבור יחזור.'), findsOneWidget);
       expect(find.text('הפרופיל שלך פעיל'), findsOneWidget);
       expect(find.text('לא נבחרו אלרגנים'), findsNothing);
+      expect(find.byKey(HomeScreen.selectionNotInCatalogKey), findsNothing);
       // Tap by text: `TextButton.icon` may build a private TextButton subclass,
       // which `find.widgetWithText(TextButton, …)` (exact type) does not match.
       await tester.tap(find.text('נסה שוב'));
@@ -215,13 +216,28 @@ void main() {
       expect(find.byKey(HomeScreen.catalogUnavailableKey), findsNothing);
     });
 
-    testWidgets('selected ids missing from a loaded catalog do not read as nothing selected (#692)',
-        (tester) async {
+    testWidgets(
+        'selected ids missing from a loaded catalog: "no longer available", no retry, '
+        'never "לא נבחרו אלרגנים" (#692, #695)', (tester) async {
+      var retries = 0;
       await tester.pumpWidget(createWidgetUnderTest(
         profile: testProfile.copyWith(selectedAllergenIds: {'missing'}),
+        catalogStatus: AllergenCatalogStatus.ready,
+        onRetryCatalog: () => retries++,
       ));
+      final card = find.byKey(HomeScreen.heroCardKey);
+      expect(
+          find.descendant(
+              of: card, matching: find.byKey(HomeScreen.selectionNotInCatalogKey)),
+          findsOneWidget);
+      expect(find.text('האלרגנים שבחרת אינם זמינים עוד'), findsOneWidget);
+      expect(find.text('אפשר לבחור אותם מחדש ב"נהל אלרגיות".'), findsOneWidget);
+      expect(find.text('הפרופיל שלך פעיל'), findsOneWidget);
       expect(find.text('לא נבחרו אלרגנים'), findsNothing);
-      expect(find.byKey(HomeScreen.catalogUnavailableKey), findsOneWidget);
+      expect(find.byKey(HomeScreen.catalogUnavailableKey), findsNothing);
+      expect(find.text('לא ניתן לטעון את רשימת האלרגנים'), findsNothing);
+      expect(find.text('נסה שוב'), findsNothing);
+      expect(retries, 0);
     });
 
     testWidgets(
