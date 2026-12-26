@@ -64,9 +64,10 @@ void main() {
       testWidgets('$who, $themeName: recorded scan badge', (tester) async {
         await ScanHistoryService.record(unverified, profile);
         final entry = (await ScanHistoryService.recentScans()).single;
+        final status = entry.statusFor(profile);
         await tester.pumpWidget(
-            host(theme(), Scaffold(body: StatusBadge(status: entry.status))));
-        expect(entry.status, AllergenStatus.unchecked);
+            host(theme(), Scaffold(body: StatusBadge(status: status))));
+        expect(status, AllergenStatus.unchecked);
         expect(find.text('לא נבדק'), findsOneWidget);
         expect(find.textContaining('בטוח'), findsNothing);
       });

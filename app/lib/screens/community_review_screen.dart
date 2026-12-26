@@ -770,7 +770,7 @@ class _CommunityReviewScreenState extends State<CommunityReviewScreen> {
                   ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 280),
                     child: Text(
-                      'תודה על תרומתך לקהילה! נשלח לך הודעה כשיהיו מוצרים חדשים לסקירה.',
+                      'כל המוצרים החדשים נסקרו על ידי הקהילה. חזור מאוחר יותר.',
                       textAlign: TextAlign.center,
                       style: AppTypography.bodyMd
                           .copyWith(color: colorScheme.outline),

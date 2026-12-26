@@ -88,6 +88,11 @@ class SearchScanScreen extends StatefulWidget {
   static const Key viewfinderPlaceholderKey =
       ValueKey<String>('searchScan.viewfinderPlaceholder');
 
+  /// SnackBar shown when a scan falls back to the saved entry (#678,
+  /// search-scan.md §7.10).
+  static const String savedDataNotice =
+      'מצב לא מקוון - מוצג מידע שמור שייתכן שאינו עדכני';
+
   const SearchScanScreen({
     super.key,
     required this.userProfile,
@@ -126,7 +131,8 @@ class SearchScanScreenState extends State<SearchScanScreen>
   /// changes nothing does not start or stop it again.
   bool? _lastCameraWanted;
 
-  /// Cache → catalog barcode resolution (#643); a failed lookup throws.
+  /// Catalog → barcode-cache resolution (#678); a failed lookup with no saved
+  /// entry throws.
   late final BarcodeLookup _barcodeLookup;
 
   ProductService get _resolvedProductService =>
@@ -281,12 +287,13 @@ class SearchScanScreenState extends State<SearchScanScreen>
     final now = _services.clock.now();
     setState(() => _scanBusy = true);
     try {
-      // Barcode cache first, then the catalog (issue #81). A failed lookup
-      // throws into the catch below, never into the not-found branch (#643).
+      // Server first; the barcode cache answers only when the server fails or
+      // is slow (#678). A failed lookup with no saved entry throws into the
+      // catch below, never into the not-found branch (#643).
       final result = await _barcodeLookup.lookup(barcode, now: now);
       if (!mounted) return;
       switch (result) {
-        case BarcodeFound(:final product):
+        case BarcodeFound(:final product, :final fromCache):
           // Resolving a scanned barcode to its details is a "scan" event for
           // history purposes (#134) — mirrors the search → details path in
           // SearchScreenContent.
@@ -297,6 +304,11 @@ class SearchScanScreenState extends State<SearchScanScreen>
           );
           if (!mounted) return;
           widget.onScanRecorded?.call();
+          if (fromCache) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text(SearchScanScreen.savedDataNotice)),
+            );
+          }
           await Navigator.push(
             context,
             MaterialPageRoute(

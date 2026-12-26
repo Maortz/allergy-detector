@@ -265,6 +265,15 @@ void main() {
     expect(returned, 1);
   });
 
+  testWidgets('empty queue promises no message (#682)', (tester) async {
+    await tester.pumpWidget(host(const CommunityReviewScreen(queue: [])));
+    expect(
+      find.text('כל המוצרים החדשים נסקרו על ידי הקהילה. חזור מאוחר יותר.'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('נשלח לך'), findsNothing);
+  });
+
   testWidgets('history strip lists past contributions with outcome labels',
       (tester) async {
     await tester.pumpWidget(host(CommunityReviewScreen(

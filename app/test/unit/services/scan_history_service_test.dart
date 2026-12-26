@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -21,12 +23,16 @@ Product _product(
       verified: verified,
     );
 
+ProductAllergen _pa(String id, String severity) =>
+    ProductAllergen(allergenId: id, allergenNameHe: 'אלרגן $id', severity: severity);
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
   const emptyProfile = UserProfile();
+  const peanutProfile = UserProfile(selectedAllergenIds: {'peanut'});
 
   group('ScanHistoryService', () {
     test('starts empty', () async {
@@ -96,22 +102,33 @@ void main() {
       expect(await ScanHistoryService.recentScans(limit: 3), hasLength(3));
     });
 
-    test('stores the status computed against the profile', () async {
-      final milkAllergen = ProductAllergen(
-        allergenId: 'milk',
-        allergenNameHe: 'חלב',
-        severity: 'contains',
-      );
-      final profile =
-          const UserProfile().copyWith(selectedAllergenIds: {'milk'});
-
+    test('the verdict follows the profile it is read with (#641)', () async {
       await ScanHistoryService.record(
-        _product('a', allergens: [milkAllergen]),
-        profile,
+        _product('a', allergens: [_pa('peanut', 'contains')], verified: true),
+        emptyProfile,
       );
+      await ScanHistoryService.record(
+        _product('b', allergens: [_pa('peanut', 'may_contain')], verified: true),
+        emptyProfile,
+      );
+      final byId = {
+        for (final e in await ScanHistoryService.recentScans()) e.productId: e,
+      };
+      expect(byId['a']!.statusFor(emptyProfile), AllergenStatus.safe);
+      expect(byId['a']!.statusFor(peanutProfile), AllergenStatus.avoid);
+      expect(byId['b']!.statusFor(peanutProfile), AllergenStatus.caution);
+    });
 
+    test('allergens and verified round-trip through storage (#641)', () async {
+      await ScanHistoryService.record(
+        _product('a', allergens: [_pa('milk', 'may_contain')], verified: true),
+        emptyProfile,
+      );
       final entry = (await ScanHistoryService.recentScans()).single;
-      expect(entry.status, AllergenStatus.avoid);
+      expect(entry.verified, isTrue);
+      expect(entry.allergens.single.allergenId, 'milk');
+      expect(entry.allergens.single.allergenNameHe, 'אלרגן milk');
+      expect(entry.allergens.single.severity, 'may_contain');
     });
 
     test('clear empties the history', () async {
@@ -120,7 +137,7 @@ void main() {
       expect(await ScanHistoryService.recentScans(), isEmpty);
     });
 
-    test('stores unchecked for an unverified product with no match (#640)',
+    test('an unverified product with no match reads as unchecked (#640)',
         () async {
       await ScanHistoryService.record(_product('a'), emptyProfile);
       await ScanHistoryService.record(
@@ -128,37 +145,185 @@ void main() {
 
       final byId = {
         for (final e in await ScanHistoryService.recentScans())
-          e.productId: e.status,
+          e.productId: e.statusFor(emptyProfile),
       };
       expect(byId, {'a': AllergenStatus.unchecked, 'b': AllergenStatus.safe});
     });
   });
 
-  group('ScanHistoryEntry status persistence (#640)', () {
-    Map<String, dynamic> json(Object? status) => {
+  group('ScanHistoryEntry stored data (#641)', () {
+    Map<String, dynamic> legacy(String status) => {
           'product_id': 'p',
           'name_he': 'מוצר',
+          'brand_name_he': null,
+          'image_url': null,
           'status': status,
           'scanned_at': '2026-01-01T12:00:00.000Z',
         };
 
-    test('unchecked round-trips', () {
+    test('no verdict is stored', () {
       final entry = ScanHistoryEntry(
         productId: 'p',
         nameHe: 'מוצר',
-        status: AllergenStatus.unchecked,
-        scannedAt: DateTime.utc(2026, 1, 1, 12),
+        scannedAt: DateTime.utc(2026),
       );
-      expect(entry.toJson()['status'], 'unchecked');
-      expect(ScanHistoryEntry.fromJson(entry.toJson()).status,
-          AllergenStatus.unchecked);
+      expect(entry.toJson().containsKey('status'), isFalse);
     });
 
-    test('an unknown stored status still falls back to avoid', () {
-      expect(ScanHistoryEntry.fromJson(json('under_review')).status,
-          AllergenStatus.avoid);
-      expect(ScanHistoryEntry.fromJson(json(null)).status,
-          AllergenStatus.avoid);
+    test('an entry saved before #641 reads as unchecked for every profile',
+        () async {
+      for (final status in ['safe', 'avoid', 'caution', 'unchecked']) {
+        SharedPreferences.setMockInitialValues({
+          'scan_history': jsonEncode([legacy(status)]),
+        });
+        final entry = (await ScanHistoryService.recentScans()).single;
+        expect(entry.statusFor(emptyProfile), AllergenStatus.unchecked,
+            reason: status);
+        expect(entry.statusFor(peanutProfile), AllergenStatus.unchecked,
+            reason: status);
+      }
+    });
+
+    test('a malformed allergens field reads as unchecked, never safe', () {
+      final entry = ScanHistoryEntry.fromJson({
+        ...legacy('safe'),
+        'allergens': 'peanut',
+        'verified': true,
+      });
+      expect(entry.allergens, isEmpty);
+      expect(entry.statusFor(emptyProfile), AllergenStatus.unchecked);
+    });
+  });
+
+  group('ScanHistoryService.refresh (#641)', () {
+    late List<List<String>> calls;
+    late List<Product> server;
+
+    Future<List<Product>> fetch(List<String> ids) async {
+      calls.add(ids);
+      return server;
+    }
+
+    setUp(() {
+      calls = [];
+      server = [];
+    });
+
+    test('one fetch with every entry id, newest first', () async {
+      await ScanHistoryService.record(_product('a'), emptyProfile);
+      await ScanHistoryService.record(_product('b'), emptyProfile);
+
+      await ScanHistoryService.refresh(fetch);
+
+      expect(calls, [
+        ['b', 'a'],
+      ]);
+    });
+
+    test('a product that lost its check stops being green', () async {
+      await ScanHistoryService.record(
+          _product('a', verified: true), emptyProfile);
+      server = [_product('a')];
+
+      final refreshed = await ScanHistoryService.refresh(fetch);
+
+      expect(refreshed!.single.statusFor(emptyProfile),
+          AllergenStatus.unchecked);
+      expect((await ScanHistoryService.recentScans()).single.statusFor(
+          emptyProfile), AllergenStatus.unchecked);
+    });
+
+    test('server allergen data and name replace the saved snapshot', () async {
+      final scannedAt = DateTime.utc(2026, 1, 1, 12);
+      await ScanHistoryService.record(
+        _product('a', name: 'ישן', verified: true),
+        emptyProfile,
+        now: scannedAt,
+      );
+      server = [
+        _product('a',
+            name: 'חדש',
+            allergens: [_pa('peanut', 'contains')],
+            verified: true),
+      ];
+
+      await ScanHistoryService.refresh(fetch);
+
+      final entry = (await ScanHistoryService.recentScans()).single;
+      expect(entry.nameHe, 'חדש');
+      expect(entry.statusFor(peanutProfile), AllergenStatus.avoid);
+      expect(entry.scannedAt, scannedAt);
+    });
+
+    test('offline: returns null and keeps the stored entries', () async {
+      await ScanHistoryService.record(
+        _product('a', allergens: [_pa('peanut', 'contains')], verified: true),
+        emptyProfile,
+      );
+
+      final refreshed = await ScanHistoryService.refresh(
+          (_) async => throw Exception('offline'));
+
+      expect(refreshed, isNull);
+      final entry = (await ScanHistoryService.recentScans()).single;
+      expect(entry.statusFor(peanutProfile), AllergenStatus.avoid);
+      expect(entry.statusFor(emptyProfile), AllergenStatus.safe);
+    });
+
+    test('an entry whose product the server did not return is kept',
+        () async {
+      await ScanHistoryService.record(_product('a'), emptyProfile);
+      await ScanHistoryService.record(_product('b'), emptyProfile);
+      server = [_product('a', verified: true)];
+
+      final refreshed = await ScanHistoryService.refresh(fetch);
+
+      expect(refreshed!.map((e) => e.productId), ['b', 'a']);
+      expect(refreshed.first.nameHe, 'מוצר b');
+      expect(refreshed.first.verified, isFalse);
+    });
+
+    test('empty history makes no request', () async {
+      expect(await ScanHistoryService.refresh(fetch), isEmpty);
+      expect(calls, isEmpty);
+    });
+
+    test('a scan recorded during the fetch survives the refresh', () async {
+      await ScanHistoryService.record(_product('a'), emptyProfile);
+
+      await ScanHistoryService.refresh((ids) async {
+        await ScanHistoryService.record(_product('c'), emptyProfile);
+        return [_product('a', verified: true)];
+      });
+
+      final stored = await ScanHistoryService.recentScans();
+      expect(stored.map((e) => e.productId), ['c', 'a']);
+      expect(stored.last.verified, isTrue);
+    });
+
+    test(
+        'an entry saved before #641 is unchecked until refreshed, then '
+        'follows the server', () async {
+      SharedPreferences.setMockInitialValues({
+        'scan_history': jsonEncode([
+          {
+            'product_id': 'p',
+            'name_he': 'מוצר',
+            'brand_name_he': null,
+            'image_url': null,
+            'status': 'safe',
+            'scanned_at': '2026-01-01T12:00:00.000Z',
+          },
+        ]),
+      });
+      expect((await ScanHistoryService.recentScans()).single.statusFor(
+          emptyProfile), AllergenStatus.unchecked);
+      server = [_product('p', verified: true)];
+
+      await ScanHistoryService.refresh(fetch);
+
+      expect((await ScanHistoryService.recentScans()).single.statusFor(
+          emptyProfile), AllergenStatus.safe);
     });
   });
 

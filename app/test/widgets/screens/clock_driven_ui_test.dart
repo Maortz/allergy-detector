@@ -55,7 +55,7 @@ void main() {
       now: DateTime.utc(2026, 1, 15, 9),
     );
     await tester.pumpWidget(
-      scoped(DateTime.utc(2026, 1, 15, 11), const ScanHistoryScreen()),
+      scoped(DateTime.utc(2026, 1, 15, 11), const ScanHistoryScreen(userProfile: UserProfile())),
     );
     await tester.pumpAndSettle();
     expect(find.text('לפני שעתיים'), findsOneWidget);

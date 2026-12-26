@@ -7,8 +7,11 @@ import '../models/allergen.dart';
 import '../models/recent_scan.dart';
 import '../models/scan_history_entry.dart';
 import '../models/user_profile.dart';
+import '../services/account_auth.dart';
+import '../services/auth_service.dart';
 import '../services/brand_service.dart';
 import '../services/scan_history_service.dart';
+import '../services/product_service.dart';
 import 'home_screen.dart';
 import 'search_scan_screen.dart';
 import '../services/community_review_controller.dart';
@@ -27,6 +30,7 @@ import 'ai_feedback_screen.dart';
 import 'help_center_screen.dart';
 import 'about_screen.dart';
 import '../utils/app_dialogs.dart';
+import '../utils/app_toast.dart';
 import '../widgets/bottom_nav_bar.dart';
 import '../widgets/brand_app_bar.dart';
 import 'add_product_screen.dart';
@@ -35,6 +39,11 @@ class MainContainer extends StatefulWidget {
   final UserProfile userProfile;
   final List<Allergen> allergens;
   final ValueChanged<UserProfile> onProfileUpdated;
+
+  /// The account behind Settings' account card and every logout entry point
+  /// (#647). Null → `AuthService(Supabase.instance.client)` when Supabase is
+  /// initialised, else none (widget tests without Supabase).
+  final AccountAuth? account;
 
   /// Current appearance preference + change callback, forwarded to the
   /// settings appearance picker (issue #168). Optional so widget tests that
@@ -47,6 +56,12 @@ class MainContainer extends StatefulWidget {
   /// uses [BrandService.fetchBrandNames] on the Supabase client. A failed load
   /// (or no Supabase, as in widget tests) gives the wizard an empty list.
   final Future<List<String>> Function()? loadBrandNames;
+
+  /// Fetches the newest product data for scan history (#641). Injected for
+  /// tests; null uses [ProductService.getByIds] on the Supabase client when
+  /// Supabase is initialised, else history is not refreshed (widget tests,
+  /// goldens).
+  final ProductsByIdsFetcher? fetchProductsByIds;
 
   /// Registered on the live [MainContainer] so terminal screens pushed above
   /// it can return to a specific bottom-nav tab via [switchToTab].
@@ -69,9 +84,11 @@ class MainContainer extends StatefulWidget {
     required this.userProfile,
     required this.allergens,
     required this.onProfileUpdated,
+    this.account,
     this.themeMode = ThemeMode.system,
     this.onThemeModeChanged,
     this.loadBrandNames,
+    this.fetchProductsByIds,
   });
 
   @override
@@ -135,11 +152,39 @@ class MainContainerState extends State<MainContainer> {
   /// `home-dashboard.md §5`.
   List<ScanHistoryEntry>? _scanHistory;
 
+  /// Source of the scan-history refresh (#641): [MainContainer.fetchProductsByIds]
+  /// or the live [ProductService]; null (no refresh) without Supabase.
+  late final ProductsByIdsFetcher? _fetchProductsByIds =
+      widget.fetchProductsByIds ?? _liveProductsByIds();
+
+  /// `Supabase.instance` asserts when uninitialised (widget tests, goldens),
+  /// so guard the access like [_reviewController].
+  static ProductsByIdsFetcher? _liveProductsByIds() {
+    try {
+      return ProductService(Supabase.instance.client).getByIds;
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// Live peer-review data source for the Community tab (issue #54). Null when
   /// Supabase hasn't been initialised (e.g. widget tests that pump
   /// [MainContainer] without bootstrapping Supabase) — the Community screen
   /// then falls back to its own debug-stub / empty queue.
   CommunityReviewController? _reviewController;
+
+  /// The account for Settings and the shared logout (#647).
+  late final AccountAuth? _account = widget.account ?? _defaultAccount();
+
+  /// `Supabase.instance` asserts when uninitialised (debug/test builds), so
+  /// guard the access the same way as [_reviewController].
+  static AccountAuth? _defaultAccount() {
+    try {
+      return AuthService(Supabase.instance.client);
+    } catch (_) {
+      return null;
+    }
+  }
 
   /// Live community stat-card counts (issue #263). Null while the first load is
   /// in flight (drives the Community tab's loading `--`); [_communityStatsError]
@@ -171,7 +216,7 @@ class MainContainerState extends State<MainContainer> {
   void initState() {
     super.initState();
     _loadAppVersion(); // needed for both admin drawer footer and user drawer footer (DU10)
-    _loadScanHistory();
+    _loadThenRefreshScanHistory();
     _brandNames = _loadBrandNames();
     // `Supabase.instance` asserts when uninitialised (debug/test builds), so
     // guard the access — widget tests pump [MainContainer] without
@@ -234,6 +279,24 @@ class MainContainerState extends State<MainContainer> {
     setState(() => _scanHistory = history);
   }
 
+  /// Refreshes every history entry from the server in one request (#641).
+  /// Offline (`refresh` returns null) the loaded entries stay as they are.
+  Future<void> _refreshScanHistory() async {
+    final fetch = _fetchProductsByIds;
+    if (fetch == null) return;
+    final refreshed = await ScanHistoryService.refresh(fetch);
+    if (refreshed == null || !mounted) return;
+    setState(() => _scanHistory = refreshed);
+  }
+
+  /// First load: local history, then one server refresh. Awaited in order so
+  /// a slow local read cannot overwrite refreshed data. Tab switches keep
+  /// calling the local-only [_loadScanHistory] (no request per tab switch).
+  Future<void> _loadThenRefreshScanHistory() async {
+    await _loadScanHistory();
+    await _refreshScanHistory();
+  }
+
   /// The home "פעילות אחרונה" feed: the most recent few scans mapped to the
   /// screen's [RecentActivity] view model. `null` while history is still
   /// loading (drives the home loading state).
@@ -248,7 +311,7 @@ class MainContainerState extends State<MainContainer> {
               brand: e.brandNameHe ?? '',
               imageUrl: e.imageUrl,
               time: e.relativeTime(now),
-              status: e.status,
+              status: e.statusFor(widget.userProfile),
             ))
         .toList();
   }
@@ -271,7 +334,7 @@ class MainContainerState extends State<MainContainer> {
               name: e.nameHe,
               brand: e.brandNameHe ?? '',
               time: e.relativeTime(now),
-              status: e.status,
+              status: e.statusFor(widget.userProfile),
             ))
         .toList();
   }
@@ -342,9 +405,13 @@ class MainContainerState extends State<MainContainer> {
           onAdminBrandsTap: _navigateToAdminBrands,
           themeMode: widget.themeMode,
           onThemeModeChanged: widget.onThemeModeChanged,
+          account: _account,
         );
       case DrawerDestination.scanHistory:
-        screen = const ScanHistoryScreen();
+        screen = ScanHistoryScreen(
+          userProfile: widget.userProfile,
+          fetchProductsByIds: _fetchProductsByIds,
+        );
       case DrawerDestination.savedProducts:
         screen = SavedProductsScreen(
           userProfile: widget.userProfile,
@@ -481,7 +548,7 @@ class MainContainerState extends State<MainContainer> {
     Navigator.pop(context);
     showLogoutDialog(
       context,
-      onConfirmed: () => widget.onProfileUpdated(const UserProfile()),
+      onConfirmed: _onLogoutConfirmed,
     );
   }
 
@@ -553,7 +620,7 @@ class MainContainerState extends State<MainContainer> {
     Navigator.pop(context);
     showLogoutDialog(
       context,
-      onConfirmed: () => widget.onProfileUpdated(const UserProfile()),
+      onConfirmed: _onLogoutConfirmed,
     );
   }
 
@@ -561,8 +628,21 @@ class MainContainerState extends State<MainContainer> {
     Navigator.pop(context); // close drawer first
     showLogoutDialog(
       context,
-      onConfirmed: () => widget.onProfileUpdated(const UserProfile()),
+      onConfirmed: _onLogoutConfirmed,
     );
+  }
+
+  /// The one logout rule for the user drawer and the admin screens (#647,
+  /// settings-profile §5.6): a signed-in account signs out to a guest and
+  /// keeps the local profile; a guest clears the local profile as before.
+  Future<void> _onLogoutConfirmed() async {
+    final outcome = await performLogout(
+      account: _account,
+      clearLocalProfile: () => widget.onProfileUpdated(const UserProfile()),
+    );
+    if (outcome == LogoutOutcome.signedOut && mounted) {
+      AppToast.success(context, 'התנתקת מהחשבון. הפרופיל נשמר במכשיר.');
+    }
   }
 
   @override

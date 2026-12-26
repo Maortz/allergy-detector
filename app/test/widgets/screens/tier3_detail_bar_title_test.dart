@@ -1,3 +1,4 @@
+import 'package:app/models/user_profile.dart';
 import 'package:app/screens/contribution_history_screen.dart';
 import 'package:app/screens/my_reviews_screen.dart';
 import 'package:app/screens/saved_products_screen.dart';
@@ -14,7 +15,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 typedef _Case = ({String title, Widget Function() screen});
 
 final List<_Case> _cases = <_Case>[
-  (title: 'היסטוריית סריקה', screen: () => const ScanHistoryScreen()),
+  (title: 'היסטוריית סריקה', screen: () => const ScanHistoryScreen(userProfile: UserProfile())),
   (
     title: 'ביקורות שלי',
     screen: () => MyReviewsScreen(loadReviews: () async => const []),

@@ -297,6 +297,45 @@ class ProductService {
     return Product.fromJson(response, allergens: allergens);
   }
 
+  /// A `products.id` (uuid) as PostgREST accepts it in an `in` filter.
+  static final _uuid = RegExp(
+    r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
+  );
+
+  /// Fetches the products with [ids] and their allergens in **one** request,
+  /// for the scan-history refresh (#641): the allergens are embedded in the
+  /// products query instead of a second query on `product_allergens`.
+  ///
+  /// Ids that are not uuids are skipped: `products.id` is a uuid, and a single
+  /// non-uuid in a PostgREST `in` filter fails the whole request (22P02). No
+  /// valid id → `const []` without a request. Duplicate ids are sent once.
+  /// Products the server does not return (deleted, hidden by RLS) are simply
+  /// absent; the result has no order guarantee. Scan history is capped at 50
+  /// entries, so the URL stays short.
+  Future<List<Product>> getByIds(List<String> ids) async {
+    final valid = ids.where(_uuid.hasMatch).toSet().toList();
+    if (valid.isEmpty) return const [];
+
+    final rows = await _client
+        .from('products')
+        .select(
+          '*, brands(name_he), '
+          'product_allergens(allergen_id, severity, allergens(name_he))',
+        )
+        .inFilter('id', valid);
+
+    return [
+      for (final row in rows)
+        Product.fromJson(
+          row,
+          allergens: [
+            for (final pa in row['product_allergens'] as List? ?? const [])
+              ProductAllergen.fromJson(pa as Map<String, dynamic>),
+          ],
+        ),
+    ];
+  }
+
   Future<void> updateProductAllergens(
     String productId,
     List<String> containAllergenIds,

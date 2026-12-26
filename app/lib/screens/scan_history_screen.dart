@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import '../core/app_services_scope.dart';
+import '../models/allergen.dart';
 import '../models/scan_history_entry.dart';
+import '../models/user_profile.dart';
 import '../services/scan_history_service.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_typography.dart';
@@ -11,7 +13,19 @@ import '../widgets/status_badge.dart';
 /// resolved at least one product; otherwise lists every persisted scan,
 /// newest-first.
 class ScanHistoryScreen extends StatefulWidget {
-  const ScanHistoryScreen({super.key});
+  const ScanHistoryScreen({
+    super.key,
+    required this.userProfile,
+    this.fetchProductsByIds,
+  });
+
+  /// The profile the verdicts are computed for (#641): each row shows the
+  /// verdict for the current profile, not the one at scan time.
+  final UserProfile userProfile;
+
+  /// Fetches the newest product data, so the list is refreshed from the
+  /// server in one request after it appears (#641). Null → no refresh.
+  final ProductsByIdsFetcher? fetchProductsByIds;
 
   @override
   State<ScanHistoryScreen> createState() => _ScanHistoryScreenState();
@@ -29,7 +43,14 @@ class _ScanHistoryScreenState extends State<ScanHistoryScreen> {
   Future<void> _load() async {
     final entries = await ScanHistoryService.recentScans();
     if (!mounted) return;
+    // The saved list appears immediately; the server refresh follows.
     setState(() => _entries = entries);
+
+    final fetch = widget.fetchProductsByIds;
+    if (fetch == null || entries.isEmpty) return;
+    final refreshed = await ScanHistoryService.refresh(fetch);
+    if (refreshed == null || !mounted) return;
+    setState(() => _entries = refreshed);
   }
 
   @override
@@ -61,8 +82,10 @@ class _ScanHistoryScreenState extends State<ScanHistoryScreen> {
                     itemCount: entries.length,
                     separatorBuilder: (_, _) =>
                         const SizedBox(height: AppSpacing.sm),
-                    itemBuilder: (_, index) =>
-                        _ScanHistoryRow(entry: entries[index]),
+                    itemBuilder: (_, index) => _ScanHistoryRow(
+                      entry: entries[index],
+                      status: entries[index].statusFor(widget.userProfile),
+                    ),
                   ),
       ),
     );
@@ -110,7 +133,10 @@ class _ScanHistoryEmpty extends StatelessWidget {
 class _ScanHistoryRow extends StatelessWidget {
   final ScanHistoryEntry entry;
 
-  const _ScanHistoryRow({required this.entry});
+  /// The entry's verdict for the current profile (#641).
+  final AllergenStatus status;
+
+  const _ScanHistoryRow({required this.entry, required this.status});
 
   @override
   Widget build(BuildContext context) {
@@ -170,7 +196,7 @@ class _ScanHistoryRow extends StatelessWidget {
           Column(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              StatusBadge(status: entry.status),
+              StatusBadge(status: status),
               const SizedBox(height: AppSpacing.xs),
               Text(
                 entry.relativeTime(AppServicesScope.of(context).clock.now()),

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../models/product_verdict.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_typography.dart';
 
@@ -26,10 +27,12 @@ class HelpCenterScreen extends StatelessWidget {
       answer:
           'גש להגדרות ← נהל אלרגיות, ובחר או הסר אלרגנים מהרשימה. השינויים נשמרים מיידית.',
     ),
+    // Grey = DD-20 unchecked (#640, #675); copy from ProductVerdict.
     _HelpItem(
       question: 'מה המשמעות של צבעי הסטטוס?',
       answer:
-          'ירוק = בטוח, כתום = ייתכנו עקבות (זהירות), אדום = מכיל אלרגן שסימנת והאפליקציה ממליצה להימנע.',
+          'ירוק = בטוח, כתום = ייתכנו עקבות (זהירות), אדום = מכיל אלרגן שסימנת והאפליקציה ממליצה להימנע, '
+          'אפור = ${ProductVerdict.uncheckedLabel}: ${ProductVerdict.uncheckedPageNote}.',
     ),
     _HelpItem(
       question: 'המוצר שחיפשתי לא נמצא — מה לעשות?',

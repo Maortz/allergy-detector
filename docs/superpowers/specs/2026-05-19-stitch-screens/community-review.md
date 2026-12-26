@@ -260,7 +260,7 @@ centred empty-state column:
 - `Icon(Icons.task_alt, size: 64, color: #9CA3AF)`.
 - Heading "אין מוצרים לסקירה כרגע" — Public Sans SemiBold 18 pt, `#1F2937`,
   `TextAlign.center`. 12 pt below the icon.
-- Body "תודה על תרומתך לקהילה! נשלח לך הודעה כשיהיו מוצרים חדשים לסקירה." —
+- Body "כל המוצרים החדשים נסקרו על ידי הקהילה. חזור מאוחר יותר." (the Stitch art copy; the earlier body promised a message the app cannot send, #682) —
   Inter Regular 14 pt, `#6B7280`, `TextAlign.center`, max-width 280 pt. 8 pt
   below the heading.
 - A `PrimaryButton` "חזרה לקהילה" — full-width within 16 pt margins, 24 pt top

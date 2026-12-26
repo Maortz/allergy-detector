@@ -31,16 +31,18 @@ class SearchCache {
   static const _productsField = 'products';
   static const _productField = 'product';
 
-  /// How long a cached result stays fresh.
+  /// How long a cached result may stand in for the server.
   ///
-  /// 30 minutes balances two forces: product/allergen rows change rarely
-  /// (admin edits, not user-facing churn), so a long TTL avoids redundant
-  /// Supabase round-trips on repeat searches/scans; but the catalog *can* be
-  /// corrected (e.g. a fixed allergen mislabel), so we don't want a stale entry
-  /// to outlive a realistic browsing session. Note: the **allergen status**
-  /// shown to the user is NOT cached — it's recomputed at render time against
-  /// the live profile (see `ProductCard.status`), so a profile/allergen change
-  /// is reflected immediately regardless of this TTL. Reviewed for #81; kept.
+  /// Text search and barcode scans both ask the server first and write its
+  /// answer here (#678). A cached entry is read only when the server cannot
+  /// be reached (an error, or for a scan no answer within
+  /// `BarcodeLookup.defaultTimeout`), and only while it is younger than this
+  /// threshold. An online scan therefore always shows the server's current
+  /// data, so a correction takes the green away at once (community
+  /// verification design §4.3, rule 4); 30 minutes bounds how old the offline
+  /// fallback can be. The allergen status itself is never cached: it is
+  /// recomputed at render time against the live profile
+  /// (`UserProfile.verdictFor`).
   static const staleThreshold = Duration(minutes: 30);
 
   /// [now] is injectable for deterministic tests / E2E; defaults to
@@ -119,6 +121,9 @@ class SearchCache {
   /// Returns the cached product for [barcode], or `null` on a miss or once
   /// that entry has aged past [staleThreshold].
   ///
+  /// The offline fallback of `BarcodeLookup` (#678); an online scan never
+  /// reads it first.
+  ///
   /// [now] is injectable for deterministic tests / E2E; defaults to
   /// `DateTime.now()`.
   static Future<Product?> loadBarcode(String barcode, {DateTime? now}) async {
@@ -133,6 +138,17 @@ class SearchCache {
     );
     if (cached is! Map<String, dynamic>) return null;
     return _productFromJson(cached);
+  }
+
+  /// Drops the cached entry for [barcode]; a no-op when there is none.
+  ///
+  /// The catalog no longer returns the product, so the offline fallback must
+  /// not bring it back (#678). Other barcodes' entries are left untouched.
+  static Future<void> removeBarcode(String barcode) async {
+    final prefs = await SharedPreferences.getInstance();
+    final store = _readStore(prefs, _barcodeCacheKey);
+    if (store.remove(barcode) == null) return;
+    await prefs.setString(_barcodeCacheKey, jsonEncode(store));
   }
 
   /// Clears every cached search/barcode result and their freshness timestamps.

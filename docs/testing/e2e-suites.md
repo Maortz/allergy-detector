@@ -152,7 +152,7 @@ Personas are from the fixture manifest. Allergen names come from `E2eAllergens.*
 |---|---|---|---|
 | ONB-01 | `fresh` | Title, `שלב 1 מתוך 2`, `בחרו אלרגנים (0 נבחרו)`; first card at the right edge, second to its left (RTL); every catalog allergen reachable (onboarding-allergen-selection) | run |
 | ONB-02 | `fresh` | Counter 1→2→1→2; DD-13 `check_circle` badge tracks the selection | run |
-| ONB-03 | `fresh` | Continue → step 2 (`שלב 2 מתוך 2`, `כמעט סיימנו!`) → finish → Home chips are exactly peanut + milk (home-dashboard) | run |
+| ONB-03 | `fresh` | Continue → step 2 (`שלב 2 מתוך 2`, `כמעט סיימנו!`, no `אפשר התראות`, #682) → finish → Home chips are exactly peanut + milk (home-dashboard) | run |
 | ONB-04 | `fresh` → onboarded | Relaunch goes straight to Home, chips kept | run |
 | ONB-05 | `fresh` | Continue disabled with 0 selected, no step 2, no message (§5.1) | run |
 | ONB-06 | `fresh` | ✕: no crash, still step 1, selection kept (§4.1 "TBD — likely no-op") | run |

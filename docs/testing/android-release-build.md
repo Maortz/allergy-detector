@@ -38,7 +38,9 @@ gh run watch <run id> --repo Maortz/allergy-detector --exit-status
 ## Why the pins
 
 - **Flutter 3.47.7**, the same pin as ci.yml. An empty `flutter_version` used to mean the latest stable (3.50.x), which needs Gradle 9.3.1. The Gradle wrapper is 9.1.0, so that build failed. `app/test/tool/android_build_workflow_test.dart` keeps the workflow's default equal to ci.yml's pin.
-- **Gradle heap of at least 3g** (`app/android/gradle.properties`). With 1g, R8 stalled for 25 minutes until the 30-minute job timeout. The Kotlin daemon gets its own 1g heap. `app/test/tool/android_release_config_test.dart` guards both, and also that the main manifest declares `INTERNET` and allows no cleartext traffic.
+- **Gradle heap of at least 3g** (`app/android/gradle.properties`). With 1g, R8 stalled for 25 minutes until the 30-minute job timeout. The Kotlin daemon gets its own 1g heap. `app/test/tool/android_release_config_test.dart` guards both, and also that the main manifest declares `INTERNET` and allows no cleartext traffic, and that it strips `READ_MEDIA_IMAGES` and `READ_EXTERNAL_STORAGE` with `tools:node="remove"` (Google Play restricts the photo library permission, and `image_picker` needs neither, #680).
+
+**Manifest check without a release build.** `./gradlew :app:processReleaseMainManifest` (from `app/android`) only merges manifests. Its output, `app/build/app/intermediates/merged_manifest/release/processReleaseMainManifest/AndroidManifest.xml`, shows every permission the release APK will request.
 
 ## Smoke test
 
@@ -46,7 +48,7 @@ Use an emulator (see `.claude/skills/driving-android-device/`). The release APK 
 
 - [ ] Dispatch the release build (above) and wait for `success`.
 - [ ] Download it: `gh run download <run id> --repo Maortz/allergy-detector --name apk --dir <scratch dir>`.
-- [ ] `aapt2 dump permissions <scratch dir>/<id>.apk` lists `android.permission.INTERNET` and `android.permission.CAMERA` (`aapt2` is in `$ANDROID_HOME/build-tools/<version>/`).
+- [ ] `aapt2 dump permissions <scratch dir>/<id>.apk` lists `android.permission.INTERNET` and `android.permission.CAMERA`, and neither `READ_MEDIA_IMAGES` nor `READ_EXTERNAL_STORAGE` (#680) (`aapt2` is in `$ANDROID_HOME/build-tools/<version>/`).
 - [ ] `aapt2 dump badging <scratch dir>/<id>.apk` shows `package: name='com.example.app'` and no `application-debuggable` line.
 - [ ] `adb devices` shows the emulator. If `com.example.app` is installed, `adb uninstall com.example.app` (only if nobody needs its data). Then `adb install <scratch dir>/<id>.apk` and `adb logcat -c`.
 - [ ] **Onboarding:** launch with `adb shell monkey -p com.example.app -c android.intent.category.LAUNCHER 1`. The Hebrew RTL onboarding appears, not the error screen (`אין חיבור לאינטרנט` / `לא ניתן לטעון את הנתונים`). The allergen step lists the hosted catalog. Select an allergen and finish. Home appears with the bottom navigation bar.
