@@ -26,18 +26,14 @@ class _RowsHttpClient extends http.BaseClient {
     final id = url.queryParameters['id'];
     final barcode = url.queryParameters['barcode'];
     if (id != null && id.startsWith('eq.')) {
-      final row = rows[id.substring(3)];
-      return [if (row != null) row];
+      return [?rows[id.substring(3)]];
     }
     if (id != null && id.startsWith('in.(')) {
       final ids = id
           .substring(4, id.length - 1)
           .split(',')
           .map((i) => i.replaceAll('"', ''));
-      return [
-        for (final i in ids)
-          if (rows[i] case final row?) row,
-      ];
+      return [for (final i in ids) ?rows[i]];
     }
     if (barcode != null && barcode.startsWith('eq.')) {
       final code = barcode.substring(3);
