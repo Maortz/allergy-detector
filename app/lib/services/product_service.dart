@@ -253,7 +253,8 @@ class ProductService {
 
   /// The product with [barcode], or `null`. A removed product (archived, not
   /// merged) is not found by barcode; a merged one leads to the product it
-  /// was merged into, via [getById] (#656).
+  /// was merged into, via [getById] (#656), unless that product was removed
+  /// too: a removed product is never found by barcode.
   Future<Product?> searchProduct(String barcode) async {
     final response = await _client
         .from('products')
@@ -264,7 +265,9 @@ class ProductService {
     if (response == null) return null;
     if (response['is_archived'] == true) {
       final target = response['merged_into'] as String?;
-      return target == null ? null : getById(target);
+      if (target == null) return null;
+      final product = await getById(target);
+      return product == null || product.isArchived ? null : product;
     }
 
     final allergenResponse = await _client

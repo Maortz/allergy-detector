@@ -58,7 +58,7 @@ A removed product is marked `REMOVED` in the list.
 - Refused when the kept product is itself removed or merged (restore it, or merge into its target).
 
 ### Remove and restore
-- `remove <product-id>`: the product is hidden from search and barcode scan, is never shown as checked (green) anywhere, and its page says "המוצר הוסר מהמאגר" when it is opened from a favorite or the scan history. Red and orange warnings still show.
+- `remove <product-id>`: the product is hidden from search and barcode scan (also through the barcode of a duplicate merged into it), is never shown as checked (green) anywhere, and its page says "המוצר הוסר מהמאגר" when it is opened from a favorite or the scan history. Red and orange warnings still show.
 - `restore <product-id>`: the product comes back **unchecked**. If it was checked before it was removed, a re-check is opened: two trusted confirmations in the app make it checked again.
 - `restore <product-id> --contains <allergen>[,...]`: also adds those allergens as "contains" (catalog id, English or Hebrew name). It can only add warnings, never remove one. An unknown name changes nothing.
 

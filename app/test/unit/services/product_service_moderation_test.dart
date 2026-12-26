@@ -163,6 +163,16 @@ void main() {
       expect(product!.id, tgt);
     });
 
+    test('searchProduct: a barcode merged into a removed product is not '
+        'found', () async {
+      final rows = _rows();
+      rows[hop] = {...rows[hop]!, 'barcode': '7290000066332'};
+      expect(
+        await _serviceWith(_RowsHttpClient(rows)).searchProduct('7290000066332'),
+        isNull,
+      );
+    });
+
     test('getByIds also returns the targets of merged rows, in one extra '
         'request', () async {
       final client = _RowsHttpClient(_rows());
