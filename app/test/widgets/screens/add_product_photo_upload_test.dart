@@ -447,5 +447,131 @@ void main() {
       expect(find.byIcon(Icons.photo_camera), findsNWidgets(2));
       expect(service.calls, 0);
     });
+
+    // PR #697 review: the step-4 banner follows the photo state, so fixing
+    // the photo on step 2 clears it instead of leaving a stale "failed" copy.
+    testWidgets('a step-2 retry that succeeds clears the step-4 banner',
+        (tester) async {
+      uploader.failures['label.jpg'] = [
+        const SocketException('Connection refused'),
+      ];
+      final state = await pumpWizard(tester);
+      await enterName(tester);
+      await selectBoth(state);
+      await goTo(tester, state, 4);
+      await tapKey(tester, AppKeys.wizardSubmit);
+      expect(
+        find.text(AddProductWizardState.photoUploadFailedMessage),
+        findsOneWidget,
+      );
+
+      await goTo(tester, state, 2);
+      final retry = find.text('נסה שוב');
+      await tester.ensureVisible(retry);
+      await tester.pump();
+      await tester.tap(retry);
+      await settle(tester);
+      await goTo(tester, state, 4);
+
+      expect(find.text(_step4Heading), findsOneWidget);
+      expect(
+        find.text(AddProductWizardState.photoUploadFailedMessage),
+        findsNothing,
+      );
+      expect(find.byKey(const ValueKey<String>(AppKeys.wizardSendWithoutPhoto)),
+          findsNothing);
+
+      await tapKey(tester, AppKeys.wizardSubmit);
+
+      expect(uploader.attempts, ['front.jpg', 'label.jpg', 'label.jpg']);
+      expect(service.calls, 1);
+      expect(service.lastLabelPhotoPath, '$_folder/label.jpg');
+      expect(find.text(_successTitle), findsOneWidget);
+    });
+
+    testWidgets('a step-2 retry that fails again keeps the step-4 banner',
+        (tester) async {
+      uploader.failures['label.jpg'] = [
+        const SocketException('Connection refused'),
+        const SocketException('Connection refused'),
+      ];
+      final state = await pumpWizard(tester);
+      await enterName(tester);
+      await selectBoth(state);
+      await goTo(tester, state, 4);
+      await tapKey(tester, AppKeys.wizardSubmit);
+
+      await goTo(tester, state, 2);
+      final retry = find.text('נסה שוב');
+      await tester.ensureVisible(retry);
+      await tester.pump();
+      await tester.tap(retry);
+      await settle(tester);
+      expect(find.text('העלאת התמונה נכשלה'), findsOneWidget);
+      await goTo(tester, state, 4);
+
+      expect(
+        find.text(AddProductWizardState.photoUploadFailedMessage),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('skipping the photos on step 2 clears the step-4 banner',
+        (tester) async {
+      uploader.failures['label.jpg'] = [
+        const SocketException('Connection refused'),
+      ];
+      final state = await pumpWizard(tester);
+      await enterName(tester);
+      await selectBoth(state);
+      await goTo(tester, state, 4);
+      await tapKey(tester, AppKeys.wizardSubmit);
+      expect(
+        find.text(AddProductWizardState.photoUploadFailedMessage),
+        findsOneWidget,
+      );
+
+      await goTo(tester, state, 2);
+      final skip = find.text('דילוג והזנה ידנית');
+      await tester.ensureVisible(skip);
+      await tester.pump();
+      await tester.tap(skip);
+      await settle(tester);
+      await goTo(tester, state, 4);
+
+      expect(state.photosForTest.hasPhotos, isFalse);
+      expect(
+        find.text(AddProductWizardState.photoUploadFailedMessage),
+        findsNothing,
+      );
+
+      await tapKey(tester, AppKeys.wizardSubmit);
+
+      expect(service.calls, 1);
+      expect(service.lastImageUrl, isNull);
+      expect(service.lastLabelPhotoPath, isNull);
+      expect(find.text(_successTitle), findsOneWidget);
+    });
+
+    testWidgets('replacing the failed photo on step 2 clears the step-4 banner',
+        (tester) async {
+      uploader.failures['label.jpg'] = [
+        const SocketException('Connection refused'),
+      ];
+      final state = await pumpWizard(tester);
+      await enterName(tester);
+      await selectBoth(state);
+      await goTo(tester, state, 4);
+      await tapKey(tester, AppKeys.wizardSubmit);
+
+      await goTo(tester, state, 2);
+      state.selectPhotoForTest(ProductPhotoSlot.label, _photo('label-2.jpg'));
+      await goTo(tester, state, 4);
+
+      expect(
+        find.text(AddProductWizardState.photoUploadFailedMessage),
+        findsNothing,
+      );
+    });
   });
 }

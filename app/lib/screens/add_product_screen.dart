@@ -212,9 +212,21 @@ class AddProductWizardState extends State<AddProductWizard> {
   bool _isSubmitting = false;
   String? _submitError;
 
-  /// Step-4 photo banner copy after a failed photo upload on submit (#648).
-  /// Exclusive with [_submitError].
-  String? _photoError;
+  /// Step-4 photo banner copy while a photo's last upload has failed (#648).
+  /// Derived from [_photos] rather than stored, so a photo retried, replaced
+  /// or skipped on step 2 clears it (PR #697 review). Hidden while a submit
+  /// is in flight. Exclusive with [_submitError]: a save is only attempted
+  /// once every photo uploaded.
+  String? get _photoError {
+    if (_isSubmitting) return null;
+    final failed = _photos.failedSlots;
+    if (failed.isEmpty) return null;
+    return failed.any(
+      (slot) => _photos.error(slot) is UnsupportedReportImageException,
+    )
+        ? photoUnsupportedMessage
+        : photoUploadFailedMessage;
+  }
 
   /// Barcode scanner. Null until [initState] completes; after initialisation
   /// the controller is non-null on every platform, including web. The live
@@ -529,7 +541,6 @@ class AddProductWizardState extends State<AddProductWizard> {
     setState(() {
       _isSubmitting = true;
       _submitError = null;
-      _photoError = null;
     });
 
     // Upload the step-2 photos first (spec §7.3, #648), front then label. An
@@ -543,14 +554,8 @@ class AddProductWizardState extends State<AddProductWizard> {
         for (final slot in failed) {
           debugPrint('${slot.name} photo upload failed: ${_photos.error(slot)}');
         }
-        setState(() {
-          _isSubmitting = false;
-          _photoError = failed.any(
-            (slot) => _photos.error(slot) is UnsupportedReportImageException,
-          )
-              ? photoUnsupportedMessage
-              : photoUploadFailedMessage;
-        });
+        // The banner copy is derived from the failed slots ([_photoError]).
+        setState(() => _isSubmitting = false);
         return;
       }
     }
@@ -1277,8 +1282,8 @@ class AddProductWizardState extends State<AddProductWizard> {
             const SizedBox(height: AppSpacing.lg),
           ],
 
-        if (_photoError != null) ...[
-          _buildPhotoError(_photoError!),
+        if (_photoError case final photoError?) ...[
+          _buildPhotoError(photoError),
           const SizedBox(height: AppSpacing.md),
         ] else if (_submitError != null) ...[
           _buildSubmitError(_submitError!),
