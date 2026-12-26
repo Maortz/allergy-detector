@@ -87,8 +87,10 @@ class ScanHistoryService {
   ///
   /// Storage is re-read after the fetch and merged, so an entry recorded while
   /// the fetch was in flight is kept. An entry whose product the server did
-  /// not return (deleted, hidden by RLS) is kept unchanged. Returns the saved
-  /// list.
+  /// not return (deleted, hidden by RLS) is kept unchanged. A merged
+  /// product's entry becomes its target (`Product.mergedIntoId`, when the
+  /// fetch returned the target), and a product appears at most once: the
+  /// newest entry wins (#656). Returns the saved list.
   static Future<List<ScanHistoryEntry>?> refresh(
     ProductsByIdsFetcher fetchProducts,
   ) async {
@@ -105,12 +107,27 @@ class ScanHistoryService {
 
     final byId = {for (final p in products) p.id: p};
     final current = await recentScans();
+    final seen = <String>{};
     final merged = [
-      for (final e in current)
-        if (byId[e.productId] case final p?) e.refreshedFrom(p) else e,
-    ];
+      for (final e in current) _refreshed(e, byId),
+    ].where((e) => seen.add(e.productId)).toList();
     await _save(merged);
     return merged;
+  }
+
+  /// [entry] with the fetched data of its product, or of the product it was
+  /// merged into when that one was fetched too (#656). Unchanged when the
+  /// fetch did not return its product.
+  static ScanHistoryEntry _refreshed(
+    ScanHistoryEntry entry,
+    Map<String, Product> byId,
+  ) {
+    final product = byId[entry.productId];
+    if (product == null) return entry;
+    final target = byId[product.mergedIntoId];
+    return target != null
+        ? entry.redirectedTo(target)
+        : entry.refreshedFrom(product);
   }
 
   /// Clears all persisted scan history.

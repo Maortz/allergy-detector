@@ -121,7 +121,8 @@ void main() {
           contains('brands(name_he)'));
     });
 
-    test('maps an archived product as archived', () async {
+    test('a removed (archived, not merged) product is not found (#656)',
+        () async {
       final httpClient = _RecordingHttpClient(
         productsBody: jsonEncode([_kosherRow(isArchived: true)]),
       );
@@ -129,7 +130,7 @@ void main() {
       final product =
           await _serviceWith(httpClient).searchProduct('7290000066318');
 
-      expect(product!.isArchived, isTrue);
+      expect(product, isNull);
     });
 
     test('a brand-less, non-kosher row maps to no brand and no kosher mark',
