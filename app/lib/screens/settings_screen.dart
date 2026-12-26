@@ -1,6 +1,8 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import '../core/app_keys.dart';
 import '../models/allergen.dart';
 import '../models/user_profile.dart';
 import '../theme/app_colors.dart';
@@ -10,8 +12,12 @@ import '../screens/about_screen.dart';
 import '../screens/allergen_management_screen.dart';
 import '../screens/app_preferences_screen.dart';
 import '../screens/contribution_history_screen.dart';
+import '../services/account_auth.dart';
 import '../utils/app_dialogs.dart';
+import '../utils/app_toast.dart';
+import '../utils/require_sign_in.dart';
 import '../widgets/brand_app_bar.dart';
+import '../widgets/e2e_target.dart';
 import '../widgets/profile_edit_sheet.dart';
 import '../widgets/skeleton_box.dart';
 
@@ -38,6 +44,11 @@ class SettingsScreen extends StatefulWidget {
   /// SharedPreferences resolves.
   final bool isLoading;
 
+  /// The account behind the account card (#647, settings-profile §4.5). Null
+  /// hides the card and keeps the pre-#647 logout (clears the local profile),
+  /// as in widget tests without Supabase.
+  final AccountAuth? account;
+
   const SettingsScreen({
     super.key,
     required this.userProfile,
@@ -50,6 +61,7 @@ class SettingsScreen extends StatefulWidget {
     this.themeMode = ThemeMode.system,
     this.onThemeModeChanged,
     this.isLoading = false,
+    this.account,
   });
 
   @override
@@ -67,11 +79,28 @@ class _SettingsScreenState extends State<SettingsScreen> {
   // regardless of whether the prop refreshes.
   late ThemeMode _themeMode;
 
+  /// Rebuilds the account card on every auth change (#647).
+  StreamSubscription<void>? _accountSubscription;
+
   @override
   void initState() {
     super.initState();
     _userProfile = widget.userProfile;
     _themeMode = widget.themeMode;
+    _subscribeToAccount();
+  }
+
+  void _subscribeToAccount() {
+    unawaited(_accountSubscription?.cancel());
+    _accountSubscription = widget.account?.accountChanges.listen((_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    unawaited(_accountSubscription?.cancel());
+    super.dispose();
   }
 
   @override
@@ -82,6 +111,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
     if (oldWidget.themeMode != widget.themeMode) {
       _themeMode = widget.themeMode;
+    }
+    if (!identical(oldWidget.account, widget.account)) {
+      _subscribeToAccount();
     }
   }
 
@@ -94,15 +126,34 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
-  /// D-2 confirm (settings-profile §5.6). Settings is a route pushed above the
-  /// root route, whose `AppShell` home swaps to `OnboardingScreen` once the
-  /// cleared profile lands. Pop back to that root first so onboarding is the
-  /// only screen left (#496). Pushing a new onboarding with
-  /// `pushAndRemoveUntil` would also remove `AppShell` and orphan its profile
-  /// callback. A no-op when Settings is itself the root route.
-  void _logout() {
-    Navigator.of(context).popUntil((route) => route.isFirst);
-    widget.onProfileUpdated(const UserProfile());
+  /// D-2 confirm (settings-profile §5.6), via [performLogout] (#647).
+  ///
+  /// A signed-in account signs out to a new guest session: the local profile
+  /// is kept, Settings stays open and a toast confirms it.
+  ///
+  /// A guest (or no [SettingsScreen.account]) clears the local profile as
+  /// before. Settings is a route pushed above the root route, whose `AppShell`
+  /// home swaps to `OnboardingScreen` once the cleared profile lands. Pop back
+  /// to that root first so onboarding is the only screen left (#496). Pushing
+  /// a new onboarding with `pushAndRemoveUntil` would also remove `AppShell`
+  /// and orphan its profile callback. A no-op when Settings is itself the root
+  /// route.
+  Future<void> _logout() async {
+    final outcome = await performLogout(
+      account: widget.account,
+      clearLocalProfile: () {
+        Navigator.of(context).popUntil((route) => route.isFirst);
+        widget.onProfileUpdated(const UserProfile());
+      },
+    );
+    if (outcome == LogoutOutcome.signedOut && mounted) {
+      AppToast.success(context, 'התנתקת מהחשבון. הפרופיל נשמר במכשיר.');
+    }
+  }
+
+  Future<void> _signIn(AccountAuth account) async {
+    final signedIn = await requireSignIn(context, account: account);
+    if (signedIn && mounted) AppToast.success(context, 'התחברת בהצלחה');
   }
 
   @override
@@ -129,6 +180,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 const _ProfileSkeleton()
               else
                 _buildProfileSection(),
+              if (widget.account case final account?) ...[
+                const SizedBox(height: AppSpacing.lg),
+                _buildAccountSection(account),
+              ],
               const SizedBox(height: AppSpacing.lg),
               _buildFilterSection(),
               if (widget.onThemeModeChanged != null) ...[
@@ -282,6 +337,103 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   AppTypography.labelBold.copyWith(color: colorScheme.primary),
             ),
           ),
+        ],
+      ),
+    );
+  }
+
+  /// Account card (settings-profile §4.5, #647). A guest gets the sign-in
+  /// button; a signed-in account shows its address (LTR). The address comes
+  /// only from [AccountAuth.registeredEmail], never from the local profile.
+  Widget _buildAccountSection(AccountAuth account) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final email = account.registeredEmail;
+    return Container(
+      padding: const EdgeInsets.all(AppSpacing.md),
+      decoration: BoxDecoration(
+        color: colorScheme.surfaceContainerLowest,
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: [
+          BoxShadow(
+            color: colorScheme.onSurface.withValues(alpha: 0.05),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: colorScheme.primaryContainer,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Icon(Icons.account_circle, color: colorScheme.primary),
+              ),
+              const SizedBox(width: AppSpacing.md),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'חשבון',
+                      style: AppTypography.labelBold.copyWith(
+                        color: colorScheme.onSurface,
+                      ),
+                    ),
+                    Text(
+                      account.isRegistered
+                          ? 'החשבון מחובר לכתובת'
+                          : 'גולשים כאורח. התחברות עם קוד במייל שומרת את '
+                              'התרומות שלך בכל מכשיר.',
+                      style: AppTypography.labelSm.copyWith(
+                        color: colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                    if (account.isRegistered && email != null)
+                      Directionality(
+                        textDirection: TextDirection.ltr,
+                        child: Text(
+                          email,
+                          style: AppTypography.bodyMdBold.copyWith(
+                            color: colorScheme.onSurface,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          if (!account.isRegistered) ...[
+            const SizedBox(height: AppSpacing.md),
+            E2ETarget(
+              id: AppKeys.settingsSignIn,
+              child: FilledButton.icon(
+                onPressed: () => _signIn(account),
+                style: FilledButton.styleFrom(
+                  backgroundColor: colorScheme.primary,
+                  foregroundColor: colorScheme.onPrimary,
+                  minimumSize: const Size.fromHeight(48),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                icon: const Icon(Icons.login),
+                label: Text(
+                  'התחברות',
+                  style: AppTypography.labelBold.copyWith(
+                    color: colorScheme.onPrimary,
+                  ),
+                ),
+              ),
+            ),
+          ],
         ],
       ),
     );

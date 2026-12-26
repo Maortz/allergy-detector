@@ -43,7 +43,7 @@ app/
     failures/                         # diff output, git-ignored
 ```
 
-Inventory (206):
+Inventory (220):
 
 Pilots (#436, 28; #640 added 4):
 
@@ -63,7 +63,8 @@ Rollout (#437, 174). Primary states have 4 variants, secondary states 2 (matrix 
 - **Community review empty** (`community_review_golden_test.dart`, +2): `community_review__empty`.
 - **Review next** (`review_next_golden_test.dart`, 6): `review_next__{populated,loading}`.
 - **Review all clear** (`review_all_clear_golden_test.dart`, 4): `review_all_clear__default`.
-- **Settings** (`settings_golden_test.dart`, 8): `settings__{populated,admin,loading}`.
+- **Settings** (`settings_golden_test.dart`, 10): `settings__{populated,admin,loading,signed_in}` (#647: account card, `signed_in` added).
+- **Sign in** (`sign_in_golden_test.dart`, 12): `sign_in__{email,code,wrong_code,reason}` (#647, no Stitch art).
 - **Contact** (`contact_golden_test.dart`, 8): `contact__{form,validation_error,success}`.
 - **Report issue** (`report_issue_golden_test.dart`, 6): `report_issue__{default,submit_error}`.
 - **Report success** (`report_success_golden_test.dart`, 4): `report_success__default`.
@@ -77,7 +78,7 @@ Rollout (#437, 174). Primary states have 4 variants, secondary states 2 (matrix 
 - **My reviews** (`my_reviews_golden_test.dart`, 10): `my_reviews__{populated,loading,empty,error}`.
 - **Contribution history** (`contribution_history_golden_test.dart`, 10): `contribution_history__{populated,loading,empty,error}`.
 
-`flutter test --tags golden` therefore reports 210 tests (206 goldens + 4 fixture checks).
+`flutter test --tags golden` therefore reports 224 tests (220 goldens + 4 fixture checks).
 
 ## Running
 

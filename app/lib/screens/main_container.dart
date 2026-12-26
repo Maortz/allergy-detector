@@ -7,6 +7,8 @@ import '../models/allergen.dart';
 import '../models/recent_scan.dart';
 import '../models/scan_history_entry.dart';
 import '../models/user_profile.dart';
+import '../services/account_auth.dart';
+import '../services/auth_service.dart';
 import '../services/brand_service.dart';
 import '../services/scan_history_service.dart';
 import '../services/product_service.dart';
@@ -28,6 +30,7 @@ import 'ai_feedback_screen.dart';
 import 'help_center_screen.dart';
 import 'about_screen.dart';
 import '../utils/app_dialogs.dart';
+import '../utils/app_toast.dart';
 import '../widgets/bottom_nav_bar.dart';
 import '../widgets/brand_app_bar.dart';
 import 'add_product_screen.dart';
@@ -36,6 +39,11 @@ class MainContainer extends StatefulWidget {
   final UserProfile userProfile;
   final List<Allergen> allergens;
   final ValueChanged<UserProfile> onProfileUpdated;
+
+  /// The account behind Settings' account card and every logout entry point
+  /// (#647). Null → `AuthService(Supabase.instance.client)` when Supabase is
+  /// initialised, else none (widget tests without Supabase).
+  final AccountAuth? account;
 
   /// Current appearance preference + change callback, forwarded to the
   /// settings appearance picker (issue #168). Optional so widget tests that
@@ -76,6 +84,7 @@ class MainContainer extends StatefulWidget {
     required this.userProfile,
     required this.allergens,
     required this.onProfileUpdated,
+    this.account,
     this.themeMode = ThemeMode.system,
     this.onThemeModeChanged,
     this.loadBrandNames,
@@ -163,6 +172,19 @@ class MainContainerState extends State<MainContainer> {
   /// [MainContainer] without bootstrapping Supabase) — the Community screen
   /// then falls back to its own debug-stub / empty queue.
   CommunityReviewController? _reviewController;
+
+  /// The account for Settings and the shared logout (#647).
+  late final AccountAuth? _account = widget.account ?? _defaultAccount();
+
+  /// `Supabase.instance` asserts when uninitialised (debug/test builds), so
+  /// guard the access the same way as [_reviewController].
+  static AccountAuth? _defaultAccount() {
+    try {
+      return AuthService(Supabase.instance.client);
+    } catch (_) {
+      return null;
+    }
+  }
 
   /// Live community stat-card counts (issue #263). Null while the first load is
   /// in flight (drives the Community tab's loading `--`); [_communityStatsError]
@@ -383,6 +405,7 @@ class MainContainerState extends State<MainContainer> {
           onAdminBrandsTap: _navigateToAdminBrands,
           themeMode: widget.themeMode,
           onThemeModeChanged: widget.onThemeModeChanged,
+          account: _account,
         );
       case DrawerDestination.scanHistory:
         screen = ScanHistoryScreen(
@@ -525,7 +548,7 @@ class MainContainerState extends State<MainContainer> {
     Navigator.pop(context);
     showLogoutDialog(
       context,
-      onConfirmed: () => widget.onProfileUpdated(const UserProfile()),
+      onConfirmed: _onLogoutConfirmed,
     );
   }
 
@@ -597,7 +620,7 @@ class MainContainerState extends State<MainContainer> {
     Navigator.pop(context);
     showLogoutDialog(
       context,
-      onConfirmed: () => widget.onProfileUpdated(const UserProfile()),
+      onConfirmed: _onLogoutConfirmed,
     );
   }
 
@@ -605,8 +628,21 @@ class MainContainerState extends State<MainContainer> {
     Navigator.pop(context); // close drawer first
     showLogoutDialog(
       context,
-      onConfirmed: () => widget.onProfileUpdated(const UserProfile()),
+      onConfirmed: _onLogoutConfirmed,
     );
+  }
+
+  /// The one logout rule for the user drawer and the admin screens (#647,
+  /// settings-profile §5.6): a signed-in account signs out to a guest and
+  /// keeps the local profile; a guest clears the local profile as before.
+  Future<void> _onLogoutConfirmed() async {
+    final outcome = await performLogout(
+      account: _account,
+      clearLocalProfile: () => widget.onProfileUpdated(const UserProfile()),
+    );
+    if (outcome == LogoutOutcome.signedOut && mounted) {
+      AppToast.success(context, 'התנתקת מהחשבון. הפרופיל נשמר במכשיר.');
+    }
   }
 
   @override

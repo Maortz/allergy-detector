@@ -52,9 +52,47 @@ void main() {
     expect(emitted!.displayName, 'ישראל ישראלי');
   });
 
-  testWidgets('shows notification button', (tester) async {
+  testWidgets('shows no notification block (#682)', (tester) async {
     await tester.pumpWidget(buildSubject());
-    expect(find.text('אפשר התראות'), findsOneWidget);
+    expect(find.text('אפשר התראות'), findsNothing);
+    expect(find.text('התראות חכמות'), findsNothing);
+    expect(find.textContaining('התראות'), findsNothing);
+    expect(find.byIcon(Icons.notifications_active), findsNothing);
+    expect(find.byIcon(Icons.notifications_none), findsNothing);
+    expect(find.byType(OutlinedButton), findsNothing);
+  });
+
+  testWidgets('still collects the name', (tester) async {
+    await tester.pumpWidget(buildSubject());
+    expect(find.text('מה השם שלך?'), findsOneWidget);
+    expect(find.byType(TextField), findsOneWidget);
+  });
+
+  testWidgets('finish stays disabled for a whitespace-only name',
+      (tester) async {
+    await tester.pumpWidget(buildSubject());
+    await tester.enterText(find.byType(TextField), '   ');
+    await tester.pump();
+    final btn = tester.widget<ElevatedButton>(
+      find.widgetWithText(ElevatedButton, 'סיים'),
+    );
+    expect(btn.onPressed, isNull);
+  });
+
+  testWidgets('prefilled name enables finish and is emitted trimmed',
+      (tester) async {
+    UserProfile? emitted;
+    await tester.pumpWidget(buildSubject(
+      profile: const UserProfile(
+        selectedAllergenIds: {'1'},
+        displayName: '  דנה  ',
+      ),
+      onUpdated: (p) => emitted = p,
+    ));
+    await tester.tap(find.widgetWithText(ElevatedButton, 'סיים'));
+    await tester.pump();
+    expect(emitted?.displayName, 'דנה');
+    expect(emitted?.hasCompletedOnboarding, isTrue);
   });
 
   testWidgets('shows step counter', (tester) async {

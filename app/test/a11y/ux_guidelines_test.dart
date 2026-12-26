@@ -1,3 +1,4 @@
+import 'package:app/core/app_keys.dart';
 import 'package:app/models/allergen.dart';
 import 'package:app/screens/about_screen.dart';
 import 'package:app/screens/active_discussion_screen.dart';
@@ -32,6 +33,7 @@ import 'package:app/screens/scan_instructions_screen.dart';
 import 'package:app/screens/search_scan_screen.dart';
 import 'package:app/screens/search_screen.dart';
 import 'package:app/screens/settings_screen.dart';
+import 'package:app/screens/sign_in_screen.dart';
 import 'package:app/screens/weekly_tip_screen.dart';
 import 'package:app/utils/app_dialogs.dart';
 import 'package:app/utils/photo_source_picker.dart';
@@ -40,6 +42,7 @@ import 'package:app/widgets/profile_edit_sheet.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../helpers/fake_account_auth.dart';
 import '../helpers/ux_guidelines.dart';
 import 'ux_fixtures.dart';
 import 'ux_known_issues.dart';
@@ -236,6 +239,51 @@ final List<UxScreen> _screens = <UxScreen>[
       ),
     ),
     setUp: UxFixtures.emptyPrefs,
+  ),
+  // #647: the account card, guest and signed in.
+  UxScreen(
+    'settings-profile-guest-account',
+    () => Scaffold(
+      body: SettingsScreen(
+        userProfile: UxFixtures.profile,
+        allergens: UxFixtures.allergens,
+        onProfileUpdated: (_) {},
+        currentNavIndex: 3,
+        onNavIndexChanged: (_) {},
+        onContactTap: () {},
+        account: FakeAccountAuth(),
+      ),
+    ),
+    setUp: UxFixtures.emptyPrefs,
+  ),
+  UxScreen(
+    'settings-profile-signed-in',
+    () => Scaffold(
+      body: SettingsScreen(
+        userProfile: UxFixtures.profile,
+        allergens: UxFixtures.allergens,
+        onProfileUpdated: (_) {},
+        currentNavIndex: 3,
+        onNavIndexChanged: (_) {},
+        onContactTap: () {},
+        account: FakeAccountAuth(registeredEmail: 'dana@example.com'),
+      ),
+    ),
+    setUp: UxFixtures.emptyPrefs,
+  ),
+  UxScreen('sign-in-email', () => SignInScreen(account: FakeAccountAuth())),
+  UxScreen(
+    'sign-in-code',
+    () => SignInScreen(account: FakeAccountAuth()),
+    arrange: (tester) async {
+      await tester.enterText(
+        find.byKey(const ValueKey<String>(AppKeys.signInEmail)),
+        'dana@example.com',
+      );
+      await tester.tap(
+        find.byKey(const ValueKey<String>(AppKeys.signInSendCode)),
+      );
+    },
   ),
   UxScreen(
     'onboarding-allergen-selection',
