@@ -23,12 +23,17 @@ enum ProductPhotoSlot {
 ///
 /// Uploads happen on submit, one slot at a time ([uploadPending]). An uploaded
 /// photo keeps its path, so a retry after a failed save does not upload it
-/// again. A result that arrives after its photo was replaced or cleared is
-/// discarded (#351): it must not mark the new photo uploaded or failed.
+/// again. A slot already uploading is not uploaded a second time: a repeated
+/// call joins the pending upload. A result that arrives after its photo was
+/// replaced or cleared is discarded (#351): it must not mark the new photo
+/// uploaded or failed.
 class ProductPhotoUploads {
   final Map<ProductPhotoSlot, XFile> _photos = {};
   final Map<ProductPhotoSlot, String> _paths = {};
   final Map<ProductPhotoSlot, Object> _errors = {};
+
+  /// The pending upload of each slot's current photo.
+  final Map<ProductPhotoSlot, Future<bool>> _inFlight = {};
 
   /// The photo picked for [slot], or null.
   XFile? photo(ProductPhotoSlot slot) => _photos[slot];
@@ -52,7 +57,7 @@ class ProductPhotoUploads {
   bool get hasPhotos => _photos.isNotEmpty;
 
   /// Puts [photo] in [slot] (null empties it) and forgets the slot's uploaded
-  /// path and error.
+  /// path, error and pending upload.
   void select(ProductPhotoSlot slot, XFile? photo) {
     if (photo == null) {
       _photos.remove(slot);
@@ -61,6 +66,7 @@ class ProductPhotoUploads {
     }
     _paths.remove(slot);
     _errors.remove(slot);
+    _inFlight.remove(slot);
   }
 
   /// Empties both slots.
@@ -68,6 +74,7 @@ class ProductPhotoUploads {
     _photos.clear();
     _paths.clear();
     _errors.clear();
+    _inFlight.clear();
   }
 
   /// Removes the photo of every failed slot, so a submit goes without it.
@@ -78,14 +85,30 @@ class ProductPhotoUploads {
   }
 
   /// Uploads [slot]'s photo unless it is absent or already uploaded. True when
-  /// the slot needs nothing more. A result for a photo that was replaced or
-  /// cleared meanwhile is discarded (returns false, records nothing).
+  /// the slot needs nothing more. While the photo is still uploading, a repeated
+  /// call returns the pending upload instead of starting another one. A result
+  /// for a photo that was replaced or cleared meanwhile is discarded (returns
+  /// false, records nothing).
   Future<bool> uploadSlot(
     ProductPhotoSlot slot,
     ProductPhotoUploader uploader,
-  ) async {
+  ) {
     final photo = _photos[slot];
-    if (photo == null || _paths[slot] != null) return true;
+    if (photo == null || _paths[slot] != null) return Future.value(true);
+    final pending = _inFlight[slot];
+    if (pending != null) return pending;
+    late final Future<bool> upload;
+    upload = _upload(slot, photo, uploader).whenComplete(() {
+      if (identical(_inFlight[slot], upload)) _inFlight.remove(slot);
+    });
+    return _inFlight[slot] = upload;
+  }
+
+  Future<bool> _upload(
+    ProductPhotoSlot slot,
+    XFile photo,
+    ProductPhotoUploader uploader,
+  ) async {
     _errors.remove(slot);
     try {
       final path = await uploader.upload(photo);

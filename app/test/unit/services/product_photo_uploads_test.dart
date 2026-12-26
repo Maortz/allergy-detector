@@ -79,6 +79,68 @@ void main() {
       expect(uploader.calls, ['front.jpg', 'label.jpg']);
     });
 
+    test('a second call while the slot is uploading joins the first',
+        () async {
+      photos.select(ProductPhotoSlot.label, label);
+      final gate = uploader.gates['label.jpg'] = Completer<void>();
+
+      final first = photos.uploadSlot(ProductPhotoSlot.label, uploader);
+      await pumpEventQueue();
+      final second = photos.uploadSlot(ProductPhotoSlot.label, uploader);
+      gate.complete();
+
+      expect(await Future.wait([first, second]), [true, true]);
+      expect(uploader.calls, ['label.jpg']);
+      expect(photos.uploadedPath(ProductPhotoSlot.label), 'folder/label.jpg');
+    });
+
+    test('a submit during a tile retry does not upload the slot again',
+        () async {
+      photos
+        ..select(ProductPhotoSlot.front, front)
+        ..select(ProductPhotoSlot.label, label);
+      final gate = uploader.gates['label.jpg'] = Completer<void>();
+
+      final retry = photos.uploadSlot(ProductPhotoSlot.label, uploader);
+      await pumpEventQueue();
+      final submit = photos.uploadPending(uploader);
+      await pumpEventQueue();
+      gate.complete();
+
+      expect(await retry, isTrue);
+      expect(await submit, isEmpty);
+      expect(uploader.calls, ['label.jpg', 'front.jpg']);
+    });
+
+    test('a failed upload can be retried once it has settled', () async {
+      photos.select(ProductPhotoSlot.label, label);
+      uploader.errors['label.jpg'] = Exception('offline');
+      expect(await photos.uploadSlot(ProductPhotoSlot.label, uploader), isFalse);
+
+      uploader.errors.remove('label.jpg');
+      expect(await photos.uploadSlot(ProductPhotoSlot.label, uploader), isTrue);
+
+      expect(uploader.calls, ['label.jpg', 'label.jpg']);
+      expect(photos.uploadedPath(ProductPhotoSlot.label), 'folder/label.jpg');
+    });
+
+    test('a replaced photo uploads even while the old one is in flight',
+        () async {
+      photos.select(ProductPhotoSlot.front, front);
+      final gate = uploader.gates['front.jpg'] = Completer<void>();
+
+      final old = photos.uploadSlot(ProductPhotoSlot.front, uploader);
+      await pumpEventQueue();
+      photos.select(ProductPhotoSlot.front, _photo('other.jpg'));
+      final fresh = photos.uploadSlot(ProductPhotoSlot.front, uploader);
+
+      expect(await fresh, isTrue);
+      gate.complete();
+      expect(await old, isFalse);
+      expect(uploader.calls, ['front.jpg', 'other.jpg']);
+      expect(photos.uploadedPath(ProductPhotoSlot.front), 'folder/other.jpg');
+    });
+
     test('a failure is recorded and the other slot still uploads', () async {
       final error = Exception('offline');
       uploader.errors['label.jpg'] = error;
