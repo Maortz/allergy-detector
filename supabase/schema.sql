@@ -479,6 +479,10 @@ begin
 end;
 $$;
 
+-- Trigger and cron functions are not client RPCs (issue #699).
+-- Migration: supabase/migrations/20261227000000_revoke_client_execute_on_internal_functions.sql (issue #699).
+revoke execute on function public.handle_new_user() from public, anon, authenticated;
+
 create trigger on_auth_user_created
   after insert on auth.users
   for each row execute function public.handle_new_user();
@@ -496,6 +500,8 @@ begin
   return new;
 end;
 $$;
+
+revoke execute on function public.set_updated_at() from public, anon, authenticated;
 
 create trigger profiles_set_updated_at
   before update on profiles
@@ -516,6 +522,8 @@ begin
   return new;
 end;
 $$;
+
+revoke execute on function public.set_brands_last_updated() from public, anon, authenticated;
 
 create trigger brands_set_last_updated
   before insert or update on brands
@@ -560,6 +568,8 @@ begin
   return new;
 end;
 $$;
+
+revoke execute on function public.guard_profiles_is_admin() from public, anon, authenticated;
 
 create trigger profiles_guard_is_admin
   before update on profiles
@@ -705,6 +715,10 @@ as $$
   select count(*) from deleted;
 $$;
 
+-- Only pg_cron (as the owner) and the service role run the purge: as a
+-- client RPC it let anyone delete every guest account (issue #699).
+revoke execute on function public.purge_abandoned_anonymous_users(interval) from public, anon, authenticated;
+
 -- Schedule the daily purge with pg_cron. Wrapped so the script still applies
 -- on a Postgres without pg_cron (e.g. a bare local instance): it logs a notice
 -- and skips scheduling instead of aborting. Idempotent — unschedules any prior
@@ -812,6 +826,8 @@ begin
   return new;
 end;
 $$;
+
+revoke execute on function public.guard_feedback_reports_image_path() from public, anon, authenticated;
 
 create trigger feedback_reports_guard_image_path
   before insert or update on public.feedback_reports

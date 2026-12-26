@@ -23,6 +23,60 @@ as \$\$ begin null; end; \$\$;
 
 Map<String, String> _run(String sql) => clientExecutableSecurityDefiners(sql);
 
+// `flutter test` runs from app/, so the repo's supabase/ is one level up.
+const _schemaPath = '../supabase/schema.sql';
+const _migrationsDir = '../supabase/migrations';
+const _migrationPath = '$_migrationsDir/'
+    '20261227000000_revoke_client_execute_on_internal_functions.sql';
+
+/// The SECURITY DEFINER functions in `public` that clients may run, and who.
+/// The app calls them, or RLS and storage policies call them as the client
+/// role. Adding one here is a security decision: say why in the PR.
+const _allowList = <String, String>{
+  'add_product_with_allergens': 'anon, authenticated',
+  'feedback_report_image_paths': 'authenticated',
+  'is_admin': 'anon, authenticated',
+  'is_trusted_reviewer': 'anon, authenticated',
+  'propose_product_correction': 'authenticated',
+  'report_image_uploads_today': 'authenticated',
+  'review_queue': 'authenticated',
+  'vote_on_revision': 'authenticated',
+};
+
+/// Client functions of PRs that were still open when #699 merged. Each may
+/// be missing; when present it must have exactly these roles. Move an entry
+/// into [_allowList] once its PR has merged.
+const _openPrAllowList = <String, String>{
+  'my_contributions': 'authenticated', // PR #696
+  'my_votes': 'authenticated', // PR #696
+  'current_product_photo_folder': 'authenticated', // PR #697
+  'product_photo_folder': 'authenticated', // PR #697
+  'product_photo_uploads_today': 'authenticated', // PR #697
+};
+
+/// No client calls these: the purge runs from pg_cron, the rest are triggers.
+const _revoked = [
+  'purge_abandoned_anonymous_users(interval)',
+  'handle_new_user()',
+  'set_updated_at()',
+  'set_brands_last_updated()',
+  'guard_profiles_is_admin()',
+  'guard_feedback_reports_image_path()',
+];
+
+String _revoke(String signature) => 'revoke execute on function '
+    'public.$signature from public, anon, authenticated';
+
+Map<String, String> _expected(Map<String, String> actual) => {
+      ..._allowList,
+      for (final MapEntry(:key, :value) in _openPrAllowList.entries)
+        if (actual.containsKey(key)) key: value,
+    };
+
+const _howToFix = 'a SECURITY DEFINER function in public is an RPC for every '
+    'client: revoke execute on it from public, anon, authenticated, or add '
+    'it to _allowList on purpose';
+
 void main() {
   group('sqlStatements', () {
     test('drops comments, blanks literals and collapses whitespace', () {
@@ -144,6 +198,43 @@ void main() {
       ]) {
         expect(() => _run(sql), throwsUnsupportedError, reason: sql);
       }
+    });
+  });
+
+  group('SECURITY DEFINER functions clients may run (#699)', () {
+    test('schema.sql opens only the allow-listed ones', () {
+      final actual =
+          clientExecutableSecurityDefiners(File(_schemaPath).readAsStringSync());
+      expect(actual, _expected(actual), reason: _howToFix);
+    });
+
+    test('the migrations, replayed in order, open only the allow-listed ones',
+        () {
+      final files = Directory(_migrationsDir)
+          .listSync()
+          .whereType<File>()
+          .where((f) => f.path.endsWith('.sql'))
+          .toList()
+        ..sort((a, b) => a.path.compareTo(b.path));
+      final actual = clientExecutableSecurityDefiners(
+        files.map((f) => f.readAsStringSync()).join('\n;\n'),
+      );
+      expect(actual, _expected(actual), reason: _howToFix);
+    });
+
+    test('the #699 migration only revokes client EXECUTE, so it can re-run',
+        () {
+      expect(
+        sqlStatements(File(_migrationPath).readAsStringSync()),
+        unorderedEquals(_revoked.map(_revoke)),
+      );
+    });
+
+    test('schema.sql carries the same revokes', () {
+      expect(
+        sqlStatements(File(_schemaPath).readAsStringSync()),
+        containsAll(_revoked.map(_revoke)),
+      );
     });
   });
 }
