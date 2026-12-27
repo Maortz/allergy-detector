@@ -3,6 +3,10 @@ import '../theme/app_spacing.dart';
 import '../theme/app_typography.dart';
 
 class SearchInput extends StatelessWidget {
+  /// The catalog search hint, on the Scan tab field and the search overlay
+  /// field (#701): products are found by name, brand or barcode.
+  static const String productSearchHint = 'חפש מוצר, מותג או ברקוד';
+
   final TextEditingController? controller;
   final ValueChanged<String>? onChanged;
   final String hintText;
@@ -13,7 +17,7 @@ class SearchInput extends StatelessWidget {
     super.key,
     this.controller,
     this.onChanged,
-    this.hintText = 'חפש מוצר או מרכיב...',
+    this.hintText = productSearchHint,
     this.onTap,
     this.readOnly = false,
   });

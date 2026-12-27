@@ -41,6 +41,7 @@ abstract final class AppKeys {
   static const String searchField = 'search.field';
   static String searchResultRow(String productId) =>
       'search.result.$productId';
+  static const String searchBarcodeNotFound = 'search.barcodeNotFound';
 
   // ── Product details ────────────────────────────────────────────────────────
   /// [status] is an `AllergenStatus.name` (`safe` / `caution` / `avoid` / `unchecked`).
