@@ -252,6 +252,10 @@ class ProductService {
         .eq('id', productId);
   }
 
+  /// The product with [barcode], or `null`. A removed product (archived, not
+  /// merged) is not found by barcode; a merged one leads to the product it
+  /// was merged into, via [getById] (#656), unless that product was removed
+  /// too: a removed product is never found by barcode.
   Future<Product?> searchProduct(String barcode) async {
     // Product barcodes are stored canonical (#679), so a UPC-A and its
     // leading-zero form find one row; anything else names no product and
@@ -263,9 +267,15 @@ class ProductService {
         .select('*, brands(name_he)')
         .eq('barcode', code)
         .maybeSingle();
-    
+
     if (response == null) return null;
-    
+    if (response['is_archived'] == true) {
+      final target = response['merged_into'] as String?;
+      if (target == null) return null;
+      final product = await getById(target);
+      return product == null || product.isArchived ? null : product;
+    }
+
     final allergenResponse = await _client
         .from('product_allergens')
         .select('product_id, allergen_id, severity, allergens(name_he, emoji)')
@@ -280,27 +290,47 @@ class ProductService {
     );
   }
 
+  /// How many `merged_into` links [getById] follows. The server repoints
+  /// merges so there are no chains (#656); this only bounds a bad row.
+  static const _maxMergeHops = 3;
+
+  /// The `products` row with [id] (with its brand name), or `null`.
+  Future<Map<String, dynamic>?> _productRow(String id) => _client
+      .from('products')
+      .select('*, brands(name_he)')
+      .eq('id', id)
+      .maybeSingle();
+
   /// Fetches a single product by its id with its full allergen list, or `null`
   /// if it no longer exists. Used to re-resolve a persisted favorite (which
   /// stores only an identity snapshot) into a full [Product] for the details
   /// screen.
+  ///
+  /// A merged product leads to the product it was merged into (at most
+  /// [_maxMergeHops] links; a missing target keeps the last row found). A
+  /// removed product is returned as it is: archived, so never checked, and
+  /// the product page says it was removed (#656).
   Future<Product?> getById(String id) async {
-    final response = await _client
-        .from('products')
-        .select('*, brands(name_he)')
-        .eq('id', id)
-        .maybeSingle();
+    final first = await _productRow(id);
+    if (first == null) return null;
 
-    if (response == null) return null;
+    var row = first;
+    for (var hops = 0; hops < _maxMergeHops; hops++) {
+      final target = row['merged_into'] as String?;
+      if (target == null) break;
+      final next = await _productRow(target);
+      if (next == null) break;
+      row = next;
+    }
 
     final allergenResponse = await _client
         .from('product_allergens')
         .select('allergen_id, severity, allergens(name_he)')
-        .eq('product_id', id);
+        .eq('product_id', row['id'] as String);
 
     final allergens = allergenResponse.map(ProductAllergen.fromJson).toList();
 
-    return Product.fromJson(response, allergens: allergens);
+    return Product.fromJson(row, allergens: allergens);
   }
 
   /// A `products.id` (uuid) as PostgREST accepts it in an `in` filter.
@@ -318,17 +348,25 @@ class ProductService {
   /// Products the server does not return (deleted, hidden by RLS) are simply
   /// absent; the result has no order guarantee. Scan history is capped at 50
   /// entries, so the URL stays short.
+  ///
+  /// The products some returned rows were merged into (`merged_into`, #656)
+  /// are fetched too, in one extra request, so the caller can replace a
+  /// merged entry by its target.
   Future<List<Product>> getByIds(List<String> ids) async {
     final valid = ids.where(_uuid.hasMatch).toSet().toList();
     if (valid.isEmpty) return const [];
 
-    final rows = await _client
-        .from('products')
-        .select(
-          '*, brands(name_he), '
-          'product_allergens(allergen_id, severity, allergens(name_he))',
-        )
-        .inFilter('id', valid);
+    final rows = await _productsWithAllergens(valid);
+    final returned = {for (final row in rows) row['id'] as String};
+    final targets = {
+      for (final row in rows)
+        if (row['merged_into'] case final String target
+            when _uuid.hasMatch(target) && !returned.contains(target))
+          target,
+    }.toList();
+    if (targets.isNotEmpty) {
+      rows.addAll(await _productsWithAllergens(targets));
+    }
 
     return [
       for (final row in rows)
@@ -340,6 +378,20 @@ class ProductService {
           ],
         ),
     ];
+  }
+
+  /// The `products` rows with [ids], brand name and allergens embedded.
+  Future<List<Map<String, dynamic>>> _productsWithAllergens(
+    List<String> ids,
+  ) async {
+    final rows = await _client
+        .from('products')
+        .select(
+          '*, brands(name_he), '
+          'product_allergens(allergen_id, severity, allergens(name_he))',
+        )
+        .inFilter('id', ids);
+    return [...rows];
   }
 
   Future<void> updateProductAllergens(
