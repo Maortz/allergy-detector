@@ -44,6 +44,9 @@ enum ProductFilterLevel {
   }
 }
 
+/// Marks a [UserProfile.copyWith] argument that was not passed.
+const Object _unset = Object();
+
 class UserProfile {
   final Set<String> selectedAllergenIds;
   final bool hasCompletedOnboarding;
@@ -72,11 +75,15 @@ class UserProfile {
     this.isAdmin = false,
   });
 
+  /// Returns a copy with the given fields replaced. A parameter left out keeps
+  /// the current value. [email] is the one field that can be cleared: pass
+  /// `email: null` to remove the address (the profile sheet does this for an
+  /// empty field, #705). For the other parameters `null` still means "keep".
   UserProfile copyWith({
     Set<String>? selectedAllergenIds,
     bool? hasCompletedOnboarding,
     String? displayName,
-    String? email,
+    Object? email = _unset,
     String? avatarData,
     ProductFilterLevel? productFilterLevel,
     bool? isAdmin,
@@ -86,7 +93,7 @@ class UserProfile {
       hasCompletedOnboarding:
           hasCompletedOnboarding ?? this.hasCompletedOnboarding,
       displayName: displayName ?? this.displayName,
-      email: email ?? this.email,
+      email: identical(email, _unset) ? this.email : email as String?,
       avatarData: avatarData ?? this.avatarData,
       productFilterLevel: productFilterLevel ?? this.productFilterLevel,
       isAdmin: isAdmin ?? this.isAdmin,
