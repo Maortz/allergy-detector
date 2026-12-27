@@ -14,6 +14,7 @@ void main() {
     expect(PrefsKeys.productFilterLevel, 'product_filter_level');
     expect(PrefsKeys.appearanceMode, 'appearance_mode');
     expect(PrefsKeys.legacyIsAdmin, 'is_admin');
+    expect(PrefsKeys.allergenCatalog, 'allergen_catalog');
   });
 
   test('ThemeService stores the appearance under PrefsKeys.appearanceMode',
