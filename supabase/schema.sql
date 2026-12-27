@@ -144,6 +144,7 @@ create policy "product_allergens_public_read" on product_allergens
 
 -- Product barcodes (issue #679): canonical_barcode and is_in_store_barcode decide what a product barcode is; add_product_with_allergens and propose_product_correction refuse anything else (BC001 invalid, BC002 in-store).
 -- Migration: supabase/migrations/20261225150000_validate_product_barcodes.sql (issue #679).
+-- is_in_store_barcode also refuses 8-digit codes that start with 0 or 2 (RCN-8): supabase/migrations/20261227230000_refuse_8_digit_in_store_barcodes.sql (issue #700).
 create or replace function public.canonical_barcode(p_barcode text)
 returns text
 language plpgsql
@@ -188,8 +189,9 @@ immutable
 set search_path = ''
 as $$
   select coalesce(
-    length(p_canonical) = 13
-      and (left(p_canonical, 1) = '2' or left(p_canonical, 2) in ('02', '04')),
+    (length(p_canonical) = 13
+      and (left(p_canonical, 1) = '2' or left(p_canonical, 2) in ('02', '04')))
+    or (length(p_canonical) = 8 and left(p_canonical, 1) in ('0', '2')),
     false
   );
 $$;

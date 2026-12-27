@@ -1,7 +1,8 @@
 // Issue #679: only real product barcodes are stored.
 //
 // schema.sql and the #679 migration define the same two internal helpers
-// (canonical_barcode, is_in_store_barcode) and the add and correction
+// (canonical_barcode, is_in_store_barcode; #700 redefines
+// is_in_store_barcode) and the add and correction
 // functions that refuse an invalid barcode (BC001) and an in-store code
 // (BC002). The parity script compares only object names, so the function
 // bodies, grants and the rules visible in the text are pinned here.
@@ -17,8 +18,25 @@ import '../../tool/schema_parity.dart';
 const _schemaPath = '../supabase/schema.sql';
 const _migrationPath =
     '../supabase/migrations/20261225150000_validate_product_barcodes.sql';
+const _migrationsDir = '../supabase/migrations';
 
 String _read(String path) => File(path).readAsStringSync();
+
+/// The definition of [name] in the newest migration that defines it: a later
+/// migration (e.g. #700's in-store rule) may redefine a #679 function.
+String _latestDefinition(String name) {
+  final files = Directory(_migrationsDir)
+      .listSync()
+      .whereType<File>()
+      .where((f) => f.path.endsWith('.sql'))
+      .toList()
+    ..sort((a, b) => a.path.compareTo(b.path));
+  final defines = RegExp('create or replace function public\\.$name\\(');
+  final latest = files.lastWhere(
+    (f) => defines.hasMatch(f.readAsStringSync()),
+  );
+  return _function(latest.readAsStringSync(), name);
+}
 
 /// [sql] without comments, whitespace collapsed to one space, lower case.
 String _code(String sql) => sql
@@ -59,9 +77,10 @@ void main() {
     });
   });
 
-  test('schema.sql and the migration define each function identically', () {
+  test('schema.sql defines each function as the newest migration that '
+      'defines it', () {
     for (final name in _functions) {
-      expect(_function(schema, name), _function(migration, name), reason: name);
+      expect(_function(schema, name), _latestDefinition(name), reason: name);
     }
   });
 

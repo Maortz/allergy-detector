@@ -71,6 +71,25 @@ void main() {
         expect(Gtin.isInStore(code), isFalse, reason: code);
       }
     });
+
+    test('an 8-digit code that starts with 0 or 2 is an in-store code '
+        '(RCN-8, #700)', () {
+      for (final code in ['20000004', '29000005', '01234565']) {
+        expect(Gtin.isInStore(code), isTrue, reason: code);
+      }
+    });
+
+    test('an 8-digit code with another first digit is not (#700)', () {
+      for (final code in ['72900000', '96385074', '10000007']) {
+        expect(Gtin.isInStore(code), isFalse, reason: code);
+      }
+    });
+
+    test('a UPC-E is expanded first, so it is not an in-store code (#700)', () {
+      final upcA = Gtin.canonical(Gtin.expandUpcE('04252614')!)!;
+      expect(upcA, '0042100005264');
+      expect(Gtin.isInStore(upcA), isFalse);
+    });
   });
 
   test('problemForAdding', () {
@@ -81,6 +100,14 @@ void main() {
     expect(Gtin.problemForAdding('2900000123458'), BarcodeProblem.inStore);
     expect(Gtin.problemForAdding('200000000011'), BarcodeProblem.inStore);
     expect(Gtin.problemForAdding('042100005264'), isNull);
+    expect(Gtin.problemForAdding('20000004'), BarcodeProblem.inStore);
+    expect(Gtin.problemForAdding(' 20000004 '), BarcodeProblem.inStore);
+    expect(Gtin.problemForAdding('01234565'), BarcodeProblem.inStore);
+    expect(Gtin.problemForAdding('72900000'), isNull);
+    expect(Gtin.problemForAdding('96385074'), isNull);
+    expect(Gtin.problemForAdding('0042100005264'), isNull);
+    // Typed 8 digits are read as EAN-8: a UPC-E typed by hand fails its check.
+    expect(Gtin.problemForAdding('04252614'), BarcodeProblem.invalid);
   });
 
   test('checkDigit', () {
