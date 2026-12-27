@@ -102,6 +102,11 @@ enum LogoutOutcome {
   profileCleared,
 }
 
+/// Whether [performLogout] keeps the local profile for [account]: only a
+/// registered account does (#647). The D-2 dialog text follows it (#674).
+bool logoutKeepsProfile(AccountAuth? account) =>
+    account != null && account.isRegistered;
+
 /// The one logout rule for every logout entry point (#647, settings-profile
 /// §5.6): a registered account signs out and keeps the local profile; a guest
 /// (or no [account]) clears the local profile as before.
@@ -109,8 +114,8 @@ Future<LogoutOutcome> performLogout({
   required AccountAuth? account,
   required VoidCallback clearLocalProfile,
 }) async {
-  if (account != null && account.isRegistered) {
-    await account.signOut();
+  if (logoutKeepsProfile(account)) {
+    await account!.signOut();
     return LogoutOutcome.signedOut;
   }
   clearLocalProfile();
