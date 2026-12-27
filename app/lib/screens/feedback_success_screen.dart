@@ -6,7 +6,10 @@ import '../widgets/bottom_nav_bar.dart';
 import 'main_container.dart';
 
 class FeedbackSuccessScreen extends StatelessWidget {
-  final VoidCallback onHome;
+  /// Called by "חזרה לדף הבית". When null, the button pops to the root and
+  /// selects the Home tab (index 0) via [MainContainer.switchToTab]
+  /// (report-success.md §5.2, #708).
+  final VoidCallback? onHome;
 
   /// Called when the user taps a tab in the bottom nav. Receives the tapped
   /// index so the host can route to that tab. If null, taps pop back to
@@ -15,11 +18,20 @@ class FeedbackSuccessScreen extends StatelessWidget {
 
   const FeedbackSuccessScreen({
     super.key,
-    required this.onHome,
+    this.onHome,
     this.onNavTap,
   });
 
-  void _goHome() => onHome();
+  /// [context] is this screen's own build context, which is mounted while its
+  /// button can be tapped (#708).
+  void _goHome(BuildContext context) {
+    final onHome = this.onHome;
+    if (onHome != null) {
+      onHome();
+    } else {
+      MainContainer.switchToTab(context, 0);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -39,7 +51,9 @@ class FeedbackSuccessScreen extends StatelessWidget {
           leading: IconButton(
             tooltip: 'חזרה',
             icon: Icon(Icons.arrow_back_ios, color: colorScheme.onSurface),
-            onPressed: _goHome,
+            // Returns to the screen the report was opened from: the form was
+            // replaced, so it is not below this route (§5.4, #708).
+            onPressed: () => Navigator.of(context).maybePop(),
           ),
         ),
         body: SafeArea(
@@ -196,7 +210,7 @@ class FeedbackSuccessScreen extends StatelessWidget {
     return SizedBox(
       width: double.infinity,
       child: FilledButton.icon(
-        onPressed: _goHome,
+        onPressed: () => _goHome(context),
         icon: const Icon(Icons.home),
         label: const Text('חזרה לדף הבית'),
         style: FilledButton.styleFrom(

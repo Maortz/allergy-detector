@@ -239,6 +239,7 @@ class SearchCache {
         'is_kosher': p.isKosher,
         'is_archived': p.isArchived,
         'verified': p.verified,
+        'is_discontinued': p.isDiscontinued,
         'allergen_ids': p.allergenIds,
         'allergens': p.allergens
             .map((a) => {
@@ -262,6 +263,7 @@ class SearchCache {
         // An entry written before #640 has no verified: it loads as not
         // checked (fail-safe).
         verified: json['verified'] as bool? ?? false,
+        isDiscontinued: json['is_discontinued'] as bool? ?? false,
         allergenIds:
             (json['allergen_ids'] as List?)?.cast<String>().toList(),
         allergens: (json['allergens'] as List?)

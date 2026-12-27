@@ -449,7 +449,7 @@ void main() {
 
       await shell.tapDrawerLogout();
       expect(find.text(LogoutDialog.title), findsOneWidget);
-      expect(find.text(LogoutDialog.body), findsOneWidget);
+      expect(find.text(LogoutDialog.guestBody), findsOneWidget);
       expect(find.widgetWithText(TextButton, LogoutDialog.cancel),
           findsOneWidget);
       expect(find.widgetWithText(TextButton, LogoutDialog.confirm),

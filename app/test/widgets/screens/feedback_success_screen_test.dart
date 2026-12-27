@@ -86,6 +86,51 @@ void main() {
       expect(tapped, isTrue);
     });
 
+    testWidgets('back arrow pops to the previous route, not onHome (#708)',
+        (tester) async {
+      var homeTapped = false;
+      final navKey = GlobalKey<NavigatorState>();
+      await tester.pumpWidget(MaterialApp(
+        navigatorKey: navKey,
+        home: const Scaffold(body: Text('opener')),
+      ));
+      navKey.currentState!.push(MaterialPageRoute(
+        builder: (_) => FeedbackSuccessScreen(onHome: () => homeTapped = true),
+      ));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byTooltip('חזרה'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(FeedbackSuccessScreen), findsNothing);
+      expect(find.text('opener'), findsOneWidget);
+      expect(homeTapped, isFalse);
+    });
+
+    testWidgets('without onHome, the home CTA returns to the first route (#708)',
+        (tester) async {
+      final navKey = GlobalKey<NavigatorState>();
+      await tester.pumpWidget(MaterialApp(
+        navigatorKey: navKey,
+        home: const Scaffold(body: Text('root')),
+      ));
+      navKey.currentState!.push(MaterialPageRoute(
+        builder: (_) => const Scaffold(body: Text('opener')),
+      ));
+      navKey.currentState!.push(MaterialPageRoute(
+        builder: (_) => const FeedbackSuccessScreen(),
+      ));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.widgetWithText(FilledButton, 'חזרה לדף הבית'));
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(find.byType(FeedbackSuccessScreen), findsNothing);
+      expect(find.text('opener'), findsNothing);
+      expect(find.text('root'), findsOneWidget);
+    });
+
     testWidgets(
         'bottom-nav forwards the tapped index to onNavTap (not collapsed to Home)',
         (tester) async {

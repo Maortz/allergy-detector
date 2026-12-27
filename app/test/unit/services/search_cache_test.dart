@@ -18,6 +18,7 @@ Product _fullProduct() => Product(
       ingredients: 'סוכר, קקאו, אגוזי לוז',
       isKosher: true,
       isArchived: true,
+      isDiscontinued: true,
       allergenIds: const ['milk', 'hazelnut'],
       allergens: [
         ProductAllergen(
@@ -39,6 +40,7 @@ void _expectSameProduct(Product actual, Product expected) {
   expect(actual.ingredients, expected.ingredients);
   expect(actual.isKosher, expected.isKosher);
   expect(actual.isArchived, expected.isArchived);
+  expect(actual.isDiscontinued, expected.isDiscontinued);
   expect(actual.allergenIds, expected.allergenIds);
   expect(actual.allergens.map((a) => a.allergenId).toList(),
       expected.allergens.map((a) => a.allergenId).toList());

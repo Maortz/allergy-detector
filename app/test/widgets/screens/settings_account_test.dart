@@ -6,6 +6,7 @@ import 'package:app/models/user_profile.dart';
 import 'package:app/screens/settings_screen.dart';
 import 'package:app/screens/sign_in_screen.dart';
 import 'package:app/services/account_auth.dart';
+import 'package:app/utils/app_dialogs.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -66,6 +67,13 @@ Future<void> _confirmLogout(WidgetTester tester) async {
   await tester.tap(find.text('התנתק מהחשבון'));
   await tester.pumpAndSettle();
   await tester.tap(find.widgetWithText(TextButton, 'התנתק'));
+  await tester.pumpAndSettle();
+}
+
+Future<void> _openLogoutDialog(WidgetTester tester) async {
+  await tester.ensureVisible(find.text('התנתק מהחשבון'));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text('התנתק מהחשבון'));
   await tester.pumpAndSettle();
 }
 
@@ -163,6 +171,43 @@ void main() {
       expect(account.signOutCalls, 0);
       expect(emitted.single.hasCompletedOnboarding, isFalse);
       expect(find.byType(SettingsScreen), findsNothing);
+    });
+
+    testWidgets('guest logout dialog says the profile will be deleted (#674)',
+        (tester) async {
+      await _pumpSettings(tester, account: FakeAccountAuth(), emitted: []);
+      await _openLogoutDialog(tester);
+      expect(find.text(logoutBodyClearsProfile), findsOneWidget);
+      expect(find.text(logoutBodyKeepsProfile), findsNothing);
+    });
+
+    testWidgets('no account: the dialog says the profile will be deleted',
+        (tester) async {
+      await _pumpSettings(tester, account: null, emitted: []);
+      await _openLogoutDialog(tester);
+      expect(find.text(logoutBodyClearsProfile), findsOneWidget);
+    });
+
+    testWidgets('registered logout dialog says the profile stays (#674)',
+        (tester) async {
+      await _pumpSettings(
+        tester,
+        account: FakeAccountAuth(registeredEmail: 'dana@example.com'),
+        emitted: [],
+      );
+      await _openLogoutDialog(tester);
+      expect(find.text(logoutBodyKeepsProfile), findsOneWidget);
+      expect(find.text(logoutBodyClearsProfile), findsNothing);
+    });
+
+    testWidgets('guest who signs in then taps logout sees the kept-profile body',
+        (tester) async {
+      final account = FakeAccountAuth();
+      await _pumpSettings(tester, account: account, emitted: []);
+      account.signInAs('dana@example.com');
+      await tester.pumpAndSettle();
+      await _openLogoutDialog(tester);
+      expect(find.text(logoutBodyKeepsProfile), findsOneWidget);
     });
   });
 }

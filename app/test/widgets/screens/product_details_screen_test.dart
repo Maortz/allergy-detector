@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:app/screens/product_details.dart';
 import 'package:app/models/allergen.dart';
 import 'package:app/models/product.dart';
+import 'package:app/models/product_verdict.dart';
 import 'package:app/models/user_profile.dart';
 import 'package:app/theme/app_colors.dart';
 import 'package:app/theme/app_theme.dart';
@@ -283,6 +284,53 @@ void main() {
         await tester.pumpWidget(createWidgetUnderTest(product: cautionProduct));
         expect(find.text('זהירות'), findsOneWidget);
         expect(find.text('לא נבדק'), findsNothing);
+      });
+    });
+
+    group('moderation notice (#656)', () {
+      const noAllergyProfile = UserProfile(hasCompletedOnboarding: true);
+
+      testWidgets('a removed product shows the removed notice and is not Safe '
+          '(#656)', (tester) async {
+        await tester.pumpWidget(createWidgetUnderTest(
+          product: const Product(
+            id: 'removed-1',
+            nameHe: 'מוצר שהוסר',
+            verified: true,
+            isArchived: true,
+          ),
+          profile: noAllergyProfile,
+        ));
+
+        expect(find.text('המוצר הוסר מהמאגר'), findsOneWidget);
+        expect(find.text('בטוח'), findsNothing);
+        expect(find.text(ProductVerdict.uncheckedLabel), findsOneWidget);
+      });
+
+      testWidgets('a discontinued product shows the discontinued notice',
+          (tester) async {
+        await tester.pumpWidget(createWidgetUnderTest(
+          product: const Product(
+            id: 'disc-1',
+            nameHe: 'מוצר שהופסק',
+            verified: true,
+            isDiscontinued: true,
+          ),
+          profile: noAllergyProfile,
+        ));
+
+        expect(find.text('המוצר הופסק'), findsOneWidget);
+        expect(find.text('המוצר הוסר מהמאגר'), findsNothing);
+      });
+
+      testWidgets('a normal product shows no notice', (tester) async {
+        await tester.pumpWidget(createWidgetUnderTest(
+          product: const Product(id: 'plain-1', nameHe: 'מוצר', verified: true),
+          profile: noAllergyProfile,
+        ));
+
+        expect(find.text('המוצר הוסר מהמאגר'), findsNothing);
+        expect(find.text('המוצר הופסק'), findsNothing);
       });
     });
 

@@ -174,8 +174,9 @@ void main() {
   testWidgets('a barcode is not handled while the Scan tab is hidden',
       (tester) async {
     final ps = _CountingProductService();
+    // A valid GTIN (#679): an invalid one is dropped before the gate.
     const capture =
-        BarcodeCapture(barcodes: [Barcode(rawValue: '7290000000681')]);
+        BarcodeCapture(barcodes: [Barcode(rawValue: '7290000000688')]);
     await tester.pumpWidget(host(active: false, productService: ps));
     final state =
         tester.state<SearchScanScreenState>(find.byType(SearchScanScreen));

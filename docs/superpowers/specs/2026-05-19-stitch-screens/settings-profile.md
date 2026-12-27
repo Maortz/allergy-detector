@@ -302,6 +302,11 @@ product-filter section. No Stitch art: built from the filter section's tokens.
   onboarding allergen-selection step).
 - On return, `UserProfile.selectedAllergenIds` is updated and bubbled up via
   `ValueChanged<UserProfile>` to `AppShell`, which persists to SharedPreferences.
+- Settings is a pushed route built once. During one visit every change
+  (allergy screen, filter level, profile sheet) is applied to Settings' current
+  profile, never to the profile it was opened with, so a later change cannot
+  write back an older value; the allergy screen always opens with the current
+  selection (#704).
 
 ### 5.5 Menu row navigation
 - Each row is a standard navigator push:
@@ -313,7 +318,7 @@ product-filter section. No Stitch art: built from the filter section's tokens.
 ### 5.6 Logout confirmation dialog
 - An `AlertDialog` appears:
   - Title: "התנתק מהחשבון?" (Public Sans SemiBold 16 pt).
-  - Body: "כל הגדרות הפרופיל ישמרו במכשיר." (Inter Regular 14 pt, `#374151`).
+  - Body: follows the account, see `_dialogs.md` D-2 (#674). Signed in: "כל הגדרות הפרופיל ישמרו במכשיר. תוכל להתחבר שוב בכל עת."; guest: "הפרופיל והאלרגנים שלך יימחקו מהמכשיר. כדי לשמור אותם, אפשר להתחבר קודם עם קוד במייל." (Inter Regular 14 pt, `#374151`).
   - Actions (RTL row):
     - "ביטול" — `TextButton`, `#374151`.
     - "התנתק" — `TextButton`, `#DC2626`.

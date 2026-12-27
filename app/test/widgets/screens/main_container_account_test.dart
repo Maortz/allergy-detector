@@ -1,8 +1,10 @@
 import 'package:app/core/app_keys.dart';
 import 'package:app/models/user_profile.dart';
+import 'package:app/screens/admin_destination_screen.dart';
 import 'package:app/screens/drawer_user_screen.dart';
 import 'package:app/screens/main_container.dart';
 import 'package:app/screens/settings_screen.dart';
+import 'package:app/utils/app_dialogs.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -20,14 +22,15 @@ Future<void> _frames(WidgetTester tester) async {
 Future<void> _pumpHost(
   WidgetTester tester,
   FakeAccountAuth account,
-  List<UserProfile> emitted,
-) async {
+  List<UserProfile> emitted, {
+  bool isAdmin = false,
+}) async {
   await tester.binding.setSurfaceSize(const Size(440, 950));
   addTearDown(() => tester.binding.setSurfaceSize(null));
   await tester.pumpWidget(
     MaterialApp(
       home: MainContainer(
-        userProfile: const UserProfile(hasCompletedOnboarding: true),
+        userProfile: UserProfile(hasCompletedOnboarding: true, isAdmin: isAdmin),
         allergens: const [],
         onProfileUpdated: emitted.add,
         account: account,
@@ -46,6 +49,12 @@ Future<void> _drawerLogout(WidgetTester tester) async {
   await tester.tap(find.text('התנתקות'));
   await _frames(tester);
   await tester.tap(find.widgetWithText(TextButton, 'התנתק'));
+  await _frames(tester);
+}
+
+Future<void> _openDrawerLogoutDialog(WidgetTester tester) async {
+  await _openDrawer(tester);
+  await tester.tap(find.text('התנתקות'));
   await _frames(tester);
 }
 
@@ -100,6 +109,61 @@ void main() {
         ),
         findsOneWidget,
       );
+    });
+
+    testWidgets('drawer logout dialog of a guest says the profile will be deleted',
+        (tester) async {
+      await _pumpHost(tester, FakeAccountAuth(), <UserProfile>[]);
+      await _openDrawerLogoutDialog(tester);
+      expect(find.text(logoutBodyClearsProfile), findsOneWidget);
+      expect(find.text(logoutBodyKeepsProfile), findsNothing);
+    });
+
+    testWidgets('drawer logout dialog of a registered account says it stays',
+        (tester) async {
+      await _pumpHost(
+        tester,
+        FakeAccountAuth(registeredEmail: 'dana@example.com'),
+        <UserProfile>[],
+      );
+      await _openDrawerLogoutDialog(tester);
+      expect(find.text(logoutBodyKeepsProfile), findsOneWidget);
+    });
+
+    testWidgets('admin drawer logout dialog follows the account',
+        (tester) async {
+      await _pumpHost(
+        tester,
+        FakeAccountAuth(registeredEmail: 'admin@example.com'),
+        <UserProfile>[],
+        isAdmin: true,
+      );
+      await _openDrawerLogoutDialog(tester);
+      expect(find.text(logoutBodyKeepsProfile), findsOneWidget);
+    });
+
+    testWidgets('logout from a pushed admin screen shows the guest body',
+        (tester) async {
+      await _pumpHost(tester, FakeAccountAuth(), <UserProfile>[], isAdmin: true);
+      await _openDrawer(tester);
+      await tester.tap(find.text('דיווחים'));
+      await _frames(tester);
+      expect(find.byType(ReportsScreen), findsOneWidget);
+
+      tester
+          .firstState<ScaffoldState>(
+            find.descendant(
+              of: find.byType(ReportsScreen),
+              matching: find.byType(Scaffold),
+            ),
+          )
+          .openDrawer();
+      await _frames(tester);
+      await tester.tap(find.text('התנתקות').last);
+      await _frames(tester);
+
+      expect(find.byType(ReportsScreen), findsNothing);
+      expect(find.text(logoutBodyClearsProfile), findsOneWidget);
     });
   });
 }
