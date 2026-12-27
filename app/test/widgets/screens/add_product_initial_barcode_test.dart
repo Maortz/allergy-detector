@@ -26,6 +26,9 @@ class _FakeProductService extends ProductService {
     lookups.add(barcode);
     return null;
   }
+
+  @override
+  Future<bool> isRemovedBarcode(String barcode) async => false;
 }
 
 const _barcode = '7290000000091';

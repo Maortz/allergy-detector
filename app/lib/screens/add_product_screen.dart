@@ -132,6 +132,11 @@ class AddProductWizardState extends State<AddProductWizard> {
   /// Action on the duplicate-barcode toast; opens the report form (§7.5).
   static const String reportMistakeLabel = 'דווח על טעות';
 
+  /// Step-1 barcode error when the barcode belongs to a removed product
+  /// (#713). Also the step-4 submit guard.
+  static const String removedBarcodeError =
+      'המוצר עם הברקוד הזה הוסר מהמאגר, ולכן אי אפשר להוסיף אותו שוב.';
+
   /// Sentinel dropdown value for the "add a new vendor" entry — kept distinct
   /// from any real brand name and from the null placeholder (#266).
   static const String _addVendorSentinel = '__add_new_vendor__';
@@ -217,16 +222,29 @@ class AddProductWizardState extends State<AddProductWizard> {
   bool get _brandValid => _selectedBrand != null;
   BarcodeProblem? get _barcodeProblem =>
       Gtin.problemForAdding(_barcodeController.text);
-  bool get _barcodeValid => _barcodeProblem == null;
+  /// Canonical barcode the step-1 check reported as belonging to a removed
+  /// product (#713). The error is derived from it, so editing the field
+  /// clears it and re-entering the same number shows it again at once.
+  String? _removedBarcode;
+
+  bool get _barcodeRemoved =>
+      _removedBarcode != null &&
+      Gtin.canonical(_barcodeController.text) == _removedBarcode;
+  bool get _barcodeValid => _barcodeProblem == null && !_barcodeRemoved;
   bool get _step1Valid => _nameValid && _brandValid && _barcodeValid;
 
   /// The barcode field's error (#679): shown right after a scan or for a
   /// pre-filled value, and for typed input only once the field loses focus,
-  /// so a number is not flagged while it is still being typed.
+  /// so a number is not flagged while it is still being typed. A removed
+  /// product's barcode (#713) shows regardless of focus: it is a server
+  /// answer after the debounce, not half-typed input.
   String? get _barcodeErrorText {
     final problem = _barcodeProblem;
-    if (problem == null) return null;
-    if (_barcodeFromScan || !_barcodeFocus.hasFocus) return problem.message;
+    if (problem != null) {
+      if (_barcodeFromScan || !_barcodeFocus.hasFocus) return problem.message;
+      return null;
+    }
+    if (_barcodeRemoved) return removedBarcodeError;
     return null;
   }
 
@@ -307,7 +325,9 @@ class AddProductWizardState extends State<AddProductWizard> {
     // GTIN-shaped barcode never touches `Supabase.instance`.
     _duplicateChecker = DuplicateBarcodeChecker(
       lookup: (code) => _productService.searchProduct(code),
+      isRemoved: (code) => _productService.isRemovedBarcode(code),
       onDuplicate: _redirectToExistingProduct,
+      onRemoved: _showRemovedBarcode,
     );
     // Initialise the scanner on every platform. On web mounting the
     // [MobileScanner] viewport triggers the browser's camera-permission prompt
@@ -502,6 +522,13 @@ class AddProductWizardState extends State<AddProductWizard> {
     );
   }
 
+  /// The step-1 barcode belongs to a removed product (spec §5 "Barcode of a
+  /// removed product", #713): the field shows why it cannot be added.
+  void _showRemovedBarcode(String barcode) {
+    if (!mounted) return;
+    setState(() => _removedBarcode = barcode);
+  }
+
   void _nextStep() {
     if (_currentStep < _totalSteps) {
       setState(() => _currentStep++);
@@ -579,6 +606,10 @@ class AddProductWizardState extends State<AddProductWizard> {
     final barcodeProblem = _barcodeProblem;
     if (barcodeProblem != null) {
       setState(() => _submitError = barcodeProblem.message);
+      return;
+    }
+    if (_barcodeRemoved) {
+      setState(() => _submitError = removedBarcodeError);
       return;
     }
 
