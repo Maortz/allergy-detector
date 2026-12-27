@@ -313,7 +313,7 @@ product-filter section. No Stitch art: built from the filter section's tokens.
 ### 5.6 Logout confirmation dialog
 - An `AlertDialog` appears:
   - Title: "התנתק מהחשבון?" (Public Sans SemiBold 16 pt).
-  - Body: "כל הגדרות הפרופיל ישמרו במכשיר." (Inter Regular 14 pt, `#374151`).
+  - Body: follows the account, see `_dialogs.md` D-2 (#674). Signed in: "כל הגדרות הפרופיל ישמרו במכשיר. תוכל להתחבר שוב בכל עת."; guest: "הפרופיל והאלרגנים שלך יימחקו מהמכשיר. כדי לשמור אותם, אפשר להתחבר קודם עם קוד במייל." (Inter Regular 14 pt, `#374151`).
   - Actions (RTL row):
     - "ביטול" — `TextButton`, `#374151`.
     - "התנתק" — `TextButton`, `#DC2626`.
