@@ -302,6 +302,11 @@ product-filter section. No Stitch art: built from the filter section's tokens.
   onboarding allergen-selection step).
 - On return, `UserProfile.selectedAllergenIds` is updated and bubbled up via
   `ValueChanged<UserProfile>` to `AppShell`, which persists to SharedPreferences.
+- Settings is a pushed route built once. During one visit every change
+  (allergy screen, filter level, profile sheet) is applied to Settings' current
+  profile, never to the profile it was opened with, so a later change cannot
+  write back an older value; the allergy screen always opens with the current
+  selection (#704).
 
 ### 5.5 Menu row navigation
 - Each row is a standard navigator push:
