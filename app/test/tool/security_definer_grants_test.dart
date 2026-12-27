@@ -34,6 +34,8 @@ const _migrationPath = '$_migrationsDir/'
 /// role. Adding one here is a security decision: say why in the PR.
 const _allowList = <String, String>{
   'add_product_with_allergens': 'anon, authenticated',
+  // #654: the Settings "מחיקת חשבון" button; deletes only the caller.
+  'delete_my_account': 'authenticated',
   'feedback_report_image_paths': 'authenticated',
   'is_admin': 'anon, authenticated',
   'is_trusted_reviewer': 'anon, authenticated',

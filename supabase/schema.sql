@@ -1110,6 +1110,14 @@ create index if not exists idx_product_revisions_state
 create index if not exists idx_product_revisions_proposer
   on public.product_revisions (proposer_id);
 
+-- When a pending allergen correction was first seen to be credible (issue
+-- #654). sync_product_check_status stores it, and the correction then stays
+-- credible until it is decided, also when the account that filed or
+-- supported it is deleted or loses trusted status. Not readable by clients
+-- (not in the column grant below).
+-- Migration: supabase/migrations/20261227210000_add_account_deletion.sql (issue #654).
+alter table public.product_revisions add column if not exists credible_at timestamptz;
+
 create table if not exists public.revision_votes (
   id uuid primary key default gen_random_uuid(),
   revision_id uuid not null references public.product_revisions(id) on delete cascade,
@@ -1230,7 +1238,8 @@ $$;
 
 -- An 'edit' that changes allergens and is proposed by a trusted account or
 -- confirmed by two registered (non-anonymous) accounts, the proposer's own
--- confirmation included. The caller checks that the revision is pending.
+-- confirmation included, or that was credible once (credible_at, #654). The
+-- caller checks that the revision is pending.
 create or replace function public.revision_is_credible_allergen_correction(
   p_revision_id uuid
 )
@@ -1245,7 +1254,8 @@ as $$
       and r.kind = 'edit'
       and r.changes ? 'allergens'
       and (
-        public.is_trusted_account(r.proposer_id)
+        r.credible_at is not null
+        or public.is_trusted_account(r.proposer_id)
         or (
           select count(distinct v.voter_id)
           from public.revision_votes v
@@ -1262,7 +1272,8 @@ $$;
 -- that was checked, or whose revision was just accepted (p_accepted), is
 -- 'under_review' while a credible allergen correction is pending and
 -- 'checked' otherwise; any other product stays 'unchecked'. checked_at is
--- set on acceptance only. Returns the new status.
+-- set on acceptance only. First stores credible_at on every pending
+-- correction that is credible now (#654). Returns the new status.
 create or replace function public.sync_product_check_status(
   p_product_id uuid,
   p_accepted boolean
@@ -1276,6 +1287,12 @@ declare
   v_blocked boolean;
   v_status text;
 begin
+  update public.product_revisions r
+    set credible_at = now()
+    where r.product_id = p_product_id
+      and r.state = 'pending'
+      and r.credible_at is null
+      and public.revision_is_credible_allergen_correction(r.id);
   select p.status into v_current from public.products p where p.id = p_product_id;
   v_blocked := exists (
     select 1 from public.product_revisions r
@@ -2468,3 +2485,129 @@ $$;
 
 revoke execute on function public.admin_open_work(integer) from public, anon, authenticated;
 grant execute on function public.admin_open_work(integer) to service_role;
+
+-- ---------------------------------------------------------------------------
+-- Account deletion (issue #654, community-verification design B10).
+--
+-- delete_my_account() deletes the caller's auth user, and only the caller's
+-- (it takes no argument). The profile, favorites, reviews, identities and
+-- sessions go by cascade; product revisions and votes stay with the user id
+-- set to null; the account's auth audit log entries, sign-in flows and
+-- refresh tokens are deleted with it. Before any auth user is deleted (this
+-- function, the dashboard, the anonymous purge), on_auth_user_deleted keeps
+-- its credible allergen corrections credible (credible_at, above) and clears
+-- its id from pending_reviews. profiles_trust_lost_keeps_corrections does
+-- the same before an account stops being trusted (founder revoke), so
+-- neither can turn a product under review green.
+--
+-- Migration: supabase/migrations/20261227210000_add_account_deletion.sql (issue #654).
+-- ---------------------------------------------------------------------------
+
+-- Stores credible_at for every pending allergen correction p_user_id proposed
+-- or confirmed that is credible now, and syncs those products, one product
+-- row lock at a time in id order. Called just before the account stops
+-- counting (deleted, or no longer trusted).
+create or replace function public.keep_credible_corrections_of(p_user_id uuid)
+returns void
+language plpgsql
+set search_path = ''
+as $$
+declare
+  v_product_id uuid;
+begin
+  for v_product_id in
+    select r.product_id
+      from public.product_revisions r
+      where r.state = 'pending'
+        and r.kind = 'edit'
+        and r.changes ? 'allergens'
+        and r.credible_at is null
+        and (
+          r.proposer_id = p_user_id
+          or exists (
+            select 1 from public.revision_votes v
+            where v.revision_id = r.id
+              and v.voter_id = p_user_id
+              and v.vote = 'confirm'
+          )
+        )
+      group by r.product_id
+      order by r.product_id
+  loop
+    -- One decision at a time per product (design 4.3, rule 6).
+    perform 1 from public.products p where p.id = v_product_id for update;
+    perform public.sync_product_check_status(v_product_id, false);
+  end loop;
+end;
+$$;
+
+revoke execute on function public.keep_credible_corrections_of(uuid) from public, anon, authenticated;
+
+-- Before any auth user is deleted: keep its credible corrections credible,
+-- and unlink it from pending_reviews (no foreign key there).
+create or replace function public.handle_deleted_user()
+returns trigger
+language plpgsql
+security definer set search_path = ''
+as $$
+begin
+  perform public.keep_credible_corrections_of(old.id);
+  update public.pending_reviews set contributor_id = null where contributor_id = old.id;
+  update public.pending_reviews set reviewer_id = null where reviewer_id = old.id;
+  return old;
+end;
+$$;
+
+revoke execute on function public.handle_deleted_user() from public, anon, authenticated;
+
+create trigger on_auth_user_deleted
+  before delete on auth.users
+  for each row execute function public.handle_deleted_user();
+
+-- Before the update that ends the account's trust: keep its credible
+-- corrections credible. The profile row still holds the old values here.
+create or replace function public.handle_trust_lost()
+returns trigger
+language plpgsql
+security definer set search_path = ''
+as $$
+begin
+  perform public.keep_credible_corrections_of(old.id);
+  return new;
+end;
+$$;
+
+revoke execute on function public.handle_trust_lost() from public, anon, authenticated;
+
+create trigger profiles_trust_lost_keeps_corrections
+  before update of reputation, is_admin on public.profiles
+  for each row
+  when ((old.reputation >= 100 or old.is_admin)
+        and not (new.reputation >= 100 or new.is_admin))
+  execute function public.handle_trust_lost();
+
+-- Deletes the calling account. No argument, so nobody can name another one.
+create or replace function public.delete_my_account()
+returns void
+language plpgsql
+security definer set search_path = ''
+as $$
+declare
+  caller_id uuid := auth.uid();
+begin
+  if caller_id is null then
+    raise exception 'delete_my_account requires a signed-in session'
+      using errcode = '42501';
+  end if;
+  -- Auth rows that keep the id or the email without a foreign key: the
+  -- account's sign-in log entries (actor_id, actor_username), sign-in flows
+  -- and refresh tokens.
+  delete from auth.audit_log_entries a where a.payload ->> 'actor_id' = caller_id::text;
+  delete from auth.flow_state f where f.user_id = caller_id;
+  delete from auth.refresh_tokens t where t.user_id = caller_id::text;
+  delete from auth.users u where u.id = caller_id;
+end;
+$$;
+
+revoke execute on function public.delete_my_account() from public, anon;
+grant execute on function public.delete_my_account() to authenticated;
