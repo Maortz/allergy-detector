@@ -55,6 +55,13 @@ void main() {
       }
     });
 
+    test('ADD-02 types add02Barcode with non-digits mixed in (#729)', () {
+      const typed = SuiteCData.add02TypedBarcode;
+      expect(RegExp(r'\D').hasMatch(typed), isTrue,
+          reason: 'ADD-02 checks that the barcode field drops non-digits');
+      expect(typed.replaceAll(RegExp(r'\D'), ''), SuiteCData.add02Barcode);
+    });
+
     test('no fixture brand starts with the Suite C brand prefix', () {
       for (final b in E2eBrands.all) {
         expect(b.nameHe, isNot(startsWith(SuiteCData.brandPrefix)));
