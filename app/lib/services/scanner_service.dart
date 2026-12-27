@@ -6,6 +6,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:permission_handler/permission_handler.dart';
 
+import '../utils/gtin.dart';
 import 'camera_session_coordinator.dart';
 
 /// Outcome of [ScannerService.scanFromGallery] (search-scan.md §2, SS4).
@@ -46,6 +47,9 @@ final class GalleryScanFound extends GalleryScanResult {
 /// releases the claim, which resumes (restarts) the scanner below if its
 /// camera was live before it was suspended.
 ///
+/// The owning screen reports its visibility through [setVisible], so the
+/// camera runs only while that screen is on screen (#681).
+///
 /// Ordering in [dispose] is load-bearing: the controller is disposed **first**
 /// and the claim released **second**. `MobileScannerController.dispose()`
 /// takes the platform-session lock synchronously, so the resumed controller's
@@ -57,7 +61,7 @@ class ScannerService implements CameraSessionClient {
     MobileScannerController Function()? controllerFactory,
     Future<String?> Function()? pickGalleryImage,
   })  : _coordinator = coordinator ?? CameraSessionCoordinator.instance,
-        _controllerFactory = controllerFactory ?? _defaultControllerFactory,
+        _controllerFactory = controllerFactory ?? defaultControllerFactory,
         _pickGalleryImage = pickGalleryImage ?? _defaultPickGalleryImage;
 
   final CameraSessionCoordinator _coordinator;
@@ -78,8 +82,43 @@ class ScannerService implements CameraSessionClient {
   /// be restarted when the camera is handed back.
   bool _resumeOnRelease = false;
 
-  static MobileScannerController _defaultControllerFactory() =>
+  /// Whether the screen that owns this scanner is visible (#681). Starts true
+  /// so a scanner that never calls [setVisible] (Add Product) behaves as
+  /// before.
+  bool _visible = true;
+
+  /// Retail product formats (#679): QR codes and other symbologies are never
+  /// read.
+  static const List<BarcodeFormat> retailFormats = [
+    BarcodeFormat.ean13,
+    BarcodeFormat.ean8,
+    BarcodeFormat.upcA,
+    BarcodeFormat.upcE,
+  ];
+
+  /// The canonical form (`Gtin.canonical`) of the first barcode in [capture]
+  /// that is a valid product barcode, or null when none is (#679). A frame
+  /// can hold a QR code or a misread number next to the barcode, so every
+  /// barcode is checked in order. An 8-digit UPC-E is first expanded to its
+  /// UPC-A, whose check digit it carries; a value that cannot be expanded is
+  /// validated as is.
+  static String? retailBarcodeOf(BarcodeCapture capture) {
+    for (final barcode in capture.barcodes) {
+      final raw = barcode.rawValue;
+      if (raw == null) continue;
+      final value = barcode.format == BarcodeFormat.upcE
+          ? Gtin.expandUpcE(raw.trim()) ?? raw
+          : raw;
+      final code = Gtin.canonical(value);
+      if (code != null) return code;
+    }
+    return null;
+  }
+
+  @visibleForTesting
+  static MobileScannerController defaultControllerFactory() =>
       MobileScannerController(
+        formats: retailFormats,
         detectionSpeed: DetectionSpeed.normal,
         // On web, CameraFacing.back maps to getUserMedia facingMode:'environment',
         // which most laptop/desktop browsers lack — the request can fail or
@@ -139,8 +178,9 @@ class ScannerService implements CameraSessionClient {
     }
     if (path == null) return const GalleryScanCancelled();
     try {
-      final capture = await controller.analyzeImage(path);
-      final barcode = capture?.barcodes.firstOrNull?.rawValue;
+      final capture =
+          await controller.analyzeImage(path, formats: retailFormats);
+      final barcode = capture == null ? null : retailBarcodeOf(capture);
       return barcode == null
           ? const GalleryScanNoBarcode()
           : GalleryScanFound(barcode);
@@ -163,8 +203,14 @@ class ScannerService implements CameraSessionClient {
   /// The body has no `await`, so the controller is set — and the previous
   /// camera owner suspended — synchronously, before this screen's
   /// [MobileScanner] mounts and starts.
+  ///
+  /// A caller asking for a fresh controller wants its camera live, so this
+  /// also marks the scanner visible: a [restart] after a hidden spell (the
+  /// denied card's retry, #681) is never stopped by [_enforceCameraState]
+  /// when the autoStart lands before the owner's [setVisible] call.
   Future<void> initialize() async {
-    _controller = _controllerFactory()..addListener(_enforceSuspension);
+    _visible = true;
+    _controller = _controllerFactory()..addListener(_enforceCameraState);
     _suspended = false;
     _coordinator.acquire(this);
     // Note: the controller starts automatically when a MobileScanner widget
@@ -177,6 +223,39 @@ class ScannerService implements CameraSessionClient {
   Future<void> restart() {
     _disposeController();
     return initialize();
+  }
+
+  /// Reports whether the screen that owns this scanner is visible (#681).
+  ///
+  /// `false` stops the camera and keeps it stopped on hand-back. `true`
+  /// restarts a camera that has been started before
+  /// (`controller.value.isInitialized`), never a never-started one: that
+  /// first start is `MobileScanner`'s autoStart. While another scanner owns
+  /// the camera it starts nothing and only sets whether the coordinator's
+  /// resume restarts it. A scanner that never calls this behaves as before.
+  Future<void> setVisible(bool visible) async {
+    _visible = visible;
+    final controller = _controller;
+    if (controller == null) return;
+    final state = controller.value;
+    if (_suspended) {
+      // Another scanner owns the camera: only decide whether the hand-back
+      // restarts this one (#420 ordering is kept).
+      _resumeOnRelease = visible && state.isInitialized;
+      return;
+    }
+    if (!visible) {
+      await controller.stop();
+      return;
+    }
+    // The first start belongs to MobileScanner's autoStart: a controller no
+    // MobileScanner has started yet is left alone.
+    if (!state.isInitialized || state.isRunning || state.isStarting) return;
+    try {
+      await controller.start();
+    } on MobileScannerException catch (e) {
+      debugPrint('ScannerService: camera start failed: $e');
+    }
   }
 
   @override
@@ -206,15 +285,18 @@ class ScannerService implements CameraSessionClient {
     }
   }
 
-  /// Controller listener: a start that was in flight when we were suspended
-  /// (stop() was a no-op then) is stopped the moment it lands.
-  void _enforceSuspension() {
+  /// Controller listener: a start that was in flight when this scanner was
+  /// suspended or hidden (stop() was a no-op then) is stopped the moment it
+  /// lands.
+  void _enforceCameraState() {
     final controller = _controller;
-    if (!_suspended || controller == null || !controller.value.isRunning) {
-      return;
+    if (controller == null || !controller.value.isRunning) return;
+    if (_suspended) {
+      _resumeOnRelease = _visible;
+      unawaited(controller.stop());
+    } else if (!_visible) {
+      unawaited(controller.stop());
     }
-    _resumeOnRelease = true;
-    unawaited(controller.stop());
   }
 
   void _disposeController() {
@@ -222,7 +304,7 @@ class ScannerService implements CameraSessionClient {
     _controller = null;
     _resumeOnRelease = false;
     if (controller == null) return;
-    controller.removeListener(_enforceSuspension);
+    controller.removeListener(_enforceCameraState);
     unawaited(controller.dispose());
   }
 
