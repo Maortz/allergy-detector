@@ -145,6 +145,7 @@ create policy "product_allergens_public_read" on product_allergens
 -- Product barcodes (issue #679): canonical_barcode and is_in_store_barcode decide what a product barcode is; add_product_with_allergens and propose_product_correction refuse anything else (BC001 invalid, BC002 in-store).
 -- Migration: supabase/migrations/20261225150000_validate_product_barcodes.sql (issue #679).
 -- is_in_store_barcode also refuses 8-digit codes that start with 0 or 2 (RCN-8): supabase/migrations/20261227230000_refuse_8_digit_in_store_barcodes.sql (issue #700).
+-- canonical_barcode also turns an EAN-8 padded with zeros (13-digit form starting with 00000) into its 8 digits: supabase/migrations/20261228100000_canonical_padded_ean8_barcodes.sql (issue #732).
 create or replace function public.canonical_barcode(p_barcode text)
 returns text
 language plpgsql
@@ -173,10 +174,13 @@ begin
     return null;
   end if;
   if v_len = 12 then
-    return '0' || v_code;
+    v_code := '0' || v_code;
+  elsif v_len = 14 and left(v_code, 1) = '0' then
+    v_code := substr(v_code, 2);
   end if;
-  if v_len = 14 and left(v_code, 1) = '0' then
-    return substr(v_code, 2);
+  -- A 13-digit form that starts with 00000 is an EAN-8 padded with zeros (GS1 keeps that range for GTIN-8): keep its 8 digits (issue #732).
+  if length(v_code) = 13 and left(v_code, 5) = '00000' then
+    return substr(v_code, 6);
   end if;
   return v_code;
 end;
