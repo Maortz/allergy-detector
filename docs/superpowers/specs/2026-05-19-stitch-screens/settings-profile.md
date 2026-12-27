@@ -192,7 +192,9 @@ Repeated five times, six for admins. A single tappable list tile navigating to a
 "נהל מותגים" (`store` icon, grey `surfaceContainerHighest` tint) sits between
 "מרכז עזרה" and "אודות" and opens Admin Brands (#184). Admins also reach it
 from the admin drawer. Maintainer decision 2026-12-21 (#478, ST8): keep the
-row on Settings too.
+row on Settings too. The row follows the signed-in account while Settings is
+open: a sign-in or sign-out made here shows or hides it without a restart
+(#673).
 
 **Structure** (`ListTile` or custom `InkWell` row)
 - Height: 56 pt.
