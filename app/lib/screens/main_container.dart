@@ -546,10 +546,7 @@ class MainContainerState extends State<MainContainer> {
   /// logout confirmation. Mirrors [_onAdminBrandsLogout].
   void _onAdminScreenLogout() {
     Navigator.pop(context);
-    showLogoutDialog(
-      context,
-      onConfirmed: _onLogoutConfirmed,
-    );
+    _showLogoutDialog();
   }
 
   /// [load], or an empty list once [brandLoadTimeout] passes without an
@@ -618,19 +615,21 @@ class MainContainerState extends State<MainContainer> {
     // AdminBrandsScreen already closed its drawer; pop it back to
     // MainContainer and then surface the standard logout confirmation.
     Navigator.pop(context);
-    showLogoutDialog(
-      context,
-      onConfirmed: _onLogoutConfirmed,
-    );
+    _showLogoutDialog();
   }
 
   void _handleLogout() {
     Navigator.pop(context); // close drawer first
-    showLogoutDialog(
-      context,
-      onConfirmed: _onLogoutConfirmed,
-    );
+    _showLogoutDialog();
   }
+
+  /// D-2 for every MainContainer logout entry point (user and admin drawers,
+  /// pushed admin screens, admin brands); the body follows [_account] (#674).
+  void _showLogoutDialog() => showLogoutDialog(
+        context,
+        keepsProfile: logoutKeepsProfile(_account),
+        onConfirmed: _onLogoutConfirmed,
+      );
 
   /// The one logout rule for the user drawer and the admin screens (#647,
   /// settings-profile §5.6): a signed-in account signs out to a guest and

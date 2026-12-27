@@ -836,7 +836,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
     return SizedBox(
       width: double.infinity,
       child: FilledButton.icon(
-        onPressed: () => showLogoutDialog(context, onConfirmed: _logout),
+        onPressed: () => showLogoutDialog(
+          context,
+          keepsProfile: logoutKeepsProfile(widget.account),
+          onConfirmed: _logout,
+        ),
         style: FilledButton.styleFrom(
           backgroundColor: appColors.avoidBackground,
           foregroundColor: appColors.avoidText,

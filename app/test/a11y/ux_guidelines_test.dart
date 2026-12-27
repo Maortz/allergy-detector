@@ -366,7 +366,7 @@ final List<UxScreen> _screens = <UxScreen>[
   UxScreen(
     'dialog-d2-logout',
     _overlayHost,
-    arrange: _open((c) => showLogoutDialog(c, onConfirmed: () {})),
+    arrange: _open((c) => showLogoutDialog(c, keepsProfile: false, onConfirmed: () {})),
   ),
   UxScreen(
     'dialog-d3-brand-delete',
