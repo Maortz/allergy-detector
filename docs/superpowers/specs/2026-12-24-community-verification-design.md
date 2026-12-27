@@ -36,6 +36,7 @@ It is also a community app: nobody will scan hundreds of products alone, and an 
 | D9 | Company trust is separate from product checks, set by admins with a source, positive only, after release (#637). | Agreed 2026-12-24 |
 | D10 | Sign-in is by a code sent to an email address. No Google or Apple sign-in in the first release. | Decided 2026-12-25 |
 | D11 | The allergen catalog covers all 14 groups before founders start (§4.4). | Decided 2026-12-25 |
+| D12 | The first release is Android only. | Decided 2026-12-25 |
 
 ### Corrections to the first version of this document
 
@@ -154,7 +155,7 @@ The pipeline picks `release:blocker` issues before all other work, after its CI 
 | C1 | #660 | Founder badge and real reputation instead of the per-session points | nice to have |
 | C2 | #661 | Remove the Open Food Facts importer (after PR #622) | internal |
 | C3 | #662 | Earning and losing reputation, so new users become trusted | post-launch |
-| – | #637 | Brand, manufacturer and importer as entities with trust | post-launch |
+| – | #637 | Brand, manufacturer and importer as entities with trust (design: `2026-12-25-company-trust-design.md`) | post-launch |
 
 C3 matters soon after launch: until it ships, only founders can turn a product green.
 
