@@ -32,19 +32,21 @@ void main() async {
   final supabaseUrl = const String.fromEnvironment('SUPABASE_URL');
   final supabaseKey = const String.fromEnvironment('SUPABASE_KEY');
   await Supabase.initialize(url: supabaseUrl, publishableKey: supabaseKey);
+  startApp(Supabase.instance.client);
+}
 
-  // Bootstrap an anonymous session (issue #79) so every install has a stable
-  // auth.uid() for the RLS-protected user tables. Best-effort: any failure —
-  // a thrown gotrue/network error OR an AuthSessionException when the provider
-  // returns no user (issue #164) — must NOT block startup. The app still runs
-  // in the no-auth MVP path, which reads/writes only local storage.
-  try {
-    await AuthService(Supabase.instance.client).ensureSession();
-  } catch (e, st) {
-    debugPrint('Anonymous session bootstrap failed; continuing no-auth: $e\n$st');
-  }
-
-  runApp(const MyApp());
+/// Draws the first screen at once and creates the guest session in the
+/// background (#702).
+///
+/// The anonymous session (issue #79) gives every install a stable
+/// `auth.uid()` for the RLS-protected user tables, but no screen may wait for
+/// it: on a connection that hangs, the request would never answer. Screens
+/// read the session when they need it, and every write that needs one awaits
+/// [AuthService.ensureSession] first (#175), joining this sign-in while it is
+/// in flight. [run] is [runApp]; tests pass their own.
+void startApp(SupabaseClient client, {void Function(Widget app) run = runApp}) {
+  unawaited(AuthService(client).bootstrapSession());
+  run(const MyApp());
 }
 
 class MyApp extends StatefulWidget {

@@ -2,6 +2,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/feedback_type.dart';
+import 'auth_service.dart';
 import 'report_image_bytes.dart';
 
 /// Stores product reports in `feedback_reports` (report-issue.md §5.5, #509),
@@ -14,8 +15,18 @@ class FeedbackService {
   /// client's current user; tests inject one instead of minting a session.
   final String? Function() _currentUserId;
 
-  FeedbackService(this._client, {String? Function()? currentUserId})
-      : _currentUserId = currentUserId ?? (() => _client.auth.currentUser?.id);
+  /// Makes sure a session exists before an upload that needs the user id
+  /// (#175); the guest session may still be on its way at start-up (#702).
+  /// Defaults to [AuthService.ensureSession] on the client; tests inject one.
+  final Future<void> Function() _ensureSession;
+
+  FeedbackService(
+    this._client, {
+    String? Function()? currentUserId,
+    Future<void> Function()? ensureSession,
+  })  : _currentUserId = currentUserId ?? (() => _client.auth.currentUser?.id),
+        _ensureSession =
+            ensureSession ?? (() => AuthService(_client).ensureSession());
 
   /// The private Storage bucket for report images
   /// (`supabase/migrations/20261223000000_add_report_images.sql`).
@@ -27,7 +38,8 @@ class FeedbackService {
   /// and stores that path in `image_path`. An upload failure, or no signed-in
   /// user to own the upload, fails the whole submit before the row is
   /// inserted, so the user never gets a success screen for a report whose
-  /// image was dropped.
+  /// image was dropped. With an [image], first waits for the session (#702)
+  /// and fails like any Supabase error if none can be created.
   ///
   /// The content type and extension come from the image's bytes, not its
   /// name: the Android picker re-encodes a downscaled `.heic`/`.gif` pick to
@@ -58,16 +70,17 @@ class FeedbackService {
 
   /// Uploads [image] into the user's own folder and returns the object path.
   Future<String> _uploadImage(XFile image) async {
-    final userId = _currentUserId();
-    if (userId == null) {
-      throw StateError('No signed-in user to own the report image upload');
-    }
     final bytes = await image.readAsBytes();
     final format = sniffReportImageFormat(bytes);
     if (format == null) {
       throw UnsupportedReportImageException(
         'not a JPEG, PNG, WebP or HEIC/HEIF image: ${image.name}',
       );
+    }
+    await _ensureSession();
+    final userId = _currentUserId();
+    if (userId == null) {
+      throw StateError('No signed-in user to own the report image upload');
     }
     final cleaned = stripReportImageMetadata(bytes, format);
     final path = '$userId/${DateTime.now().microsecondsSinceEpoch}.'

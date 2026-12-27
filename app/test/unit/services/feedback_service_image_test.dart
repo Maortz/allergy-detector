@@ -2,15 +2,19 @@
 // `report-images` bucket, in the signed-in user's folder, before the
 // feedback_reports row (with its image_path) is inserted. Review of #606: the
 // content type comes from the bytes, and the uploaded bytes carry no EXIF.
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:app/services/auth_service.dart';
 import 'package:app/services/feedback_service.dart';
 import 'package:app/services/report_image_bytes.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+
+import '../../helpers/held_sign_up_client.dart';
 
 /// Answers Storage uploads with [uploadStatus] and PostgREST inserts with 201,
 /// recording every request, and its body bytes, in order.
@@ -54,6 +58,7 @@ FeedbackService _serviceWith(
         authOptions: const AuthClientOptions(autoRefreshToken: false),
       ),
       currentUserId: () => userId,
+      ensureSession: () async {},
     );
 
 /// Marker bytes standing in for the photo's pixel data.
@@ -250,6 +255,36 @@ void main() {
         expect(httpClient.requests, isEmpty);
       });
     }
+
+    test('an image report sent during the guest sign-in waits for it and '
+        'uploads to the new guest folder (#702)', () async {
+      final recording = _RecordingHttpClient();
+      final stub = HeldSignUpClient(other: recording.send);
+      final client = heldSignUpSupabase(stub);
+      unawaited(AuthService(client).bootstrapSession()); // the start-up sign-in
+
+      final submit = FeedbackService(client).submitFeedback(
+        productId: 'p1',
+        type: 'image_mismatch',
+        message: '',
+        image: _image(),
+      );
+      await pumpEventQueue();
+      expect(recording.requests, isEmpty);
+      expect(stub.signUps, 1);
+
+      stub.release();
+      await submit;
+
+      expect(stub.signUps, 1);
+      final upload = recording.requests.first;
+      expect(
+        upload.url.path,
+        matches(
+          RegExp(r'^/storage/v1/object/report-images/anon-user-1/\d+\.jpeg$'),
+        ),
+      );
+    });
 
     test('without an image only the row is inserted, with no image_path',
         () async {
