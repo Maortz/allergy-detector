@@ -197,4 +197,52 @@ void main() {
       });
     });
   }
+
+  // The toast moves to the parent Scaffold when "מוצרים שמורים" is popped,
+  // so its "נסה שוב" can still be tapped after the screen is disposed.
+  testWidgets(
+      'SavedProductsScreen: retry on a toast left behind after popping the '
+      'screen does nothing', (tester) async {
+    await _seedSoyMilk();
+    var calls = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => Navigator.push(
+                context,
+                MaterialPageRoute<void>(
+                  builder: (_) => SavedProductsScreen(
+                    productResolver: (_) async {
+                      calls++;
+                      throw Exception('offline');
+                    },
+                  ),
+                ),
+              ),
+              child: const Text('open saved'),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('open saved'));
+    await tester.pumpAndSettle();
+    await tester.tap(_row('חלב סויה'));
+    await tester.pumpAndSettle();
+    expect(find.text(SavedProductOpenerText.unavailable), findsOneWidget);
+    expect(calls, 1);
+
+    tester.state<NavigatorState>(find.byType(Navigator)).pop();
+    await tester.pumpAndSettle();
+    expect(find.byType(SavedProductsScreen), findsNothing);
+
+    await tester.tap(find.widgetWithText(SnackBarAction, 'נסה שוב'));
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    expect(calls, 1);
+  });
 }

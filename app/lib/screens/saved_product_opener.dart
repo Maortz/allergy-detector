@@ -59,8 +59,11 @@ mixin SavedProductOpener<T extends StatefulWidget> on State<T> {
   String? get openingProductId => _openingProductId;
 
   /// Looks up [favorite] and shows the outcome (see [SavedProductOpener]).
+  ///
+  /// Does nothing once the host is disposed: a toast outlives its route, so
+  /// its "נסה שוב" can be tapped after the user left the screen.
   Future<void> openSavedProduct(FavoriteProduct favorite) async {
-    if (_openingProductId != null) return;
+    if (!mounted || _openingProductId != null) return;
     setState(() => _openingProductId = favorite.productId);
 
     final result =
