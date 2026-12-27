@@ -27,6 +27,11 @@ abstract final class AppKeys {
   static const String signInVerify = 'signIn.verify';
   static const String signInResend = 'signIn.resend';
 
+  // ── Account deletion (#654) ────────────────────────────────────────────────
+  static const String settingsDeleteAccount = 'settings.deleteAccount';
+  static const String deleteAccountClearProfile = 'deleteAccount.clearProfile';
+  static const String deleteAccountConfirm = 'deleteAccount.confirm';
+
   // ── Onboarding ─────────────────────────────────────────────────────────────
   static String onboardingAllergen(String allergenId) =>
       'onboarding.allergen.$allergenId';

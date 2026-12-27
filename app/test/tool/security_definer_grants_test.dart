@@ -37,6 +37,8 @@ const _allowList = <String, String>{
   // #648: the app asks for its upload folder (product_photo_folder); the
   // product-photos insert policy calls the other two as the client.
   'current_product_photo_folder': 'authenticated',
+  // #654: the Settings "מחיקת חשבון" button; deletes only the caller.
+  'delete_my_account': 'authenticated',
   'feedback_report_image_paths': 'authenticated',
   'is_admin': 'anon, authenticated',
   'is_trusted_reviewer': 'anon, authenticated',
