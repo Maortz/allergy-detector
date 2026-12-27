@@ -14,6 +14,7 @@ import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../helpers/anonymous_signup_response.dart';
 import '../../helpers/held_sign_up_client.dart';
 
 /// Answers Storage uploads with [uploadStatus] and PostgREST inserts with 201,
@@ -111,6 +112,144 @@ bool _contains(List<int> haystack, List<int> needle) {
     return true;
   }
   return false;
+}
+
+/// The guest whose account the daily clean-up deleted (#710).
+const _deletedGuestId = 'deleted-guest';
+
+/// A simulated Supabase server for a guest whose account was deleted: it
+/// refuses every token renewal with `refresh_token_not_found`, answers the
+/// anonymous sign-up with the `anon-user-1` guest (or HTTP 500 while
+/// [failNextSignUps] > 0), Storage uploads with 200 and PostgREST inserts
+/// with 201. Records every request in order, and each insert's JSON body.
+class _RefusingServer extends http.BaseClient {
+  final List<http.BaseRequest> requests = [];
+  final List<Map<String, dynamic>> insertBodies = [];
+  int signUps = 0;
+  int failNextSignUps = 0;
+
+  List<http.BaseRequest> get uploads => [
+        for (final r in requests)
+          if (r.url.path.startsWith('/storage/v1/')) r,
+      ];
+
+  List<http.BaseRequest> get inserts => [
+        for (final r in requests)
+          if (r.url.path.startsWith('/rest/v1/')) r,
+      ];
+
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    requests.add(request);
+    final body = await request.finalize().toBytes();
+    final path = request.url.path;
+    if (path.startsWith('/rest/v1/')) {
+      insertBodies.add(jsonDecode(utf8.decode(body)) as Map<String, dynamic>);
+    }
+    if (path == '/auth/v1/token') {
+      return _json(
+        request,
+        400,
+        '{"code":"refresh_token_not_found",'
+        '"message":"Invalid Refresh Token: Refresh Token Not Found"}',
+      );
+    }
+    if (request.method == 'POST' && path == anonymousSignUpPath) {
+      signUps++;
+      if (failNextSignUps > 0) {
+        failNextSignUps--;
+        return _json(request, 500, '{"msg":"down"}');
+      }
+      return anonymousSignUpResponse(request);
+    }
+    if (path.startsWith('/storage/v1/')) {
+      return _json(request, 200, '{"Key":"$path","Id":"obj-1"}');
+    }
+    return _json(request, 201, '');
+  }
+
+  http.StreamedResponse _json(
+    http.BaseRequest request,
+    int status,
+    String body,
+  ) =>
+      http.StreamedResponse(
+        Stream.value(utf8.encode(body)),
+        status,
+        request: request,
+        headers: const {
+          'content-type': 'application/json',
+          'x-supabase-api-version': '2024-01-01',
+        },
+      );
+}
+
+/// The saved sign-in of [_deletedGuestId], with an access token that expired
+/// an hour ago. Unsigned: gotrue only decodes the JWT payload.
+String _savedGuestSessionJson() {
+  final exp = DateTime.now()
+          .subtract(const Duration(hours: 1))
+          .millisecondsSinceEpoch ~/
+      1000;
+  String b64(Map<String, Object> json) =>
+      base64Url.encode(utf8.encode(jsonEncode(json))).replaceAll('=', '');
+  final accessToken = [
+    b64({'alg': 'HS256', 'typ': 'JWT'}),
+    b64({
+      'sub': _deletedGuestId,
+      'role': 'authenticated',
+      'is_anonymous': true,
+      'exp': exp,
+    }),
+    'signature',
+  ].join('.');
+  return jsonEncode({
+    'access_token': accessToken,
+    'token_type': 'bearer',
+    'expires_in': 3600,
+    'refresh_token': 'deleted-guest-refresh',
+    'user': {
+      'id': _deletedGuestId,
+      'aud': 'authenticated',
+      'role': 'authenticated',
+      'app_metadata': <String, Object>{},
+      'user_metadata': <String, Object>{},
+      'created_at': '2026-12-24T00:00:00Z',
+      'is_anonymous': true,
+    },
+  });
+}
+
+/// A client that starts with the saved, expired sign-in of [_deletedGuestId],
+/// as `supabase_flutter` sets it up from local storage at start-up.
+Future<SupabaseClient> _clientWithSavedSession(_RefusingServer server) async {
+  final client = SupabaseClient(
+    'http://localhost',
+    'anon-key',
+    httpClient: server,
+    // `true` is required: with `false` gotrue drops an expired session
+    // locally instead of asking the server to renew it.
+    authOptions: const AuthClientOptions(autoRefreshToken: true),
+  );
+  addTearDown(client.dispose);
+  await client.auth.setInitialSession(_savedGuestSessionJson());
+  expect(client.auth.currentUser?.id, _deletedGuestId);
+  return client;
+}
+
+/// The start-up renewal of the saved sign-in, which the server refuses.
+Future<void> _refuseRenewal(SupabaseClient client) async {
+  await expectLater(
+    client.auth.recoverSession(_savedGuestSessionJson()),
+    throwsA(
+      isA<AuthApiException>().having(
+        (e) => e.code,
+        'code',
+        'refresh_token_not_found',
+      ),
+    ),
+  );
+  expect(client.auth.currentSession, isNull);
 }
 
 void main() {
@@ -298,6 +437,102 @@ void main() {
 
       final insert = httpClient.requests.single as http.Request;
       expect(jsonDecode(insert.body), isNot(contains('image_path')));
+    });
+  });
+
+  group('FeedbackService report image after the server refused the saved '
+      'sign-in (#710)', () {
+    final imagePath = RegExp(
+      r'^/storage/v1/object/report-images/anon-user-1/\d+\.jpeg$',
+    );
+
+    test('a report without a photo is sent; reports with a photo sign in one '
+        'new guest and upload into its folder', () async {
+      final server = _RefusingServer();
+      final client = await _clientWithSavedSession(server);
+      await _refuseRenewal(client);
+      final service = FeedbackService(client);
+
+      await service.submitFeedback(
+        productId: 'p1',
+        type: 'other',
+        message: 'x',
+      );
+      expect(server.signUps, 0);
+      expect(server.inserts, hasLength(1));
+
+      for (var i = 0; i < 2; i++) {
+        await service.submitFeedback(
+          productId: 'p1',
+          type: 'image_mismatch',
+          message: '',
+          image: _image(),
+        );
+      }
+
+      expect(server.signUps, 1);
+      expect(server.uploads, hasLength(2));
+      for (final upload in server.uploads) {
+        expect(upload.url.path, matches(imagePath));
+      }
+      expect(server.insertBodies, hasLength(3));
+      expect(server.insertBodies.first, isNot(contains('image_path')));
+      for (final row in server.insertBodies.skip(1)) {
+        expect(row['image_path'], startsWith('anon-user-1/'));
+      }
+    });
+
+    test('when the new guest sign-in fails too, nothing is sent and the next '
+        'try succeeds without a restart', () async {
+      final server = _RefusingServer()..failNextSignUps = 1;
+      final client = await _clientWithSavedSession(server);
+      await _refuseRenewal(client);
+      final service = FeedbackService(client);
+      Future<void> send() => service.submitFeedback(
+            productId: 'p1',
+            type: 'image_mismatch',
+            message: 'חסר אלרגן',
+            image: _image(),
+          );
+
+      await expectLater(send(), throwsA(isA<AuthException>()));
+      expect(server.uploads, isEmpty);
+      expect(server.inserts, isEmpty);
+
+      await send();
+
+      expect(server.signUps, 2);
+      expect(server.uploads.single.url.path, matches(imagePath));
+      expect(server.inserts, hasLength(1));
+    });
+
+    test('a photo report sent while the refused renewal is on its way never '
+        'uploads into the deleted guest folder, and the next try succeeds',
+        () async {
+      final server = _RefusingServer();
+      final client = await _clientWithSavedSession(server);
+      final service = FeedbackService(client);
+      Future<void> send() => service.submitFeedback(
+            productId: 'p1',
+            type: 'image_mismatch',
+            message: '',
+            image: _image(),
+          );
+
+      try {
+        await send();
+      } on Exception {
+        // The refused renewal may fail this first try; the form shows its
+        // error toast and keeps the report (Task 2 of the #710 plan).
+      }
+      await send();
+
+      expect(server.uploads, isNotEmpty);
+      for (final upload in server.uploads) {
+        expect(upload.url.path, matches(imagePath));
+        expect(upload.url.path, isNot(contains(_deletedGuestId)));
+      }
+      expect(client.auth.currentUser?.id, 'anon-user-1');
     });
   });
 }
