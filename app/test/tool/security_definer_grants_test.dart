@@ -34,11 +34,16 @@ const _migrationPath = '$_migrationsDir/'
 /// role. Adding one here is a security decision: say why in the PR.
 const _allowList = <String, String>{
   'add_product_with_allergens': 'anon, authenticated',
+  // #648: the app asks for its upload folder (product_photo_folder); the
+  // product-photos insert policy calls the other two as the client.
+  'current_product_photo_folder': 'authenticated',
   // #654: the Settings "מחיקת חשבון" button; deletes only the caller.
   'delete_my_account': 'authenticated',
   'feedback_report_image_paths': 'authenticated',
   'is_admin': 'anon, authenticated',
   'is_trusted_reviewer': 'anon, authenticated',
+  'product_photo_folder': 'authenticated',
+  'product_photo_uploads_today': 'authenticated',
   'propose_product_correction': 'authenticated',
   'report_image_uploads_today': 'authenticated',
   'review_queue': 'authenticated',
@@ -51,9 +56,6 @@ const _allowList = <String, String>{
 const _openPrAllowList = <String, String>{
   'my_contributions': 'authenticated', // PR #696
   'my_votes': 'authenticated', // PR #696
-  'current_product_photo_folder': 'authenticated', // PR #697
-  'product_photo_folder': 'authenticated', // PR #697
-  'product_photo_uploads_today': 'authenticated', // PR #697
 };
 
 /// No client calls these: the purge runs from pg_cron, the rest are triggers.

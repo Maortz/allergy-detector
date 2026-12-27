@@ -2,15 +2,15 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../models/allergen.dart';
 import '../models/favorite_product.dart';
-import '../models/product.dart';
 import '../models/user_profile.dart';
 import '../services/favorites_service.dart';
 import '../services/product_service.dart';
+import '../services/saved_product_lookup.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_typography.dart';
 import '../widgets/product_thumbnail.dart';
-import 'product_details.dart';
+import 'saved_product_opener.dart';
 
 /// Index of the Favorites tab in the bottom navigation bar. Used to reload the
 /// persisted list whenever the user switches back to this tab (the screen lives
@@ -27,10 +27,10 @@ class FavoritesScreen extends StatefulWidget {
   /// render the user's monitored allergens as display chips (SF5).
   final List<Allergen> allergens;
 
-  /// Resolves a tapped favorite to a full [Product] for the details screen.
-  /// Injectable so widget tests can avoid hitting Supabase; defaults to
-  /// `ProductService.getById` in [_resolveProduct].
-  final Future<Product?> Function(String productId)? productResolver;
+  /// The lookup of a tapped favorite, for the details screen. Injectable so
+  /// widget tests can avoid hitting Supabase; defaults to
+  /// `ProductService.getById`. See [SavedProductOpener].
+  final ProductByIdLookup? productResolver;
 
   const FavoritesScreen({
     super.key,
@@ -45,13 +45,14 @@ class FavoritesScreen extends StatefulWidget {
   State<FavoritesScreen> createState() => _FavoritesScreenState();
 }
 
-class _FavoritesScreenState extends State<FavoritesScreen> {
+class _FavoritesScreenState extends State<FavoritesScreen>
+    with SavedProductOpener<FavoritesScreen> {
   List<FavoriteProduct>? _favorites;
 
   @override
   void initState() {
     super.initState();
-    _load();
+    reloadSavedProducts();
   }
 
   @override
@@ -61,42 +62,31 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
     // details screen are reflected immediately on return.
     final becameActive = oldWidget.currentNavIndex != _favoritesTabIndex &&
         widget.currentNavIndex == _favoritesTabIndex;
-    if (becameActive) _load();
+    if (becameActive) reloadSavedProducts();
   }
 
-  Future<void> _load() async {
+  // A closure, so a missing Supabase client throws inside the guarded lookup.
+  @override
+  ProductByIdLookup get savedProductLookup =>
+      widget.productResolver ??
+      (id) => ProductService(Supabase.instance.client).getById(id);
+
+  @override
+  UserProfile get savedProductUserProfile => widget.userProfile;
+
+  @override
+  List<Allergen> get savedProductAllergens => widget.allergens;
+
+  @override
+  Future<void> reloadSavedProducts() async {
     final favorites = await FavoritesService.favorites();
     if (!mounted) return;
     setState(() => _favorites = favorites);
   }
 
-  Future<void> _openProduct(FavoriteProduct favorite) async {
-    final product = await _resolveProduct(favorite.productId);
-    if (!mounted) return;
-    if (product == null) return;
-    await Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) => ProductDetailsScreen(
-          product: product,
-          userProfile: widget.userProfile,
-          allergenCatalog: widget.allergens,
-        ),
-      ),
-    );
-    // The product details screen may have un-favorited this product; refresh.
-    await _load();
-  }
-
-  Future<Product?> _resolveProduct(String productId) {
-    final resolver = widget.productResolver;
-    if (resolver != null) return resolver(productId);
-    return ProductService(Supabase.instance.client).getById(productId);
-  }
-
   Future<void> _removeFavorite(FavoriteProduct favorite) async {
     await FavoritesService.remove(favorite.productId);
-    await _load();
+    await reloadSavedProducts();
   }
 
   @override
@@ -111,7 +101,8 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
               ? _EmptyFavorites(onScanTap: () => widget.onNavIndexChanged(1))
               : _FavoritesList(
                   favorites: favorites,
-                  onTap: _openProduct,
+                  openingProductId: openingProductId,
+                  onTap: openSavedProduct,
                   onRemove: _removeFavorite,
                 ),
     );
@@ -120,11 +111,13 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
 
 class _FavoritesList extends StatelessWidget {
   final List<FavoriteProduct> favorites;
+  final String? openingProductId;
   final ValueChanged<FavoriteProduct> onTap;
   final ValueChanged<FavoriteProduct> onRemove;
 
   const _FavoritesList({
     required this.favorites,
+    required this.openingProductId,
     required this.onTap,
     required this.onRemove,
   });
@@ -139,6 +132,7 @@ class _FavoritesList extends StatelessWidget {
         final favorite = favorites[index];
         return _FavoriteTile(
           favorite: favorite,
+          isLoading: favorite.productId == openingProductId,
           onTap: () => onTap(favorite),
           onRemove: () => onRemove(favorite),
         );
@@ -149,11 +143,13 @@ class _FavoritesList extends StatelessWidget {
 
 class _FavoriteTile extends StatelessWidget {
   final FavoriteProduct favorite;
+  final bool isLoading;
   final VoidCallback onTap;
   final VoidCallback onRemove;
 
   const _FavoriteTile({
     required this.favorite,
+    required this.isLoading,
     required this.onTap,
     required this.onRemove,
   });
@@ -197,6 +193,10 @@ class _FavoriteTile extends StatelessWidget {
                   ],
                 ),
               ),
+              if (isLoading) ...[
+                const SavedProductRowSpinner(),
+                const SizedBox(width: AppSpacing.sm),
+              ],
               IconButton(
                 icon: const Icon(Icons.favorite),
                 color: context.colors.avoid,

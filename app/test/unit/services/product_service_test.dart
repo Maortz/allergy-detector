@@ -227,6 +227,43 @@ void main() {
         reason: 'the RPC must run as the new session, so auth.uid() is set',
       );
     });
+
+    test('sends the photo paths as p_image_url and p_label_photo_path (#648)',
+        () async {
+      final httpClient = _AuthAwareHttpClient();
+      await ProductService(
+        SupabaseClient(
+          'http://localhost',
+          'anon-key',
+          httpClient: httpClient,
+          authOptions: const AuthClientOptions(autoRefreshToken: false),
+        ),
+      ).addProduct(
+        nameHe: 'מוצר חדש',
+        imageUrl: 'f0000000-0000-4000-8000-000000000000/1.jpeg',
+        labelPhotoPath: 'f0000000-0000-4000-8000-000000000000/2.jpeg',
+      );
+      final body =
+          jsonDecode(httpClient.requests.last.body) as Map<String, dynamic>;
+      expect(httpClient.paths.last, _rpcPath);
+      expect(
+        body['p_image_url'],
+        'f0000000-0000-4000-8000-000000000000/1.jpeg',
+      );
+      expect(
+        body['p_label_photo_path'],
+        'f0000000-0000-4000-8000-000000000000/2.jpeg',
+      );
+    });
+
+    test('without photos both photo params are null (#648)', () async {
+      final httpClient = _AuthAwareHttpClient();
+      await _addProductWith(httpClient);
+      final body =
+          jsonDecode(httpClient.requests.last.body) as Map<String, dynamic>;
+      expect(body, containsPair('p_label_photo_path', null));
+      expect(body, containsPair('p_image_url', null));
+    });
   });
 }
 
