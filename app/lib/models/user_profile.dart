@@ -135,8 +135,9 @@ class UserProfile {
   /// allergen, in the product's own list order (active-search-results §6.4).
   /// Any `contains` match wins over `may_contain`. With no match, a checked
   /// product (`Product.verified`) is Safe and an unchecked one is Unchecked
-  /// (#640). This is the only place that decides the verdict, including
-  /// unchecked.
+  /// (#640). A removed or merged product (`Product.isArchived`) is never Safe,
+  /// whatever its stored `verified` says (#656). This is the only place that
+  /// decides the verdict, including unchecked.
   ProductVerdict verdictFor(Product product) {
     for (final a in product.containsAllergens) {
       if (selectedAllergenIds.contains(a.allergenId)) {
@@ -149,7 +150,7 @@ class UserProfile {
       }
     }
     // Warnings never depend on checking; only green does (#640).
-    return product.verified
+    return product.verified && !product.isArchived
         ? const ProductVerdict.safe()
         : const ProductVerdict.unchecked();
   }

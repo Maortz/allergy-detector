@@ -28,7 +28,7 @@ class _FakeProductService extends ProductService {
   }
 }
 
-const _barcode = '7290000000099';
+const _barcode = '7290000000091';
 const _catalog = [
   Allergen(id: 'a0000000-0000-0000-0000-000000000001', nameHe: 'חלב'),
 ];
@@ -108,7 +108,7 @@ void main() {
     await tester.pumpWidget(host(_FakeProductService()));
     await openWizard(tester);
 
-    await tester.enterText(barcodeField, '7290000000100');
+    await tester.enterText(barcodeField, '7290000000107');
     await tester.pump();
     await tester.tap(close);
     await tester.pumpAndSettle();

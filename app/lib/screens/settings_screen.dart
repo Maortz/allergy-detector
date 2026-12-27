@@ -117,12 +117,42 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
+  /// Applies [change] to the current profile, stores it and forwards it.
+  ///
+  /// Settings is a pushed route built once, so [SettingsScreen.userProfile]
+  /// is the profile from when it opened. [_userProfile] is the current one
+  /// for this visit, and every write starts from it, so a later change can
+  /// never write back an older value of another part (#704).
+  void _updateProfile(UserProfile Function(UserProfile current) change) {
+    final updated = change(_userProfile);
+    if (mounted) {
+      setState(() => _userProfile = updated);
+    } else {
+      _userProfile = updated;
+    }
+    widget.onProfileUpdated(updated);
+  }
+
+  /// The allergy screen's callback: merges only the allergen set into the
+  /// current profile (#704).
+  void _onAllergensChanged(UserProfile edited) {
+    _updateProfile(
+      (current) =>
+          current.copyWith(selectedAllergenIds: edited.selectedAllergenIds),
+    );
+  }
+
   Future<void> _openProfileEdit() async {
     final result = await showProfileEditSheet(context, _userProfile);
     if (!mounted) return;
     if (result != null) {
-      setState(() => _userProfile = result);
-      widget.onProfileUpdated(result);
+      _updateProfile(
+        (current) => current.copyWith(
+          displayName: result.displayName,
+          email: result.email,
+          avatarData: result.avatarData,
+        ),
+      );
     }
   }
 
@@ -524,9 +554,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   void _onFilterSelected(ProductFilterLevel level) {
     if (_userProfile.productFilterLevel == level) return;
-    final updated = _userProfile.copyWith(productFilterLevel: level);
-    setState(() => _userProfile = updated);
-    widget.onProfileUpdated(updated);
+    _updateProfile((current) => current.copyWith(productFilterLevel: level));
   }
 
   Widget _buildFilterOption(String label, ProductFilterLevel level) {
@@ -715,8 +743,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
               MaterialPageRoute(
                 builder: (context) => AllergenManagementScreen(
                   allergens: widget.allergens,
-                  userProfile: widget.userProfile,
-                  onProfileUpdated: widget.onProfileUpdated,
+                  userProfile: _userProfile,
+                  onProfileUpdated: _onAllergensChanged,
                 ),
               ),
             ),

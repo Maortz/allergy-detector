@@ -129,6 +129,38 @@ void main() {
           isFalse);
     });
 
+    test('fromJson reads is_discontinued and merged_into (#656)', () {
+      final product = Product.fromJson({
+        'id': '1',
+        'name_he': 'x',
+        'is_discontinued': true,
+        'merged_into': '2',
+      });
+      expect(product.isDiscontinued, isTrue);
+      expect(product.mergedIntoId, '2');
+
+      final plain = Product.fromJson({'id': '1', 'name_he': 'x'});
+      expect(plain.isDiscontinued, isFalse);
+      expect(plain.mergedIntoId, isNull);
+    });
+
+    test('an archived row is never verified (#656)', () {
+      expect(
+        Product.fromJson({
+          'id': '1',
+          'name_he': 'x',
+          'verified': true,
+          'is_archived': true,
+        }).verified,
+        isFalse,
+      );
+      expect(
+        Product.fromJson({'id': '1', 'name_he': 'x', 'verified': true})
+            .verified,
+        isTrue,
+      );
+    });
+
     test('default allergens is empty list', () {
       final product = Product(id: '1', nameHe: 'Test');
       expect(product.allergens, isEmpty);

@@ -13,11 +13,13 @@ enum BarcodeNotFoundAction { addProduct, scanAgain }
 ///
 /// Dismissing the sheet (barrier tap, swipe down, system back) counts as
 /// [BarcodeNotFoundAction.scanAgain]. [canAddProduct] false hides the
-/// "הוספת המוצר" action for hosts that cannot open the wizard.
+/// "הוספת המוצר" action for hosts that cannot open the wizard. [message]
+/// replaces the body, e.g. to explain an in-store code (#679).
 Future<BarcodeNotFoundAction> showBarcodeNotFoundSheet(
   BuildContext context, {
   required String barcode,
   bool canAddProduct = true,
+  String message = BarcodeNotFoundSheet.body,
 }) async {
   final action = await showModalBottomSheet<BarcodeNotFoundAction>(
     context: context,
@@ -25,8 +27,11 @@ Future<BarcodeNotFoundAction> showBarcodeNotFoundSheet(
     // Sized to its content, not capped at 9/16 of the screen: the default cap
     // clips the two actions on short screens.
     isScrollControlled: true,
-    builder: (_) =>
-        BarcodeNotFoundSheet(barcode: barcode, canAddProduct: canAddProduct),
+    builder: (_) => BarcodeNotFoundSheet(
+      barcode: barcode,
+      canAddProduct: canAddProduct,
+      message: message,
+    ),
   );
   return action ?? BarcodeNotFoundAction.scanAgain;
 }
@@ -38,6 +43,7 @@ class BarcodeNotFoundSheet extends StatelessWidget {
     super.key,
     required this.barcode,
     this.canAddProduct = true,
+    this.message = body,
   });
 
   static const String title = 'מוצר לא נמצא במאגר';
@@ -51,6 +57,10 @@ class BarcodeNotFoundSheet extends StatelessWidget {
 
   /// Whether to offer "הוספת המוצר".
   final bool canAddProduct;
+
+  /// The explanation under the barcode; [body] unless the host has a more
+  /// specific one (an in-store code, #679).
+  final String message;
 
   @override
   Widget build(BuildContext context) {
@@ -104,7 +114,7 @@ class BarcodeNotFoundSheet extends StatelessWidget {
                 ),
                 const SizedBox(height: AppSpacing.sm),
                 Text(
-                  body,
+                  message,
                   textAlign: TextAlign.center,
                   style: AppTypography.bodySm.copyWith(
                     color: colorScheme.onSurfaceVariant,
