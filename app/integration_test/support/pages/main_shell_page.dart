@@ -24,7 +24,9 @@ import '../harness/e2e_waits.dart';
 /// D-2 logout confirmation copy (`_dialogs.md`).
 abstract final class LogoutDialog {
   static const title = 'התנתק מהחשבון?';
-  static const body = 'כל הגדרות הפרופיל ישמרו במכשיר. תוכל להתחבר שוב בכל עת.';
+  /// The E2E app runs as an anonymous guest, so logout clears the profile (#674).
+  static const guestBody =
+      'הפרופיל והאלרגנים שלך יימחקו מהמכשיר. כדי לשמור אותם, אפשר להתחבר קודם עם קוד במייל.';
   static const cancel = 'ביטול';
   static const confirm = 'התנתק';
 }
