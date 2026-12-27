@@ -686,7 +686,7 @@ void main() {
       service.answer('', const []);
       await flush(tester);
       await tester.enterText(field, query);
-      await tester.pump();
+      await tester.pump(searchDebounce);
     }
 
     /// A screen tall enough that every row of cases B to D is built.
@@ -856,7 +856,7 @@ void main() {
       expect(service.pagesFor('במבה'), [0, 1]);
 
       await tester.enterText(field, 'ביסלי');
-      await tester.pump();
+      await tester.pump(searchDebounce);
       service.answer('ביסלי', [_checked('ביסלי גריל')]);
       await flush(tester);
       service.answerPage('במבה', 1, [_checked('מאוחר')]);
@@ -947,7 +947,7 @@ void main() {
       expect(find.text('במבה קלאסית'), findsOneWidget);
 
       await tester.enterText(field, 'במב');
-      await tester.pump();
+      await tester.pump(searchDebounce);
       service.answer('במב', caseA);
       await flush(tester);
 
@@ -1329,8 +1329,8 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('load more pages the shown query while a new one waits for '
-        'the pause', (tester) async {
+    testWidgets('a next page that lands during the pause pages nothing more',
+        (tester) async {
       final service = _ControlledProductService();
       await start(tester, service);
       await search(
@@ -1340,13 +1340,88 @@ void main() {
         'abc',
         [for (var i = 0; i < 20; i++) _product('מוצר $i')],
       );
-
-      await tester.enterText(field, 'abcd');
-      await tester.pump();
       await tester.drag(find.byType(ListView), const Offset(0, -5000));
       await tester.pump();
+      expect(service.pagesFor('abc'), [0, 1]);
 
-      expect(service.calls.singleWhere((c) => c.page == 1).query, 'abc');
+      // Page 1 of "abc" answers while "abcd" waits for the pause: the rows
+      // are hidden behind the skeleton, so no further page of "abc" loads.
+      await tester.enterText(field, 'abcd');
+      await tester.pump();
+      service.answerPage(
+        'abc',
+        1,
+        [for (var i = 20; i < 40; i++) _product('מוצר $i')],
+      );
+      await flush(tester);
+      expect(service.pagesFor('abc'), [0, 1]);
+
+      await tester.pump(searchDebounce);
+      expect(service.pagesFor('abc'), [0, 1]);
+      expect(service.pagesFor('abcd'), [0]);
+    });
+
+    group('during the pause (AS6)', () {
+      const subtitlePrefix = 'מציג תוצאות עבור';
+      final rows = [for (var i = 0; i < 3; i++) _product('מוצר $i')];
+
+      testWidgets('the previous rows and subtitle give way to the skeleton',
+          (tester) async {
+        final service = _ControlledProductService();
+        await start(tester, service);
+        await search(tester, service, 'abc', 'abc', rows);
+        expect(find.text('מוצר 0'), findsOneWidget);
+        expect(find.textContaining(subtitlePrefix), findsOneWidget);
+
+        await tester.enterText(field, 'abcd');
+        await tester.pump();
+        expect(service.queries, ['', 'abc']);
+        expect(find.byType(SearchLoadingSkeleton), findsOneWidget);
+        expect(find.text('מוצר 0'), findsNothing);
+        expect(find.textContaining(subtitlePrefix), findsNothing);
+
+        await tester.pump(searchDebounce);
+        service.answer('abcd', [_product('מוצר חדש')]);
+        await flush(tester);
+        expect(find.text('מוצר חדש'), findsOneWidget);
+        expect(find.textContaining('"abcd"'), findsOneWidget);
+      });
+
+      testWidgets('an empty result is not reported for the new text',
+          (tester) async {
+        final service = _ControlledProductService();
+        await start(tester, service);
+        await search(tester, service, 'xyz', 'xyz', const []);
+        expect(find.text('לא נמצאו תוצאות'), findsOneWidget);
+
+        await tester.enterText(field, 'xyzw');
+        await tester.pump();
+        expect(find.text('לא נמצאו תוצאות'), findsNothing);
+        expect(find.byType(SearchLoadingSkeleton), findsOneWidget);
+
+        await tester.pump(searchDebounce);
+        service.answer('xyzw', const []);
+        await flush(tester);
+        expect(find.text('לא נמצאו תוצאות'), findsOneWidget);
+      });
+
+      testWidgets('typing back to the shown query brings its rows back '
+          'without a request', (tester) async {
+        final service = _ControlledProductService();
+        await start(tester, service);
+        await search(tester, service, 'abc', 'abc', rows);
+
+        await tester.enterText(field, 'abcd');
+        await tester.pump();
+        await tester.enterText(field, 'abc');
+        await tester.pump();
+        expect(find.byType(SearchLoadingSkeleton), findsNothing);
+        expect(find.text('מוצר 0'), findsOneWidget);
+        expect(find.textContaining('"abc"'), findsOneWidget);
+
+        await tester.pump(searchDebounce);
+        expect(service.queries, ['', 'abc']);
+      });
     });
 
     testWidgets('a typed unknown barcode offers to add the product with that '

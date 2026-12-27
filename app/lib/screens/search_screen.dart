@@ -98,6 +98,12 @@ class _SearchScreenContentState extends State<SearchScreenContent> {
   /// Waits [searchDebounce] after the last change to the field (#701).
   Timer? _debounce;
 
+  /// Whether the field holds text that has not been searched yet because the
+  /// pause after the last keystroke has not ended (#701). The list area then
+  /// shows the loading skeleton (§5.1), so the previous query's rows, results
+  /// subtitle and empty states are never shown as the answer for the new text.
+  bool _awaitingPause = false;
+
   @override
   void initState() {
     super.initState();
@@ -211,6 +217,7 @@ class _SearchScreenContentState extends State<SearchScreenContent> {
   /// failure, offline rows or a full screen.
   void _fillScreen() {
     if (!mounted ||
+        _awaitingPause ||
         _isLoading ||
         _isLoadingMore ||
         !_hasMore ||
@@ -238,6 +245,9 @@ class _SearchScreenContentState extends State<SearchScreenContent> {
   /// (#512). It runs from [_onFieldChanged]'s debounce timer (#701).
   void _onSearchChanged() {
     final query = _searchController.text.trim();
+    // The pause is over: the rows on screen, or the request started below,
+    // belong to the field text from here on.
+    _setAwaitingPause(false);
     if (!_requests.isNewQuery(query)) return;
     // A reveal belongs to one search; a retry of the same query keeps it.
     _showHidden = false;
@@ -246,10 +256,21 @@ class _SearchScreenContentState extends State<SearchScreenContent> {
 
   /// Controller listener: restarts a [searchDebounce] timer on every change,
   /// so [_onSearchChanged] runs once the user pauses typing, not for every
-  /// letter (`active-search-results.md` §7.7, AS6, #701).
+  /// letter (`active-search-results.md` §7.7, AS6, #701). Until then a field
+  /// that differs from the shown query shows the loading skeleton.
   void _onFieldChanged() {
     _debounce?.cancel();
     _debounce = Timer(searchDebounce, _onSearchChanged);
+    _setAwaitingPause(_requests.isNewQuery(_searchController.text.trim()));
+  }
+
+  /// Rebuilds only when [_awaitingPause] flips, not on every keystroke. When
+  /// the pause ends on the shown query (text typed and deleted again), the
+  /// rows come back and may need the next page to fill the screen.
+  void _setAwaitingPause(bool value) {
+    if (value == _awaitingPause) return;
+    setState(() => _awaitingPause = value);
+    if (!value) _scheduleFill();
   }
 
   Future<void> _search(String query) async {
@@ -430,7 +451,9 @@ class _SearchScreenContentState extends State<SearchScreenContent> {
               // Only show the "showing cached results" banner when there are
               // actually cached rows to show; the stale-empty StateView below
               // covers the contradictory empty case on its own.
-              if (_isStaleData && filteredResults.isNotEmpty)
+              if (!_awaitingPause &&
+                  _isStaleData &&
+                  filteredResults.isNotEmpty)
                 Container(
                   width: double.infinity,
                   padding: const EdgeInsets.all(8),
@@ -459,7 +482,9 @@ class _SearchScreenContentState extends State<SearchScreenContent> {
                     ],
                   ),
                 ),
-              if (_isLoading)
+              // During the pause the rows still belong to the previous query;
+              // every state below describes the shown query only (#701).
+              if (_isLoading || _awaitingPause)
                 const Expanded(child: SearchLoadingSkeleton())
               else if (_error != null)
                 Expanded(

@@ -314,6 +314,10 @@ No `Divider` line; whitespace separation matches the Stitch design.
 Per-keystroke search with a 300 ms debounce. `Timer(Duration(milliseconds: 300))`
 in the controller; new keystrokes cancel + restart the timer; only fires when
 the user pauses typing. Implemented in #701 (`app/lib/utils/search_query.dart`).
+While the pause runs on text that differs from the shown query, the list area
+shows the loading skeleton (§5.1), so the previous query's rows, subtitle and
+empty states are never shown for the new text; typing back to the shown query
+brings its rows back without a request.
 
 ### 7.8 File mapping — resolved (impl task)
 The active-search overlay maps to `app/lib/screens/search_screen.dart` (renamed
