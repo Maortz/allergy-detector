@@ -82,4 +82,14 @@ class FakeAccountAuth implements AccountAuth {
     _email = email;
     _changes.add(null);
   }
+
+  /// Notifies listeners without changing the account, as a token refresh
+  /// does (#673).
+  void emitRefresh() => _changes.add(null);
+
+  /// Puts [error] on [accountChanges], as a failed token refresh does (#673).
+  void emitError(Object error) => _changes.addError(error);
+
+  /// Whether anything still listens to [accountChanges] (#673).
+  bool get hasListeners => _changes.hasListener;
 }
