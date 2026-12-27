@@ -7,14 +7,14 @@
 import '../fixtures/e2e_fixture_data.dart';
 
 abstract final class SuiteCData {
-  /// `29904287`: inside the fixture prefix, but no fixture barcode uses it.
+  /// `95204287`: inside the fixture prefix, but no fixture barcode uses it.
   static const String barcodePrefix = '${E2eBarcodes.reservedPrefix}7';
 
-  static const String add01Barcode = '2990428700001';
-  static const String add02Barcode = '2990428700002';
-  static const String add03Barcode = '2990428700003';
-  static const String add04Barcode = '2990428700004';
-  static const String myr01Barcode = '2990428700005';
+  static const String add01Barcode = '9520428700012';
+  static const String add02Barcode = '9520428700029';
+  static const String add03Barcode = '9520428700036';
+  static const String add04Barcode = '9520428700043';
+  static const String myr01Barcode = '9520428700050';
 
   static const List<String> barcodes = [
     add01Barcode,

@@ -6,7 +6,13 @@ void main() {
     test('keys are the report-issue.md §6.3 keys, in spec order', () {
       expect(
         [for (final type in FeedbackType.values) type.key],
-        ['allergens_wrong', 'ingredients_wrong', 'image_mismatch', 'other'],
+        [
+          'allergens_wrong',
+          'ingredients_wrong',
+          'image_mismatch',
+          'other',
+          'product_not_exists',
+        ],
       );
     });
 

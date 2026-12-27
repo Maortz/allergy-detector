@@ -325,6 +325,54 @@ void main() {
       expect((await ScanHistoryService.recentScans()).single.statusFor(
           emptyProfile), AllergenStatus.safe);
     });
+
+    test('a merged product is replaced by its target (#656)', () async {
+      final scannedAt = DateTime.utc(2026, 1, 1, 12);
+      await ScanHistoryService.record(
+        _product('a', verified: true),
+        emptyProfile,
+        now: scannedAt,
+      );
+      server = [
+        const Product(
+          id: 'a',
+          nameHe: 'ישן',
+          isArchived: true,
+          mergedIntoId: 'b',
+        ),
+        _product('b', name: 'חדש', verified: true),
+      ];
+
+      await ScanHistoryService.refresh(fetch);
+
+      final stored = await ScanHistoryService.recentScans();
+      expect(stored.map((e) => e.productId), ['b']);
+      expect(stored.single.nameHe, 'חדש');
+      expect(stored.single.scannedAt, scannedAt);
+    });
+
+    test('a merged entry whose target is already in history appears once '
+        '(#656)', () async {
+      final older = DateTime.utc(2026, 1, 1, 10);
+      final newer = DateTime.utc(2026, 1, 1, 12);
+      await ScanHistoryService.record(_product('b'), emptyProfile, now: older);
+      await ScanHistoryService.record(_product('a'), emptyProfile, now: newer);
+      server = [
+        const Product(
+          id: 'a',
+          nameHe: 'ישן',
+          isArchived: true,
+          mergedIntoId: 'b',
+        ),
+        _product('b', name: 'חדש', verified: true),
+      ];
+
+      await ScanHistoryService.refresh(fetch);
+
+      final stored = await ScanHistoryService.recentScans();
+      expect(stored.map((e) => e.productId), ['b']);
+      expect(stored.single.scannedAt, newer);
+    });
   });
 
   group('ScanHistoryEntry.relativeTime', () {

@@ -18,7 +18,19 @@ List<String> _enumLabels(String sql, String name) {
   return [for (final m in RegExp(r"'(\w+)'").allMatches(body)) m.group(1)!];
 }
 
+const _moderationMigrationPath =
+    '../supabase/migrations/20261225180000_add_moderation_functions.sql';
+
 final _appKeys = [for (final type in FeedbackType.values) type.key];
+
+/// The labels the #509 migration created. That migration is history: later
+/// labels come from later migrations (#656).
+const _keys509 = [
+  'allergens_wrong',
+  'ingredients_wrong',
+  'image_mismatch',
+  'other',
+];
 
 void main() {
   group('feedback_type labels (#509)', () {
@@ -31,10 +43,22 @@ void main() {
 
     test('the #509 migration builds the new type from the FeedbackType keys',
         () {
+      expect(_appKeys.sublist(0, 4), _keys509);
       expect(
         _enumLabels(
             File(_migrationPath).readAsStringSync(), 'feedback_type_new'),
-        _appKeys,
+        _keys509,
+      );
+    });
+
+    test('the #656 migration adds the remaining FeedbackType keys', () {
+      expect(_appKeys.sublist(4), ['product_not_exists']);
+      expect(
+        File(_moderationMigrationPath).readAsStringSync(),
+        contains(
+          "alter type public.feedback_type add value if not exists "
+          "'product_not_exists';",
+        ),
       );
     });
 

@@ -4,6 +4,87 @@
 All admin moderation for the MVP is done through the Supabase Dashboard at:
 https://app.supabase.com/project/fxtdpzdzdiseabxteokd
 
+Product and founder changes go through the moderation command below (issue #656), not through the Table Editor.
+
+## Moderation commands (`scripts/moderate.dart`)
+
+Run from the repo root:
+
+```bash
+export SUPABASE_URL=https://<project>.supabase.co
+export SUPABASE_SERVICE_ROLE_KEY=...   # Project Settings > API, service_role
+dart scripts/moderate.dart open-work
+dart scripts/moderate.dart remove <product-id>                                 # dry run
+dart scripts/moderate.dart remove <product-id> --note "<why>" --apply          # the change
+```
+
+- **Keys:** set `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` in the shell, from the dashboard (Project Settings > API). Never put them in a file in the repo. The tool never prints the key. `SUPABASE_URL` must be `https://...`; plain `http` is accepted only for a local stack (`http://127.0.0.1:<port>` or `http://localhost:<port>`).
+- **Dry run first:** every command except `open-work` is a dry run until `--apply`. The database checks the command and answers with the change it would make; nothing is written. Read it, then run the same command again with `--apply`.
+- **Safe to re-run:** running an applied command again changes nothing and says "Nothing to change".
+- **`--note <text>`** is stored with the product revision (for example a recall link).
+- **Exit codes:** 0 ok, help or dry run; 1 the server refused or a request failed (the message says why, e.g. `restore refused (HTTP 400, 22023): unknown allergen(s): Mustrad`); 2 usage or configuration error.
+- The commands call `admin_*` database functions (`supabase/migrations/20261225180000_add_moderation_functions.sql`) that only the service role can run.
+
+| Command | What it does |
+|---|---|
+| `founder grant <email>` | Makes the account a founder: founder mark and +500 reputation |
+| `founder revoke <email>` | Undoes a grant: founder mark off, -500 reputation (never below 0) |
+| `merge <duplicate-id> <keep-id>` | Merges a duplicate into the product you keep |
+| `remove <product-id>` | Hides a product from search and scan; it is never shown as checked |
+| `restore <product-id> [--contains <allergen>[,...]]` | Brings a removed product back, unchecked; `--contains` adds allergens as "contains" |
+| `discontinue <product-id>` / `undiscontinue <product-id>` | Marks a product as no longer made, or clears the mark |
+| `revert <revision-id>` | Puts back the values an accepted correction replaced |
+| `open-work [--limit <n>]` | Lists the open work (1-500 items, default 100) |
+
+### Founders
+- `founder grant <email>`: sets the founder mark and adds 500 reputation (a new account goes from 0 to 500, design 4.3). The account must have signed in with that email at least once.
+- `founder revoke <email>`: the exact undo, removes the mark and 500 reputation (never below 0).
+
+### Open work
+`open-work` lists, oldest first within each group:
+1. **credible allergen correction:** a pending allergen correction proposed by a trusted account or supported by two registered accounts. Next step: founders vote on it in the app.
+2. **reported as not existing:** a `feedback_reports` row of type `product_not_exists` (filed by the correction flow, #652). Next step: check it, then `remove` the product.
+3. **allergen report:** an unresolved `allergens_wrong` report. Next step: a founder files a correction in the app; then set `resolved = true` on the report in the Table Editor.
+
+A removed product is marked `REMOVED` in the list.
+
+### Merge duplicates
+1. Compare the two products' label photos first: they must be the same product.
+2. `merge <duplicate-id> <keep-id>`, check the dry run, then `--apply`.
+- The kept product stays as it is. The duplicate is archived with `merged_into` pointing at the kept one.
+- The barcode moves to the kept product only if it has none.
+- Favorites move to the kept product; favorites and scan history in the app lead to it.
+- The duplicate's pending revisions are closed (an archived product takes no votes).
+- Refused when the kept product is itself removed or merged (restore it, or merge into its target).
+
+### Remove and restore
+- `remove <product-id>`: the product is hidden from search and barcode scan (also through the barcode of a duplicate merged into it), is never shown as checked (green) anywhere, and its page says "המוצר הוסר מהמאגר" when it is opened from a favorite or the scan history. Red and orange warnings still show.
+- `restore <product-id>`: the product comes back **unchecked**. If it was checked before it was removed, a re-check is opened: two trusted confirmations in the app make it checked again.
+- `restore <product-id> --contains <allergen>[,...]`: also adds those allergens as "contains" (catalog id, English or Hebrew name). It can only add warnings, never remove one. An unknown name changes nothing.
+
+### Discontinued
+`discontinue <product-id>` marks a product the manufacturer stopped making. It is still found in search and scan, and its page says "המוצר הופסק". `undiscontinue` clears the mark.
+
+### Revert an accepted correction
+1. Find the revision id: Table Editor > `product_revisions`, filter `product_id = <the product>` and `state = accepted`.
+2. `revert <revision-id>`, check the dry run, then `--apply`.
+- The product goes back to the values the correction replaced, recorded as a new accepted revision.
+- The product becomes unchecked and gets a re-check: the old values may never have been checked.
+- Refused when a later accepted revision changed the same fields: revert that one first.
+
+### Recall for an undeclared allergen
+1. Find the product by its barcode.
+2. If two trusted people can act now: one files the allergen correction in the app and the other confirms it. The product turns red for that allergen.
+3. Otherwise, at once: `remove <product-id> --note "<recall link>" --apply`. Until a correction is confirmed the product would show grey, not red, so it is hidden instead.
+4. When the correction can be confirmed: `restore <product-id> --contains <allergen> --note "<recall link>" --apply`. The product returns red for that allergen and grey (not checked) otherwise.
+5. Founders then confirm the re-check (and any pending correction) in the app to make it checked again.
+
+### Product history
+Every action leaves a row in `product_revisions`:
+- `kind = 'moderation'`, `state = 'accepted'`, `reasons` = the action (`remove`, `restore`, `discontinue`, `undiscontinue`, `merge` on the duplicate, `merge_target` on the kept product when the barcode moved), `note` = the `--note` text.
+- A revert is `kind = 'edit'` with `reasons = {revert, revert:<revision id>}`.
+- A re-check is a pending `edit` with empty `changes` and `reasons = {recheck}`.
+
 ## Feedback Triage
 
 ### Viewing Feedback Reports
@@ -18,7 +99,7 @@ Access: `feedback_reports` has row level security (issue #607). The app can file
 2. Review the `type`, `message`, and associated `product_id`
    - If `image_path` is set, the reporter attached a photo (see [Report Images](#report-images))
 3. If the report is valid:
-   - Update the product data as needed (allergens, name, brand, etc.) in `products` or `product_allergens`
+   - Fix the product through a correction in the app (a founder proposes it, two trusted accounts confirm it), or with the [moderation commands](#moderation-commands-scriptsmoderatedart) (`remove`, `merge`, `discontinue`, `revert`). Do not edit `products` or `product_allergens` by hand: it skips the checks and leaves no revision.
    - Set `resolved = true` on the report
 4. If the report is invalid/spam:
    - Set `resolved = true` without making data changes
@@ -26,10 +107,11 @@ Access: `feedback_reports` has row level security (issue #607). The app can file
 ### Report Types
 | Type | Hebrew | Action |
 |------|--------|--------|
-| `allergens_wrong` | אלרגנים שגויים | Add, remove or replace allergens in `product_allergens` |
-| `ingredients_wrong` | רכיבים לא נכונים | Fix the product's `ingredients` (or name, barcode, brand if the report is about them) |
-| `image_mismatch` | תמונה לא תואמת | Replace the product's `image_url` |
+| `allergens_wrong` | אלרגנים שגויים | A founder files an allergen correction in the app |
+| `ingredients_wrong` | רכיבים לא נכונים | A founder files a correction of the ingredients (or name, barcode, brand if the report is about them) |
+| `image_mismatch` | תמונה לא תואמת | A founder files a correction of the image |
 | `other` | אחר | Review manually |
+| `product_not_exists` | המוצר לא קיים | Check it, then `remove` the product (filed by the correction flow, #652; not offered by the report screen) |
 
 Reports filed before issue #509 were converted by `supabase/migrations/20261221000000_replace_feedback_type_values.sql`: `allergen_missing` and `allergen_wrong` became `allergens_wrong`, and `product_info_wrong` became `ingredients_wrong`.
 
@@ -55,7 +137,7 @@ A photo attached to a report (issue #582) is stored in the private Storage bucke
 ## Product Management
 
 ### Archiving a Product
-Set `is_archived = true` on the product row. Archived products are hidden from user search but never deleted.
+Use `dart scripts/moderate.dart remove <product-id>` (see [Remove and restore](#remove-and-restore)). Do not set `is_archived` by hand: the command also ends the checked state and records a revision. Archived products are hidden from search and scan but never deleted.
 
 ### Adding a New Product
 1. Insert into `brands` first if the brand does not exist. Brand names are unique: `lower(btrim(name_he))` has a unique index (`brands_name_he_unique_idx`, #505), so `אסם`, `אסם ` and `Asem`/`asem` are the same name and the second insert fails with `23505`. Reuse the existing row (a contributor's unverified copy of a name is the same row, not a second one). Applying the migration `20261224000000_add_brands_name_he_unique_index.sql` to a database that already holds duplicates stops with an error that lists them; merge each group by hand first (repoint `products.brand_id` to the row you keep, then delete the others).

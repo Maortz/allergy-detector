@@ -16,6 +16,15 @@ class Product {
   /// never render Safe (#640, `UserProfile.verdictFor`).
   final bool verified;
 
+  /// `products.is_discontinued`: the manufacturer stopped making it. It is
+  /// still found, and the product page says so (#656).
+  final bool isDiscontinued;
+
+  /// `products.merged_into`: an admin merged this duplicate into that
+  /// product, so lookups lead to it (#656). Null for a product that was not
+  /// merged.
+  final String? mergedIntoId;
+
   const Product({
     required this.id,
     required this.nameHe,
@@ -29,6 +38,8 @@ class Product {
     this.isArchived = false,
     this.allergenIds,
     this.verified = false,
+    this.isDiscontinued = false,
+    this.mergedIntoId,
   });
 
   /// Maps a `products` row as `select('*, brands(name_he)')`
@@ -38,11 +49,15 @@ class Product {
   /// Allergens live in the separate `product_allergens` table, so the caller
   /// passes what it fetched: [allergens] (with severities) and/or the legacy
   /// [allergenIds].
+  ///
+  /// An archived (removed or merged) product is never treated as checked, so
+  /// no stale stored green can survive (#656).
   factory Product.fromJson(
     Map<String, dynamic> json, {
     List<ProductAllergen> allergens = const [],
     List<String>? allergenIds,
   }) {
+    final isArchived = json['is_archived'] as bool? ?? false;
     return Product(
       id: json['id'] as String,
       nameHe: json['name_he'] as String,
@@ -52,10 +67,12 @@ class Product {
       imageUrl: json['image_url'] as String?,
       ingredients: json['ingredients'] as String?,
       isKosher: json['is_kosher'] as bool? ?? false,
-      isArchived: json['is_archived'] as bool? ?? false,
+      isArchived: isArchived,
       allergens: allergens,
       allergenIds: allergenIds,
-      verified: json['verified'] as bool? ?? false,
+      verified: (json['verified'] as bool? ?? false) && !isArchived,
+      isDiscontinued: json['is_discontinued'] as bool? ?? false,
+      mergedIntoId: json['merged_into'] as String?,
     );
   }
 
