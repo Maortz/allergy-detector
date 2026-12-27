@@ -117,6 +117,23 @@ void main() {
     );
   });
 
+  group('logoutKeepsProfile (#674)', () {
+    test('no account does not keep the profile', () {
+      expect(logoutKeepsProfile(null), isFalse);
+    });
+
+    test('a guest does not keep the profile', () {
+      expect(logoutKeepsProfile(FakeAccountAuth()), isFalse);
+    });
+
+    test('a registered account keeps the profile', () {
+      expect(
+        logoutKeepsProfile(FakeAccountAuth(registeredEmail: 'dana@example.com')),
+        isTrue,
+      );
+    });
+  });
+
   test('CodeRequest compares by value', () {
     expect(
       const CodeRequest(email: 'a@b.co', route: CodeRoute.upgradeGuest),
