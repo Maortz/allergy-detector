@@ -141,6 +141,61 @@ grant update (verified) on products to anon, authenticated;
 create policy "product_allergens_public_read" on product_allergens
   for select using (true);
 
+-- Product barcodes (issue #679): canonical_barcode and is_in_store_barcode decide what a product barcode is; add_product_with_allergens and propose_product_correction refuse anything else (BC001 invalid, BC002 in-store).
+-- Migration: supabase/migrations/20261225150000_validate_product_barcodes.sql (issue #679).
+create or replace function public.canonical_barcode(p_barcode text)
+returns text
+language plpgsql
+immutable
+set search_path = ''
+as $$
+declare
+  v_code text := btrim(p_barcode);
+  v_len integer;
+  v_sum integer := 0;
+  i integer;
+begin
+  if v_code is null or v_code !~ '^[0-9]+$' then
+    return null;
+  end if;
+  v_len := length(v_code);
+  if v_len not in (8, 12, 13, 14) then
+    return null;
+  end if;
+  -- GS1 check digit: from the digit left of the check digit, weights 3, 1, 3, ...
+  for i in 1 .. v_len - 1 loop
+    v_sum := v_sum
+      + substr(v_code, v_len - i, 1)::integer * case when i % 2 = 1 then 3 else 1 end;
+  end loop;
+  if (10 - v_sum % 10) % 10 <> substr(v_code, v_len, 1)::integer then
+    return null;
+  end if;
+  if v_len = 12 then
+    return '0' || v_code;
+  end if;
+  if v_len = 14 and left(v_code, 1) = '0' then
+    return substr(v_code, 2);
+  end if;
+  return v_code;
+end;
+$$;
+
+create or replace function public.is_in_store_barcode(p_canonical text)
+returns boolean
+language sql
+immutable
+set search_path = ''
+as $$
+  select coalesce(
+    length(p_canonical) = 13
+      and (left(p_canonical, 1) = '2' or left(p_canonical, 2) in ('02', '04')),
+    false
+  );
+$$;
+
+revoke execute on function public.canonical_barcode(text) from public, anon, authenticated;
+revoke execute on function public.is_in_store_barcode(text) from public, anon, authenticated;
+
 -- Atomically insert a product and its allergen rows (issue #45).
 --
 -- A plpgsql function body runs inside a single implicit transaction, so the
@@ -172,6 +227,8 @@ create policy "product_allergens_public_read" on product_allergens
 -- confirmation. The product starts unchecked. The revision functions are at
 -- the end of this file.
 -- Migration: supabase/migrations/20261225140000_add_verification_functions.sql (issue #646).
+-- Barcode validation (issue #679): the barcode is stored canonical; an invalid one is refused with BC001 and an in-store code with BC002.
+-- Migration: supabase/migrations/20261225150000_validate_product_barcodes.sql (issue #679).
 create or replace function public.add_product_with_allergens(
   p_name_he text,
   p_barcode text default null,
@@ -207,6 +264,7 @@ declare
   new_product_id uuid;
   new_revision_id uuid;
   caller_id uuid := auth.uid();
+  v_barcode text := nullif(btrim(p_barcode), '');
 begin
   -- The review row is attributed to the caller (#506): without a session
   -- there is no one to attribute it to, so refuse before writing anything.
@@ -216,12 +274,30 @@ begin
             hint = 'Sign in (anonymously) before adding a product.';
   end if;
 
+  -- Only a real product barcode is stored, in its canonical form (#679): a
+  -- UPC-A and the same number with a leading zero are one product. A blank
+  -- barcode is no barcode. A shop's in-store code names no product: another
+  -- shop can use the same number for a different one.
+  if v_barcode is not null then
+    v_barcode := public.canonical_barcode(v_barcode);
+    if v_barcode is null then
+      raise exception 'the barcode is not a valid product barcode'
+        using errcode = 'BC001',
+              hint = '8, 12, 13 or 14 digits with a correct GS1 check digit.';
+    end if;
+    if public.is_in_store_barcode(v_barcode) then
+      raise exception 'the barcode is an in-store code'
+        using errcode = 'BC002',
+              hint = 'Shops print these on weighed goods; another shop can use the same number.';
+    end if;
+  end if;
+
   insert into public.products (
     name_he, barcode, brand_id, category, ingredients, is_kosher, image_url,
     label_photo_path, country_of_manufacture, manufacturer_name, importer_name
   )
   values (
-    p_name_he, p_barcode, p_brand_id, p_category, p_ingredients, p_is_kosher, p_image_url,
+    p_name_he, v_barcode, p_brand_id, p_category, p_ingredients, p_is_kosher, p_image_url,
     p_label_photo_path, p_country_of_manufacture, p_manufacturer_name, p_importer_name
   )
   returning products.id into new_product_id;
@@ -243,7 +319,7 @@ begin
     'create',
     jsonb_strip_nulls(jsonb_build_object(
       'name_he', p_name_he,
-      'barcode', p_barcode,
+      'barcode', v_barcode,
       'brand_id', p_brand_id,
       'category', p_category,
       'ingredients', p_ingredients,
@@ -1378,6 +1454,7 @@ declare
   v_value jsonb;
   v_changes jsonb;
   v_revision_id uuid;
+  v_barcode text;
 begin
   if caller_id is null then
     raise exception 'propose_product_correction requires a signed-in session'
@@ -1437,6 +1514,22 @@ begin
       raise exception 'unknown product field %', v_key using errcode = '22023';
     end if;
   end loop;
+
+  -- A new barcode must be a real product barcode and is compared and stored
+  -- in its canonical form (#679), so a UPC-A equal to the current barcode is
+  -- no change. A blank or null barcode is left to the removal check below.
+  if nullif(btrim(p_changes ->> 'barcode'), '') is not null then
+    v_barcode := public.canonical_barcode(p_changes ->> 'barcode');
+    if v_barcode is null then
+      raise exception 'the barcode is not a valid product barcode'
+        using errcode = 'BC001';
+    end if;
+    if public.is_in_store_barcode(v_barcode) then
+      raise exception 'the barcode is an in-store code'
+        using errcode = 'BC002';
+    end if;
+    p_changes := jsonb_set(p_changes, '{barcode}', to_jsonb(v_barcode));
+  end if;
 
   -- Keep only the fields that change.
   select coalesce(jsonb_object_agg(e.key, e.value), '{}'::jsonb)
