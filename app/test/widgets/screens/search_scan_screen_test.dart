@@ -53,6 +53,21 @@ class _FakeProductService extends ProductService {
   String? lastBarcode;
   int calls = 0;
 
+  /// What [isRemovedBarcode] answers (#713).
+  bool removed = false;
+
+  /// When non-null, [isRemovedBarcode] throws it (#713).
+  Object? removedError;
+  final List<String> removedChecks = [];
+
+  @override
+  Future<bool> isRemovedBarcode(String barcode) async {
+    removedChecks.add(barcode);
+    final error = removedError;
+    if (error != null) throw error;
+    return removed;
+  }
+
   @override
   Future<Product?> searchProduct(String barcode) async {
     calls++;
@@ -743,8 +758,9 @@ void main() {
 
       testWidgets('not found shows the sheet with the barcode, not a SnackBar',
           (tester) async {
+        final service = _FakeProductService();
         await tester.pumpWidget(createWidgetUnderTest(
-          productService: _FakeProductService(),
+          productService: service,
           onAddProduct: (_) async {},
         ));
 
@@ -756,6 +772,7 @@ void main() {
         expect(find.text(unknown), findsOneWidget);
         expect(find.text(BarcodeNotFoundSheet.addProductLabel), findsOneWidget);
         expect(find.text(BarcodeNotFoundSheet.scanAgainLabel), findsOneWidget);
+        expect(service.removedChecks, [unknown]);
         expect(find.byType(SnackBar), findsNothing);
       });
 
@@ -791,6 +808,49 @@ void main() {
 
         expect(service.lastBarcode, '0042100005264');
         expect(find.text('0042100005264'), findsOneWidget);
+      });
+
+      testWidgets(
+          'a removed product\'s barcode opens the removed sheet without the '
+          'add action (#713)', (tester) async {
+        final service = _FakeProductService()..removed = true;
+        var added = 0;
+        await tester.pumpWidget(createWidgetUnderTest(
+          productService: service,
+          onAddProduct: (_) async => added++,
+        ));
+
+        unawaited(stateOf(tester).handleBarcodeScan(capture(unknown)));
+        await pumpSheet(tester);
+
+        expect(service.removedChecks, [unknown]);
+        expect(find.text(BarcodeNotFoundSheet.removedTitle), findsOneWidget);
+        expect(find.text(BarcodeNotFoundSheet.removedBody), findsOneWidget);
+        expect(find.text(unknown), findsOneWidget);
+        expect(find.text(BarcodeNotFoundSheet.title), findsNothing);
+        expect(find.text(BarcodeNotFoundSheet.addProductLabel), findsNothing);
+
+        await tester.tap(find.text(BarcodeNotFoundSheet.scanAgainLabel));
+        await pumpSheet(tester);
+        expect(find.byType(BarcodeNotFoundSheet), findsNothing);
+        expect(added, 0);
+      });
+
+      testWidgets(
+          'a failed removed check shows the lookup error, not the not-found '
+          'sheet (#713)', (tester) async {
+        final service = _FakeProductService()
+          ..removedError = Exception('offline');
+        await tester.pumpWidget(createWidgetUnderTest(
+          productService: service,
+          onAddProduct: (_) async {},
+        ));
+
+        await stateOf(tester).handleBarcodeScan(capture(unknown));
+        await pumpSheet(tester);
+
+        expect(find.byType(BarcodeNotFoundSheet), findsNothing);
+        expect(find.text('שגיאה בחיפוש מוצר'), findsOneWidget);
       });
 
       testWidgets(

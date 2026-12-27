@@ -184,6 +184,7 @@ class SearchScanScreenState extends State<SearchScanScreen>
     // The closure keeps the Supabase client lazy (see _productService).
     _barcodeLookup = BarcodeLookup(
       fetch: (code) => _resolvedProductService.searchProduct(code),
+      isRemoved: (code) => _resolvedProductService.isRemovedBarcode(code),
     );
 
     _laserController = AnimationController(
@@ -330,6 +331,16 @@ class SearchScanScreenState extends State<SearchScanScreen>
                 allergenCatalog: widget.allergens,
               ),
             ),
+          );
+        case BarcodeRemoved():
+          // The barcode is taken by a removed product (#713): adding it
+          // again would only fail on the unique barcode at the last step.
+          await showBarcodeNotFoundSheet(
+            context,
+            barcode: barcode,
+            canAddProduct: false,
+            heading: BarcodeNotFoundSheet.removedTitle,
+            message: BarcodeNotFoundSheet.removedBody,
           );
         case BarcodeNotFound():
           await _offerToAddProduct(barcode);

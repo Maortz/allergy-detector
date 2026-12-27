@@ -52,6 +52,9 @@ class GoldenProductService extends ProductService {
   Future<Product?> searchProduct(String barcode) async => null;
 
   @override
+  Future<bool> isRemovedBarcode(String barcode) async => false;
+
+  @override
   Future<Product> addProduct({
     required String nameHe,
     String? brandName,

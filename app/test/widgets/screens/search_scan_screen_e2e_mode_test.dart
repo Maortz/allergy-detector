@@ -34,6 +34,9 @@ class _FakeProductService extends ProductService {
     lastBarcode = barcode;
     return product;
   }
+
+  @override
+  Future<bool> isRemovedBarcode(String barcode) async => false;
 }
 
 Widget host(AppServices? s, {ProductService? ps}) {
