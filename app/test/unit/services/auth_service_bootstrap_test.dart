@@ -65,20 +65,10 @@ void main() {
       expect(httpB.signUps, 1);
     });
 
-    testWidgets('a sign-in that never answers times out and the next write '
-        'retries', (tester) async {
+    testWidgets('a caller times out, and a late answer still makes one guest',
+        (tester) async {
       final stub = HeldSignUpClient();
-      // Not heldSignUpSupabase: its tear-down dispose awaits a real isolate,
-      // which never finishes under testWidgets' fake clock.
-      final client = SupabaseClient(
-        'http://localhost',
-        'anon-key',
-        httpClient: stub,
-        authOptions: const AuthClientOptions(
-          autoRefreshToken: false,
-          authFlowType: AuthFlowType.implicit,
-        ),
-      );
+      final client = _fakeClockSupabase(stub);
       Object? error;
       AuthService(client).ensureSession().then<void>(
         (_) {},
@@ -97,7 +87,37 @@ void main() {
       expect(error, isA<TimeoutException>());
       expect(client.auth.currentSession, isNull);
 
-      // The timed-out sign-in is no longer shared: the next write starts anew.
+      // The request is still running: the next write joins it instead of
+      // sending a second sign-up, and gets the late answer.
+      String? retriedUserId;
+      AuthService(client)
+          .ensureSession()
+          .then((user) => retriedUserId = user.id);
+      await tester.pump();
+      expect(stub.signUps, 1);
+      stub.release();
+      await tester.pump();
+      expect(retriedUserId, 'anon-user-1');
+      expect(client.auth.currentUser?.id, 'anon-user-1');
+      expect(stub.signUps, 1);
+    });
+
+    testWidgets('a sign-in that never answers is abandoned and the next write '
+        'retries', (tester) async {
+      final stub = HeldSignUpClient();
+      final client = _fakeClockSupabase(stub);
+      AuthService(client).ensureSession().ignore();
+      await tester.pump();
+      expect(stub.signUps, 1);
+
+      await tester.pump(
+        AuthService.signInAbandonAfter - const Duration(seconds: 1),
+      );
+      AuthService(client).ensureSession().ignore();
+      await tester.pump();
+      expect(stub.signUps, 1, reason: 'still shared before the bound');
+
+      await tester.pump(const Duration(seconds: 2));
       String? retriedUserId;
       AuthService(client)
           .ensureSession()
@@ -110,3 +130,16 @@ void main() {
     });
   });
 }
+
+/// A [SupabaseClient] on [stub] for testWidgets' fake clock. Not
+/// heldSignUpSupabase: its tear-down dispose awaits a real isolate, which
+/// never finishes under the fake clock.
+SupabaseClient _fakeClockSupabase(HeldSignUpClient stub) => SupabaseClient(
+      'http://localhost',
+      'anon-key',
+      httpClient: stub,
+      authOptions: const AuthClientOptions(
+        autoRefreshToken: false,
+        authFlowType: AuthFlowType.implicit,
+      ),
+    );

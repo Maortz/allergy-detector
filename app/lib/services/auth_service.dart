@@ -71,7 +71,7 @@ enum AuthSessionState { authenticated, anonymous, signedOut }
 /// ```
 ///
 /// [ensureSession] is idempotent (a no-op when a session exists) and clears its
-/// memoized in-flight future on failure, so this pre-flight naturally recovers
+/// shared in-flight sign-in on failure, so this pre-flight naturally recovers
 /// from a failed startup bootstrap. If it still cannot establish a session it
 /// throws — let that propagate so the write is aborted and the caller can keep
 /// the item for retry rather than silently writing without a session.
@@ -81,20 +81,29 @@ class AuthService implements AccountAuth {
 
   final SupabaseClient _client;
 
-  /// In-flight anonymous sign-in per auth client, shared by every
+  /// In-flight anonymous sign-in request per auth client, shared by every
   /// [AuthService] on that client. Screens build their own instances, so a
   /// write during the start-up sign-in must join it rather than create a
-  /// second guest (#702). Cleared once the request settles so a later call can
-  /// retry if it failed.
+  /// second guest (#702). Holds the raw request, not a caller's timed-out
+  /// wait: it is cleared only when the request itself settles (so a later
+  /// call can retry after a failure) or after [signInAbandonAfter].
   static final Expando<Future<User>> _signInsInFlight =
       Expando<Future<User>>('anonymous sign-in in flight');
 
-  /// How long one anonymous sign-in may take before it fails with a
-  /// [TimeoutException] (#702). Without a bound, a request that never answers
-  /// stays shared in [_signInsInFlight] and every later write's pre-flight
-  /// waits on it forever; with it, the shared future fails, is cleared, and
-  /// the next write retries. Matches the catalog's per-attempt timeout.
+  /// How long one caller of [ensureSession] waits for the sign-in before it
+  /// fails with a [TimeoutException] (#702), so a write's pre-flight never
+  /// waits forever. The timeout ends only that caller's wait: the request
+  /// stays shared, and the next caller joins it with a fresh wait instead of
+  /// starting a second sign-up (two guests for one install). Matches the
+  /// catalog's per-attempt timeout.
   static const Duration signInTimeout = Duration(seconds: 15);
+
+  /// How long a sign-in request that has not answered stays shared (#702).
+  /// After this the request is treated as dead (a connection that will never
+  /// answer) and the next caller starts a fresh sign-up, so the app recovers
+  /// once the network is back. `.timeout` cannot cancel the HTTP request: if
+  /// an abandoned request still answers later, gotrue stores that session.
+  static const Duration signInAbandonAfter = Duration(minutes: 2);
 
   GoTrueClient get _auth => _client.auth;
 
@@ -205,18 +214,38 @@ class AuthService implements AccountAuth {
   ///
   /// Concurrent calls share one sign-in per auth client, across [AuthService]
   /// instances (#702): the first caller starts it, the rest await the same
-  /// future, avoiding duplicate anonymous sign-in attempts. A sign-in that has
-  /// not answered after [signInTimeout] fails with a [TimeoutException]. The
-  /// memoized future is cleared once it settles (success, error or timeout),
-  /// so a later call can retry after a failure.
+  /// request, avoiding duplicate anonymous sign-ins. Each caller fails with a
+  /// [TimeoutException] if the sign-in has not answered within
+  /// [signInTimeout]; the request itself stays shared, so a caller after a
+  /// timeout joins it rather than creating a second guest. The shared request
+  /// is cleared once it settles (success or error), so a later call can retry
+  /// after a failure, or after [signInAbandonAfter] if it never answers.
   Future<User> ensureSession() {
     final existing = _auth.currentSession;
     if (existing != null) return Future.value(existing.user);
 
     final auth = _auth;
-    return _signInsInFlight[auth] ??= _signInAnonymously()
-        .timeout(signInTimeout)
-        .whenComplete(() => _signInsInFlight[auth] = null);
+    final signIn = _signInsInFlight[auth] ?? _startSharedSignIn(auth);
+    return signIn.timeout(signInTimeout);
+  }
+
+  /// Starts the anonymous sign-in on [auth] and shares it in
+  /// [_signInsInFlight] until it settles or [signInAbandonAfter] passes.
+  Future<User> _startSharedSignIn(GoTrueClient auth) {
+    final signIn = _signInAnonymously();
+    _signInsInFlight[auth] = signIn;
+    void unshare() {
+      if (identical(_signInsInFlight[auth], signIn)) {
+        _signInsInFlight[auth] = null;
+      }
+    }
+
+    final abandon = Timer(signInAbandonAfter, unshare);
+    signIn.whenComplete(() {
+      abandon.cancel();
+      unshare();
+    }).ignore();
+    return signIn;
   }
 
   /// Creates the guest session in the background. Started by `startApp`
