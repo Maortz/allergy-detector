@@ -25,6 +25,7 @@ import 'package:app/services/search_cache.dart';
 import 'package:app/services/scanner_service.dart';
 import 'package:app/theme/app_colors.dart';
 import 'package:app/theme/app_theme.dart';
+import 'package:app/utils/gtin.dart';
 import 'package:app/widgets/barcode_not_found_sheet.dart';
 import '../../helpers/fake_scanner_controller.dart';
 import '../../helpers/test_fixtures.dart';
@@ -387,7 +388,7 @@ void main() {
           productService: productService,
         ));
         controller.analyzeResult = const BarcodeCapture(
-          barcodes: [Barcode(rawValue: '7290000000001')],
+          barcodes: [Barcode(rawValue: '7290000000015')],
         );
 
         await tester.tap(find.byTooltip('סריקה מתמונה'));
@@ -395,9 +396,9 @@ void main() {
         await tester.pump(const Duration(milliseconds: 100));
 
         expect(controller.analyzedPath, 'gallery/barcode.jpg');
-        expect(productService.lastBarcode, '7290000000001');
+        expect(productService.lastBarcode, '7290000000015');
         expect(find.byType(BarcodeNotFoundSheet), findsOneWidget);
-        expect(find.text('7290000000001'), findsOneWidget);
+        expect(find.text('7290000000015'), findsOneWidget);
       });
 
       testWidgets('a gallery image without a barcode shows a toast (SS4)',
@@ -664,6 +665,9 @@ void main() {
           (tester) async {
         final product = TestFixtures.sampleProduct;
         final productService = _FakeProductService(product: product);
+        // The fixture product's own barcode is not a valid GTIN (#679); the
+        // fake returns the product for any lookup.
+        const scanned = '7290123456782';
 
         await tester.pumpWidget(
           createWidgetUnderTest(productService: productService),
@@ -681,8 +685,8 @@ void main() {
         // AnimationController repeats forever and would time out (see CLAUDE.md).
         unawaited(
           state.handleBarcodeScan(
-            BarcodeCapture(
-              barcodes: [Barcode(rawValue: product.barcode)],
+            const BarcodeCapture(
+              barcodes: [Barcode(rawValue: scanned)],
             ),
           ),
         );
@@ -697,7 +701,7 @@ void main() {
         expect(history, hasLength(1));
         expect(history.single.productId, product.id);
         expect(history.single.statusFor(testProfile), testProfile.statusFor(product));
-        expect(productService.lastBarcode, product.barcode);
+        expect(productService.lastBarcode, scanned);
       });
 
       testWidgets('a barcode that resolves to no product records nothing',
@@ -728,7 +732,7 @@ void main() {
     group('barcode not found (#643)', () {
       setUp(() => SharedPreferences.setMockInitialValues({}));
 
-      const unknown = '7290000000099';
+      const unknown = '7290000000091';
       BarcodeCapture capture(String code) =>
           BarcodeCapture(barcodes: [Barcode(rawValue: code)]);
       // skipOffstage: a pushed wizard route leaves the Scan screen offstage.
@@ -753,6 +757,66 @@ void main() {
         expect(find.text(BarcodeNotFoundSheet.addProductLabel), findsOneWidget);
         expect(find.text(BarcodeNotFoundSheet.scanAgainLabel), findsOneWidget);
         expect(find.byType(SnackBar), findsNothing);
+      });
+
+      testWidgets(
+          'a QR code or a mistyped number is ignored: no lookup, no sheet '
+          '(#679)', (tester) async {
+        final service = _FakeProductService();
+        await tester.pumpWidget(createWidgetUnderTest(
+          productService: service,
+          onAddProduct: (_) async {},
+        ));
+
+        await stateOf(tester)
+            .handleBarcodeScan(capture('https://example.com/promo?id=1'));
+        await stateOf(tester).handleBarcodeScan(capture('7290000066319'));
+        await pumpSheet(tester);
+
+        expect(service.calls, 0);
+        expect(find.byType(BarcodeNotFoundSheet), findsNothing);
+        expect(find.byType(SnackBar), findsNothing);
+      });
+
+      testWidgets('a UPC-A is looked up in its 13-digit form (#679)',
+          (tester) async {
+        final service = _FakeProductService();
+        await tester.pumpWidget(createWidgetUnderTest(
+          productService: service,
+          onAddProduct: (_) async {},
+        ));
+
+        unawaited(stateOf(tester).handleBarcodeScan(capture('042100005264')));
+        await pumpSheet(tester);
+
+        expect(service.lastBarcode, '0042100005264');
+        expect(find.text('0042100005264'), findsOneWidget);
+      });
+
+      testWidgets(
+          'an in-store code is not looked up and the sheet explains it '
+          'without the add action (#679)', (tester) async {
+        final service = _FakeProductService();
+        await tester.pumpWidget(createWidgetUnderTest(
+          productService: service,
+          onAddProduct: (_) async {},
+        ));
+
+        // Completes only when the sheet closes, like the other sheet tests.
+        unawaited(stateOf(tester).handleBarcodeScan(capture('2900000123458')));
+        await pumpSheet(tester);
+
+        expect(service.calls, 0);
+        expect(find.text(BarcodeProblem.inStore.message), findsOneWidget);
+        expect(find.text(BarcodeNotFoundSheet.addProductLabel), findsNothing);
+        expect(find.text(BarcodeNotFoundSheet.scanAgainLabel), findsOneWidget);
+
+        await tester.tap(find.text(BarcodeNotFoundSheet.scanAgainLabel));
+        await pumpSheet(tester);
+
+        unawaited(stateOf(tester).handleBarcodeScan(capture('7290000000091')));
+        await pumpSheet(tester);
+        expect(service.calls, 1);
       });
 
       testWidgets('add product hands the barcode to onAddProduct',
@@ -793,10 +857,10 @@ void main() {
         expect(find.byType(BarcodeNotFoundSheet), findsNothing);
         expect(added, isNull);
 
-        unawaited(stateOf(tester).handleBarcodeScan(capture('7290000000100')));
+        unawaited(stateOf(tester).handleBarcodeScan(capture('7290000000107')));
         await pumpSheet(tester);
         expect(service.calls, 2);
-        expect(service.lastBarcode, '7290000000100');
+        expect(service.lastBarcode, '7290000000107');
         expect(find.byType(BarcodeNotFoundSheet), findsOneWidget);
       });
 
@@ -935,7 +999,8 @@ void main() {
     group('every scan asks the server (#678)', () {
       setUp(() => SharedPreferences.setMockInitialValues({}));
 
-      const code = '7290000000678';
+      // A valid GTIN-13: invalid codes are ignored before any lookup (#679).
+      const code = '7290000000671';
       const safeText = 'ללא אלרגנים עבורך';
       const avoidText = 'הימנע – מכיל אלרגנים';
       BarcodeCapture capture() =>

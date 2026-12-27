@@ -321,6 +321,8 @@ SizedBox(
 
 10. **App-bar back arrow — resolved per `_components-glossary.md#wizard-chrome` (#473).** The `chevron_right` back arrow in §2/§3/§5 ("Back tapped") is a Stitch artifact. The canonical wizard bar has only the RTL-trailing ✕ (`close`), which exits the wizard (D-1 confirm when dirty); there is no in-app back on step 1, and steps 2–4 step back with the footer "חזרה" (system back also steps back, #328).
 
+11. **Barcode validation — resolved (#679).** The barcode stays optional, but a non-empty one must be a product barcode: 8, 12, 13 or 14 digits with a correct GS1 check digit (`Gtin` in `utils/gtin.dart`), and not a shop's in-store code (13 digits starting with 2, 02 or 04). The scanner reads only EAN-13, EAN-8, UPC-A and UPC-E and fills the field with the first valid code of a frame, in its canonical form (a UPC-A gets its leading zero); QR codes and misread numbers never reach the field. Error copy below the field, same style as item 6: "מספר הברקוד לא תקין. בדקו את הספרות ונסו שוב." or the in-store explanation "זה ברקוד שהחנות מדפיסה על מוצרים במשקל, והוא לא מזהה מוצר: חנות אחרת יכולה להשתמש באותו מספר למוצר אחר." It appears right after a scan or for a pre-filled barcode, and for typed input once the field loses focus. Continue stays disabled while the barcode is invalid. The server refuses the same (`BC001` invalid, `BC002` in-store) and the step-4 banner shows the same Hebrew text.
+
 ### 7.10 Implementation deltas — verification pass 2026-05-24 <!-- DIVERGED -->
 
 Spec-parity check of `app/lib/screens/add_product_screen.dart` (step 1 branch — `_buildStep1()`).

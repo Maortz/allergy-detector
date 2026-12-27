@@ -1,5 +1,6 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../models/product.dart';
+import '../utils/gtin.dart';
 import 'auth_service.dart';
 
 /// Thrown by [ProductService.addProduct] when no Supabase session can be
@@ -252,10 +253,15 @@ class ProductService {
   }
 
   Future<Product?> searchProduct(String barcode) async {
+    // Product barcodes are stored canonical (#679), so a UPC-A and its
+    // leading-zero form find one row; anything else names no product and
+    // sends no request.
+    final code = Gtin.canonical(barcode);
+    if (code == null) return null;
     final response = await _client
         .from('products')
         .select('*, brands(name_he)')
-        .eq('barcode', barcode)
+        .eq('barcode', code)
         .maybeSingle();
     
     if (response == null) return null;
