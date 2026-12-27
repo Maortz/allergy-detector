@@ -210,6 +210,22 @@ Tapping "התנתקות":
 The button is **not** a navigation row — it is a distinct destructive action in
 the footer.
 
+### 5.5 Opening a saved product (#693)
+
+Applies to `SavedProductsScreen` (row 3, "מוצרים שמורים") and to the Favorites
+tab (`FavoritesScreen`). Both share `SavedProductOpener`
+(`app/lib/screens/saved_product_opener.dart`), so a tap behaves the same in
+both and always has a visible result:
+
+| Outcome | Result |
+|---|---|
+| Loading | 20 pt spinner on the tapped row (in place of the chevron on "מוצרים שמורים", before the heart on the Favorites tab); taps on any row are ignored until the lookup ends |
+| Found | Push `ProductDetailsScreen`; the list reloads on return |
+| Could not load (no connection or any error) | Error toast "לא הצלחנו לטעון את המוצר. בדוק את החיבור ונסה שוב." with action "נסה שוב" (looks it up again) |
+| No longer in the catalog (`getById` returns `null`) | Info toast "המוצר הזה כבר לא נמצא במאגר." with action "הסר ממועדפים" (removes it from `FavoritesService`, list reloads) |
+
+The toasts and the row spinner have no Stitch art and no golden.
+
 ## 6. Data & controller contract
 
 ```dart
