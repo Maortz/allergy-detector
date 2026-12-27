@@ -519,12 +519,9 @@ void main() {
             image: _image(),
           );
 
-      try {
-        await send();
-      } on Exception {
-        // The refused renewal may fail this first try; the form shows its
-        // error toast and keeps the report (Task 2 of the #710 plan).
-      }
+      // The refused renewal fails this first try. The form shows its error
+      // toast and keeps the report for the retry (see feedback_test.dart).
+      await expectLater(send(), throwsA(isA<AuthException>()));
       await send();
 
       expect(server.uploads, isNotEmpty);
