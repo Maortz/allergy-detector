@@ -66,6 +66,50 @@ void main() {
       expect(identical(profile, updated), false);
     });
 
+    group('copyWith email (#705)', () {
+      const withEmail = UserProfile(
+        selectedAllergenIds: {'1'},
+        hasCompletedOnboarding: true,
+        displayName: 'דנה',
+        email: 'dana@example.com',
+        avatarData: 'abc',
+        productFilterLevel: ProductFilterLevel.safeOnly,
+        isAdmin: true,
+      );
+
+      test('copyWith(email: null) clears the email', () {
+        expect(withEmail.copyWith(email: null).email, isNull);
+      });
+
+      test('copyWith without email keeps it', () {
+        expect(withEmail.copyWith(hasCompletedOnboarding: false).email,
+            'dana@example.com');
+        expect(withEmail.copyWith(selectedAllergenIds: {'2'}).email,
+            'dana@example.com');
+      });
+
+      test('copyWith(email: value) replaces it', () {
+        expect(withEmail.copyWith(email: 'noa@example.com').email,
+            'noa@example.com');
+      });
+
+      test('copyWith(email: null) keeps every other field', () {
+        final cleared = withEmail.copyWith(email: null);
+        expect(cleared.selectedAllergenIds, {'1'});
+        expect(cleared.hasCompletedOnboarding, isTrue);
+        expect(cleared.displayName, 'דנה');
+        expect(cleared.avatarData, 'abc');
+        expect(cleared.productFilterLevel, ProductFilterLevel.safeOnly);
+        expect(cleared.isAdmin, isTrue);
+      });
+
+      test('displayName and avatarData still treat null as keep', () {
+        final kept = withEmail.copyWith(displayName: null, avatarData: null);
+        expect(kept.displayName, 'דנה');
+        expect(kept.avatarData, 'abc');
+      });
+    });
+
     group('displayInitial (home-dashboard §7.6)', () {
       test('first letter of the display name', () {
         expect(const UserProfile(displayName: 'דניאל').displayInitial, 'ד');
