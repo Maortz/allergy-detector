@@ -5,6 +5,7 @@ import 'package:app/screens/add_product_screen.dart';
 import 'package:app/screens/add_product_success_screen.dart';
 import 'package:app/screens/community_screen.dart';
 import 'package:app/services/duplicate_barcode_checker.dart';
+import 'package:app/utils/gtin.dart';
 import 'package:app/widgets/allergen_card.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -97,6 +98,12 @@ final class AddProductPage {
   String get barcodeText => _text(AppKeys.wizardBarcode);
 
   String get nameText => _text(AppKeys.wizardName);
+
+  /// Whether step 1 shows a barcode error (#679): the invalid or the
+  /// in-store copy. It shows for typed input only once the field loses
+  /// focus, so check it after focusing another field.
+  bool get barcodeErrorShown => BarcodeProblem.values
+      .any((p) => find.text(p.message).evaluate().isNotEmpty);
 
   Future<void> openBrandMenu() async {
     final brand = _key(AppKeys.wizardBrand);
