@@ -7,7 +7,12 @@ enum FeedbackType {
   allergensWrong('allergens_wrong'),
   ingredientsWrong('ingredients_wrong'),
   imageMismatch('image_mismatch'),
-  other('other');
+  other('other'),
+
+  /// "This product does not exist": filed by the correction flow (#652) for
+  /// the admins; `scripts/moderate.dart open-work` lists it (#656). Not
+  /// offered by the report screen.
+  productNotExists('product_not_exists');
 
   const FeedbackType(this.key);
 

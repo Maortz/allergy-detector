@@ -140,3 +140,20 @@ just e2e-approve --replace                      # make the baseline exactly the 
 ```
 
 The logic lives in `app/tool/e2e_report.dart` and `app/tool/e2e_report/` (unit-tested in `app/test/tool/e2e_report_*_test.dart`). Details: `docs/testing/e2e-screenshots.md`.
+
+## `moderate.dart`: admin moderation (#656)
+
+Founders, merges, removals, restores, discontinued marks, reverts of accepted corrections and the open-work list, through the `admin_*` database functions (`supabase/migrations/20261225180000_add_moderation_functions.sql`, service role only). Every command except `open-work` is a dry run until `--apply`; re-running an applied command changes nothing. Run it from the repo root:
+
+```bash
+dart scripts/moderate.dart --help                                  # every command
+dart scripts/moderate.dart open-work
+dart scripts/moderate.dart remove <product-id>                     # dry run
+dart scripts/moderate.dart remove <product-id> --apply --note "..."
+```
+
+- **Environment:** `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`, read only from the environment and never printed. The URL is a hosted `https://<project>.supabase.co`, or `http://127.0.0.1:<port>` / `http://localhost:<port>` for a local stack; plain `http` to any other host is refused.
+- **Exit codes:** 0 ok, help or dry run; 1 the server refused or a request failed; 2 usage or configuration error.
+- **Code:** the logic is in `app/tool/moderation.dart` and `app/tool/moderation/`, tested in `app/test/tool/moderation_*_test.dart`; it reuses the HTTP sender of the E2E seed tool.
+
+Procedures (merge, remove/restore, the recall for an undeclared allergen, revert): `docs/admin/moderation-guide.md`.

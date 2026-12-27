@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:app/models/allergen.dart';
+import 'package:app/models/product.dart';
 import 'package:app/models/user_profile.dart';
 
 void main() {
@@ -78,6 +79,55 @@ void main() {
         expect(const UserProfile(displayName: '').displayInitial, isNull);
         expect(const UserProfile(displayName: '   ').displayInitial, isNull);
       });
+    });
+  });
+
+  group('verdictFor and removed products (#656)', () {
+    const profile = UserProfile(selectedAllergenIds: {'peanut', 'milk'});
+
+    Product removed(List<ProductAllergen> allergens) => Product(
+          id: 'p1',
+          nameHe: 'מוצר',
+          verified: true,
+          isArchived: true,
+          allergens: allergens,
+        );
+
+    test('a removed product with no match is unchecked, never safe', () {
+      expect(
+        profile.verdictFor(removed(const [])).status,
+        AllergenStatus.unchecked,
+      );
+    });
+
+    test('a removed product still warns: contains is avoid', () {
+      expect(
+        profile
+            .verdictFor(removed([
+              ProductAllergen(
+                allergenId: 'peanut',
+                allergenNameHe: 'בוטנים',
+                severity: 'contains',
+              ),
+            ]))
+            .status,
+        AllergenStatus.avoid,
+      );
+    });
+
+    test('a removed product still warns: may_contain is caution', () {
+      expect(
+        profile
+            .verdictFor(removed([
+              ProductAllergen(
+                allergenId: 'milk',
+                allergenNameHe: 'חלב',
+                severity: 'may_contain',
+              ),
+            ]))
+            .status,
+        AllergenStatus.caution,
+      );
     });
   });
 
