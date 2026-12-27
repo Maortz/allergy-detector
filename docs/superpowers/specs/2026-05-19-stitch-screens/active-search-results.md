@@ -42,6 +42,7 @@ A single `TextField`-style search bar spanning the full width (minus 16 pt margi
 - **Left (RTL trailing) side of field:** barcode/scan icon — appears as a square QR/barcode icon badge in a red-orange container (~28 × 28 pt, `#DC2626` or `#EF4444` background, white icon `qr_code`, `BorderRadius.circular(8)`). This is a tap target to switch to barcode-scan mode.
 - **Right (RTL leading) side of field:** search affordance — a small circular `search` / `magnification` icon (`#9CA3AF`), 20 pt.
 - Vertical padding within the field: 12 pt top + bottom (total field height ≈ 48 pt on the 4 px grid → 48 = 12 × 4).
+- **Hint (empty field):** "חפש מוצר, מותג או ברקוד" — same as the Scan tab (#701).
 
 ### 2.3 Results subtitle — below search row, h ≈ 32 pt, horizontal margin 16 pt
 Single-line text describing the active query and the filter in effect.
@@ -198,6 +199,8 @@ Not shown in Stitch design. Suggested:
 - Body: "נסה מילת חיפוש אחרת או סרוק ברקוד" — Inter Regular 14 pt `#6B7280`.
 - Centered vertically in the list area.
 
+**Barcode not found (#701).** When the field holds a valid product barcode (GTIN with a correct check digit) and no product has it, the list area shows instead: `search_off`, "מוצר לא נמצא במאגר", the #643 body "אפשר להוסיף את המוצר למאגר, והקהילה תבדוק אותו." and a primary "הוספת המוצר", which opens the add-product wizard with the canonical barcode filled in (the same entry as the scan's not-found sheet, `search-scan.md` §7.9); when the wizard closes, the query runs again. A shop's in-store code (13 digits starting with 2, 02 or 04) shows the in-store explanation and no action. A product the filter level hides keeps the filter state ("אין מוצרים העונים על המסנן"), never "הוספת המוצר".
+
 ### 5.4 Error state
 Not shown in Stitch design. Suggested:
 - Icon: `wifi_off` or `error_outline`, 48 pt, `#9CA3AF`.
@@ -206,7 +209,7 @@ Not shown in Stitch design. Suggested:
 - Retry button: see `_components-glossary.md#primary-button`.
 
 ### 5.5 Search input interactions
-- **Typing:** each keystroke (with ~300 ms debounce) triggers a new search; subtitle updates with live query string.
+- **Typing:** each keystroke (with ~300 ms debounce) triggers a new search; subtitle updates with live query string. Implemented, `searchDebounce` (#701).
 - **Clear input:** clears results list; if implemented as a clear ✕ icon in the field, it should appear only when text is present.
 - **Tap scan badge (QR icon):** switches to barcode-scan mode (opens camera via `ScannerService`); search overlay closes.
 - **Back / dismiss:** tapping outside or pressing back dismisses the overlay and returns to `SearchScanScreen`.
@@ -229,6 +232,8 @@ The result list scrolls freely under the fixed search-bar + subtitle row (which 
 
 ### 6.3 Service calls
 `ProductService.searchProducts(query)` — queries Supabase `products` joined with `brands`, then fetches `product_allergens` for returned product IDs. Cached in `SearchCache` (30-min TTL, SharedPreferences-backed).
+
+Since #701 the text goes to the RPC `search_products`: every word must appear in the product name + brand name, ignoring case, in any order; `%`, `_` and `\` are literal; archived products are hidden. A valid barcode goes to `ProductService.searchProduct` instead (canonical form, merges followed; an in-store code is not looked up).
 
 The screen (or its parent `ActiveSearchScreen` widget) owns:
 - `TextEditingController` for the search field.
@@ -296,7 +301,7 @@ No `Divider` line; whitespace separation matches the Stitch design.
 ### 7.7 Debounce — resolved (300 ms)
 Per-keystroke search with a 300 ms debounce. `Timer(Duration(milliseconds: 300))`
 in the controller; new keystrokes cancel + restart the timer; only fires when
-the user pauses typing.
+the user pauses typing. Implemented in #701 (`app/lib/utils/search_query.dart`).
 
 ### 7.8 File mapping — resolved (impl task)
 The active-search overlay maps to `app/lib/screens/search_screen.dart` (renamed
@@ -324,7 +329,7 @@ chrome diverge.
 | AS3 | Scan-mode badge in field (primary-blue `qr_code`, §4.1/§7.4) → barcode scan | absent |
 | AS4 | Profile filtering implicit (subtitle "...בהתאם לפרופיל...") | extraneous `SwitchListTile` "הצג רק מוצרים בטוחים" |
 | AS5 | Results subtitle "מציג תוצאות עבור \"{query}\" בהתאם לפרופיל האלרגיות שלך" (§2.3) | absent |
-| AS6 | 300 ms debounce per keystroke (§7.7) | fires on every keystroke (listener, no debounce) |
+| AS6 | 300 ms debounce per keystroke (§7.7) | ✅ FIXED (#701) — 300 ms Timer in the controller listener; load-more pages the shown query |
 | AS7 | Row design (§2.4/§4.3): 24 pt status icon + name + brand•weight + status-pill + 56 pt thumb | rows delegated to `ProductCard` — verify that widget against §4.3 separately |
 | AS8 | `ListView.separated` 8 pt gap (§7.6); empty/error states with icon+heading+body (§5.3/§5.4) | `ListView.builder`; error/empty are text-only inline banners (hardcoded `Colors.red`/`Colors.orange`) |
 
