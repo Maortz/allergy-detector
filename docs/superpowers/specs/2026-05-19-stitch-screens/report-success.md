@@ -149,7 +149,7 @@ This screen has a single display state. There are no loading, error, or empty va
 ### 5.2 "חזרה לדף הבית" button tap
 
 - **Action:** Pop the report flow from the navigation stack and navigate to the Home tab (index 0 of `MainContainer`'s `IndexedStack`).
-- **Flutter routing:** `Navigator.of(context).pushAndRemoveUntil(...)` back to `MainContainer` with `initialIndex: 0`, OR invoke a callback/event on `AppShell` to switch tab index to 0. The back stack must not allow returning to the report form or the success screen.
+- **Flutter routing:** The button calls `MainContainer.switchToTab(context, 0)` with the success screen's own context. That pops every route above the main shell and selects the Home tab. A caller may inject `onHome` instead (tests) (#708).
 - **No loading state** on the button — navigation is synchronous once the report is already persisted.
 
 ### 5.3 Bottom navigation bar taps
@@ -161,7 +161,7 @@ This screen has a single display state. There are no loading, error, or empty va
 
 ### 5.4 Back gesture / hardware back
 
-- Tapping hardware back or swipe-back should behave identically to the "חזרה לדף הבית" button — it must NOT re-enter the report form. The back stack must be cleared when navigating to this screen.
+- The app-bar back arrow and hardware/swipe back return to the screen the report was opened from (product page, search results, add-product, or the tab below). They cannot re-enter the form, because the form was replaced (`pushReplacement`) on success. Per #708 this deliberately differs from the CTA, which goes to Home.
 
 ### 5.5 Entry animation (optional)
 

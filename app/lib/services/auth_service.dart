@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'account_auth.dart';
@@ -52,8 +55,9 @@ enum AuthSessionState { authenticated, anonymous, signedOut }
 /// SharedPreferences flag flagged in `models/user_profile.dart`.
 ///
 /// ## Pre-flight before a privileged write (issue #175)
-/// Startup calls [ensureSession] but must not block the UI on it, so if the
-/// network is down at launch the app keeps running with no session. Any
+/// Startup calls [bootstrapSession] without awaiting it (#702), so the first
+/// screen is drawn before the session exists and, if the network is down or
+/// hangs, the app keeps running with no session. Any
 /// **privileged write** (a mutation against an RLS table scoped by
 /// `auth.uid()` — community review approve/reject today; favorites/profile
 /// sync later) MUST therefore re-attempt the bootstrap *at the point of need*
@@ -67,7 +71,7 @@ enum AuthSessionState { authenticated, anonymous, signedOut }
 /// ```
 ///
 /// [ensureSession] is idempotent (a no-op when a session exists) and clears its
-/// memoized in-flight future on failure, so this pre-flight naturally recovers
+/// shared in-flight sign-in on failure, so this pre-flight naturally recovers
 /// from a failed startup bootstrap. If it still cannot establish a session it
 /// throws — let that propagate so the write is aborted and the caller can keep
 /// the item for retry rather than silently writing without a session.
@@ -77,11 +81,29 @@ class AuthService implements AccountAuth {
 
   final SupabaseClient _client;
 
-  /// In-flight [ensureSession] call, memoized so concurrent callers during
-  /// startup share a single anonymous sign-in instead of each firing their own
-  /// (which would trigger duplicate auth-state transitions). Cleared once the
-  /// request settles so a later call can retry if it failed.
-  Future<User>? _ensureSessionInFlight;
+  /// In-flight anonymous sign-in request per auth client, shared by every
+  /// [AuthService] on that client. Screens build their own instances, so a
+  /// write during the start-up sign-in must join it rather than create a
+  /// second guest (#702). Holds the raw request, not a caller's timed-out
+  /// wait: it is cleared only when the request itself settles (so a later
+  /// call can retry after a failure) or after [signInAbandonAfter].
+  static final Expando<Future<User>> _signInsInFlight =
+      Expando<Future<User>>('anonymous sign-in in flight');
+
+  /// How long one caller of [ensureSession] waits for the sign-in before it
+  /// fails with a [TimeoutException] (#702), so a write's pre-flight never
+  /// waits forever. The timeout ends only that caller's wait: the request
+  /// stays shared, and the next caller joins it with a fresh wait instead of
+  /// starting a second sign-up (two guests for one install). Matches the
+  /// catalog's per-attempt timeout.
+  static const Duration signInTimeout = Duration(seconds: 15);
+
+  /// How long a sign-in request that has not answered stays shared (#702).
+  /// After this the request is treated as dead (a connection that will never
+  /// answer) and the next caller starts a fresh sign-up, so the app recovers
+  /// once the network is back. `.timeout` cannot cancel the HTTP request: if
+  /// an abandoned request still answers later, gotrue stores that session.
+  static const Duration signInAbandonAfter = Duration(minutes: 2);
 
   GoTrueClient get _auth => _client.auth;
 
@@ -190,16 +212,53 @@ class AuthService implements AccountAuth {
   /// throws (the no-auth MVP path reads/writes only local storage) and never
   /// block the UI on it.
   ///
-  /// Concurrent calls during startup share a single in-flight sign-in: the first
-  /// caller starts it, the rest await the same future, avoiding duplicate
-  /// anonymous sign-in attempts. The memoized future is cleared once it settles,
-  /// so a later call can retry after a failure.
+  /// Concurrent calls share one sign-in per auth client, across [AuthService]
+  /// instances (#702): the first caller starts it, the rest await the same
+  /// request, avoiding duplicate anonymous sign-ins. Each caller fails with a
+  /// [TimeoutException] if the sign-in has not answered within
+  /// [signInTimeout]; the request itself stays shared, so a caller after a
+  /// timeout joins it rather than creating a second guest. The shared request
+  /// is cleared once it settles (success or error), so a later call can retry
+  /// after a failure, or after [signInAbandonAfter] if it never answers.
   Future<User> ensureSession() {
     final existing = _auth.currentSession;
     if (existing != null) return Future.value(existing.user);
 
-    return _ensureSessionInFlight ??= _signInAnonymously()
-        .whenComplete(() => _ensureSessionInFlight = null);
+    final auth = _auth;
+    final signIn = _signInsInFlight[auth] ?? _startSharedSignIn(auth);
+    return signIn.timeout(signInTimeout);
+  }
+
+  /// Starts the anonymous sign-in on [auth] and shares it in
+  /// [_signInsInFlight] until it settles or [signInAbandonAfter] passes.
+  Future<User> _startSharedSignIn(GoTrueClient auth) {
+    final signIn = _signInAnonymously();
+    _signInsInFlight[auth] = signIn;
+    void unshare() {
+      if (identical(_signInsInFlight[auth], signIn)) {
+        _signInsInFlight[auth] = null;
+      }
+    }
+
+    final abandon = Timer(signInAbandonAfter, unshare);
+    signIn.whenComplete(() {
+      abandon.cancel();
+      unshare();
+    }).ignore();
+    return signIn;
+  }
+
+  /// Creates the guest session in the background. Started by `startApp`
+  /// without awaiting, so the first screen never waits for the network (#702).
+  ///
+  /// Never throws: a failure leaves the app in the no-auth path, and the next
+  /// privileged write's pre-flight retries the sign-in (#175).
+  Future<void> bootstrapSession() async {
+    try {
+      await ensureSession();
+    } catch (e, st) {
+      debugPrint('Anonymous session bootstrap failed; continuing no-auth: $e\n$st');
+    }
   }
 
   Future<User> _signInAnonymously() async {

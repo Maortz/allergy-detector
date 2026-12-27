@@ -115,4 +115,100 @@ void main() {
     expect(returned, isNotNull);
     expect(returned!.email, isNull);
   });
+
+  // Issue #705: an email already saved in the profile must be removable.
+  group('saved email (#705)', () {
+    const saved = UserProfile(displayName: 'דנה', email: 'dana@example.com');
+
+    // Pumps a host whose button opens the sheet for [saved] and returns a
+    // getter for what the sheet resolved with (null if closed without saving).
+    Future<UserProfile? Function()> openSaved(WidgetTester tester) async {
+      UserProfile? returned;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => ElevatedButton(
+                onPressed: () async {
+                  returned = await showProfileEditSheet(context, saved);
+                },
+                child: const Text('open'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+      return () => returned;
+    }
+
+    testWidgets('clearing a saved email returns a profile without it (#705)',
+        (tester) async {
+      final result = await openSaved(tester);
+
+      await tester.enterText(emailField(), '');
+      await tester.pump();
+      await tester.tap(saveButton());
+      await tester.pumpAndSettle();
+
+      expect(find.byType(TextFormField), findsNothing);
+      expect(result(), isNotNull);
+      expect(result()!.email, isNull);
+      expect(result()!.displayName, 'דנה');
+    });
+
+    testWidgets('an unchanged saved email is kept (#705)', (tester) async {
+      final result = await openSaved(tester);
+
+      await tester.tap(saveButton());
+      await tester.pumpAndSettle();
+
+      expect(result(), isNotNull);
+      expect(result()!.email, 'dana@example.com');
+    });
+
+    testWidgets('whitespace-only email clears it (#705)', (tester) async {
+      final result = await openSaved(tester);
+
+      await tester.enterText(emailField(), '   ');
+      await tester.pump();
+      await tester.tap(saveButton());
+      await tester.pumpAndSettle();
+
+      expect(find.text('נא להזין כתובת דוא״ל תקינה'), findsNothing);
+      expect(find.byType(TextFormField), findsNothing);
+      expect(result(), isNotNull);
+      expect(result()!.email, isNull);
+    });
+
+    testWidgets('name change and email clear in one save (#705)',
+        (tester) async {
+      final result = await openSaved(tester);
+
+      await tester.enterText(find.byType(TextField).first, 'נועה');
+      await tester.enterText(emailField(), '');
+      await tester.pump();
+      await tester.tap(saveButton());
+      await tester.pumpAndSettle();
+
+      expect(result(), isNotNull);
+      expect(result()!.displayName, 'נועה');
+      expect(result()!.email, isNull);
+    });
+
+    testWidgets('clearing the field then closing keeps the profile (#705)',
+        (tester) async {
+      final result = await openSaved(tester);
+
+      await tester.enterText(emailField(), '');
+      await tester.pump();
+      await tester.tap(find.byTooltip('סגור'));
+      await tester.pumpAndSettle();
+
+      // Sheet closed without saving: the caller keeps its profile.
+      expect(find.byType(TextFormField), findsNothing);
+      expect(result(), isNull);
+    });
+  });
 }

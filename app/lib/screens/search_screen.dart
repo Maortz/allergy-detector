@@ -81,6 +81,15 @@ class _SearchScreenContentState extends State<SearchScreenContent> {
   /// this time so earlier pages keep their cache TTL (#521).
   DateTime? _firstPageFetchedAt;
 
+  /// Shows the rows the filter level hides, for the current search only. A new
+  /// query hides them again; the saved filter level never changes
+  /// (`active-search-results.md` §5.7, #706).
+  bool _showHidden = false;
+
+  /// Why the last next-page request failed; null when it did not. Stops the
+  /// fill check from retrying on its own (#706).
+  String? _loadMoreError;
+
   /// Numbers list requests so only the latest one is applied (#512).
   final _requests = SearchRequestTracker();
 
@@ -104,6 +113,7 @@ class _SearchScreenContentState extends State<SearchScreenContent> {
       _isLoading = true;
       _isLoadingMore = false;
       _error = null;
+      _loadMoreError = null;
     });
 
     try {
@@ -112,7 +122,7 @@ class _SearchScreenContentState extends State<SearchScreenContent> {
       setState(() {
         _results = results;
         _isLoading = false;
-        _hasMore = results.length >= 20;
+        _hasMore = results.length >= searchPageSize;
       });
     } catch (e) {
       if (!_isLatest(requestId)) return;
@@ -133,21 +143,27 @@ class _SearchScreenContentState extends State<SearchScreenContent> {
     super.dispose();
   }
 
+  /// Whether the list is scrolled to within 200 px of its end.
+  bool get _nearListEnd {
+    final position = _scrollController.position;
+    return position.pixels >= position.maxScrollExtent - 200;
+  }
+
   void _onScroll() {
-    if (_scrollController.position.pixels >=
-        _scrollController.position.maxScrollExtent - 200) {
-      _loadMore();
-    }
+    if (_nearListEnd) _loadMore();
   }
 
   Future<void> _loadMore() async {
     // Page the query whose rows are shown: the field may already hold a newer
     // query that waits for the pause (#701).
     final query = _requests.lastQuery ?? '';
-    if (_isLoadingMore || !_hasMore || query.isEmpty) return;
+    if (_isLoading || _isLoadingMore || !_hasMore || query.isEmpty) return;
 
     final requestId = _requests.latestId;
-    setState(() => _isLoadingMore = true);
+    setState(() {
+      _isLoadingMore = true;
+      _loadMoreError = null;
+    });
 
     try {
       final moreResults = await _productService.searchProducts(
@@ -156,14 +172,14 @@ class _SearchScreenContentState extends State<SearchScreenContent> {
       );
       if (!_isLatest(requestId)) return;
       setState(() {
-        if (moreResults.isEmpty) {
-          _hasMore = false;
-        } else {
-          _results.addAll(moreResults);
-          _currentPage++;
-        }
+        // A new list, never an in-place addAll: the current one may be the
+        // service's own.
+        _results = [..._results, ...moreResults];
+        if (moreResults.isNotEmpty) _currentPage++;
+        _hasMore = moreResults.length >= searchPageSize;
         _isLoadingMore = false;
       });
+      _scheduleFill();
       // Nothing new to cache for an empty page, rows served from the offline
       // cache, or a first page that has already expired.
       final fetchedAt = _firstPageFetchedAt;
@@ -175,8 +191,46 @@ class _SearchScreenContentState extends State<SearchScreenContent> {
       await SearchCache.save(query, _results, now: fetchedAt);
     } catch (e) {
       if (!_isLatest(requestId)) return;
-      setState(() => _isLoadingMore = false);
+      setState(() {
+        _isLoadingMore = false;
+        _loadMoreError = _friendlyErrorMessage(e);
+      });
     }
+  }
+
+  /// Runs [_fillScreen] after the next frame, once the list has its new
+  /// extent.
+  void _scheduleFill() {
+    WidgetsBinding.instance.addPostFrameCallback((_) => _fillScreen());
+  }
+
+  /// Loads the next page while the visible rows do not reach the end of the
+  /// screen, so a page the filter level hides does not leave the screen empty
+  /// until the user scrolls (`active-search-results.md` §5.6, #706). Each
+  /// loaded page schedules the next check; it stops at a short page, a
+  /// failure, offline rows or a full screen.
+  void _fillScreen() {
+    if (!mounted ||
+        _isLoading ||
+        _isLoadingMore ||
+        !_hasMore ||
+        _isStaleData ||
+        _loadMoreError != null ||
+        _searchController.text.trim().isEmpty) {
+      return;
+    }
+    if (_view.shown.isNotEmpty &&
+        _scrollController.hasClients &&
+        !_nearListEnd) {
+      return;
+    }
+    _loadMore();
+  }
+
+  /// "הצג" / "הסתר" on the hidden-results notice (#706).
+  void _toggleHidden() {
+    setState(() => _showHidden = !_showHidden);
+    if (!_showHidden) _scheduleFill();
   }
 
   /// Controller listener. The controller also notifies on selection-only
@@ -185,6 +239,8 @@ class _SearchScreenContentState extends State<SearchScreenContent> {
   void _onSearchChanged() {
     final query = _searchController.text.trim();
     if (!_requests.isNewQuery(query)) return;
+    // A reveal belongs to one search; a retry of the same query keeps it.
+    _showHidden = false;
     _search(query);
   }
 
@@ -213,6 +269,7 @@ class _SearchScreenContentState extends State<SearchScreenContent> {
       _isLoading = true;
       _isLoadingMore = false;
       _error = null;
+      _loadMoreError = null;
       _isStaleData = false;
       _currentPage = 0;
       _hasMore = true;
@@ -228,8 +285,9 @@ class _SearchScreenContentState extends State<SearchScreenContent> {
         _firstPageFetchedAt = fetchedAt;
         _results = results;
         _isLoading = false;
-        _hasMore = results.length >= 20;
+        _hasMore = results.length >= searchPageSize;
       });
+      _scheduleFill();
     } catch (e) {
       final cached = await SearchCache.load(query, now: _clock.now());
       if (!_isLatest(requestId)) return;
@@ -275,8 +333,12 @@ class _SearchScreenContentState extends State<SearchScreenContent> {
     return 'שגיאה לא צפויה. נסה שוב.';
   }
 
-  List<Product> get _filteredResults =>
-      productsVisibleTo(widget.userProfile, _results);
+  /// The loaded rows to show and how many the filter level hides (#706).
+  SearchResultsView get _view => SearchResultsView.of(
+        widget.userProfile,
+        _results,
+        showHidden: _showHidden,
+      );
 
   /// The scan badge leaves the search overlay for the Scan viewfinder (§5.5).
   /// The overlay is pushed over `SearchScanScreen`, so popping reveals it.
@@ -311,10 +373,29 @@ class _SearchScreenContentState extends State<SearchScreenContent> {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    // Compute the filtered list once per frame rather than once per read
-    // (the empty-state branches, itemCount and itemBuilder all consume it).
-    final filteredResults = _filteredResults;
+    // Compute the view once per frame rather than once per read (the
+    // empty-state branches, itemCount and itemBuilder all consume it).
+    final view = _view;
+    final filteredResults = view.shown;
     final query = _searchController.text.trim();
+    final loadMoreError = _loadMoreError;
+    final notice = query.isNotEmpty && view.hiddenCount > 0
+        ? _HiddenResultsNotice(
+            hiddenCount: view.hiddenCount,
+            showingHidden: _showHidden,
+            onToggle: _toggleHidden,
+          )
+        : null;
+    // A state view under the hidden-results notice (§5.7).
+    Widget withNotice(Widget child) => Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              ?notice,
+              Expanded(child: child),
+            ],
+          ),
+        );
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
@@ -395,18 +476,40 @@ class _SearchScreenContentState extends State<SearchScreenContent> {
                   ),
                 )
               else if (_isStaleData && filteredResults.isEmpty)
-                const Expanded(
-                  child: StateView(
+                withNotice(
+                  StateView(
                     icon: Icons.cloud_off,
-                    title: 'אין מוצרים שמורים תואמים',
+                    title: view.hiddenCount > 0
+                        ? 'המסנן מסתיר את כל המוצרים השמורים'
+                        : 'אין מוצרים שמורים תואמים',
                     message: 'נסה שוב כשתחזור למצב מקוון',
                   ),
                 )
+              else if (query.isNotEmpty &&
+                  _results.isNotEmpty &&
+                  filteredResults.isEmpty &&
+                  _loadMoreError != null)
+                withNotice(
+                  StateView(
+                    icon: Icons.wifi_off,
+                    title: 'שגיאה בטעינת תוצאות',
+                    message: _loadMoreError,
+                    actionLabel: 'נסה שוב',
+                    onAction: _loadMore,
+                  ),
+                )
+              else if (query.isNotEmpty &&
+                  _results.isNotEmpty &&
+                  filteredResults.isEmpty &&
+                  _hasMore)
+                // Every loaded row is hidden and more pages are being
+                // checked (§5.7).
+                withNotice(const SearchLoadingSkeleton())
               else if (_results.isNotEmpty &&
                   filteredResults.isEmpty &&
                   _searchController.text.isNotEmpty)
-                const Expanded(
-                  child: StateView(
+                withNotice(
+                  const StateView(
                     icon: Icons.filter_alt_off,
                     title: 'אין מוצרים העונים על המסנן',
                     message: 'נסה מילת חיפוש אחרת או שנה את המסנן',
@@ -449,12 +552,23 @@ class _SearchScreenContentState extends State<SearchScreenContent> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       if (query.isNotEmpty) _ResultsSubtitle(query: query),
+                      ?notice,
                       Expanded(
                         child: ListView.builder(
                           controller: _scrollController,
-                          itemCount: filteredResults.length + (_isLoadingMore ? 1 : 0),
+                          itemCount: filteredResults.length +
+                              (_isLoadingMore || loadMoreError != null ? 1 : 0),
                           itemBuilder: (context, index) {
                             if (index >= filteredResults.length) {
+                              // A failed next page under visible rows: a
+                              // short list cannot scroll to retry, so say
+                              // so and offer "נסה שוב" (§5.7).
+                              if (!_isLoadingMore && loadMoreError != null) {
+                                return _LoadMoreErrorRow(
+                                  message: loadMoreError,
+                                  onRetry: _loadMore,
+                                );
+                              }
                               return const Center(
                                 child: Padding(
                                   padding: EdgeInsets.all(16),
@@ -532,6 +646,106 @@ class _ResultsSubtitle extends StatelessWidget {
         style: AppTypography.labelSmRegular.copyWith(
           color: Theme.of(context).colorScheme.onSurfaceVariant,
         ),
+      ),
+    );
+  }
+}
+
+/// Says how many loaded matches the filter level hides, with a button that
+/// shows them for this search only, or hides them again
+/// (`active-search-results.md` §5.7, #706). The text wraps instead of
+/// truncating, so it stays readable at large text scales.
+class _HiddenResultsNotice extends StatelessWidget {
+  const _HiddenResultsNotice({
+    required this.hiddenCount,
+    required this.showingHidden,
+    required this.onToggle,
+  });
+
+  final int hiddenCount;
+  final bool showingHidden;
+  final VoidCallback onToggle;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    return Container(
+      margin: const EdgeInsets.only(bottom: AppSpacing.sm),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.sm,
+        vertical: AppSpacing.xs,
+      ),
+      decoration: BoxDecoration(
+        color: colorScheme.surfaceContainerHighest,
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            showingHidden ? Icons.visibility : Icons.visibility_off,
+            size: 16,
+            color: colorScheme.onSurfaceVariant,
+          ),
+          const SizedBox(width: AppSpacing.sm),
+          Expanded(
+            child: Text(
+              showingHidden
+                  ? shownHiddenResultsNotice(hiddenCount)
+                  : hiddenResultsNotice(hiddenCount),
+              style: AppTypography.labelSm.copyWith(
+                color: colorScheme.onSurface,
+              ),
+            ),
+          ),
+          TextButton(
+            onPressed: onToggle,
+            child: Text(showingHidden ? 'הסתר' : 'הצג'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// End-of-list row for a next page that failed while some rows are visible:
+/// "שגיאה בטעינת תוצאות", the error message and "נסה שוב"
+/// (`active-search-results.md` §5.7, #706). Text wraps at large text scales.
+class _LoadMoreErrorRow extends StatelessWidget {
+  const _LoadMoreErrorRow({required this.message, required this.onRetry});
+
+  final String message;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+      child: Row(
+        children: [
+          Icon(Icons.wifi_off, size: 20, color: colorScheme.onSurfaceVariant),
+          const SizedBox(width: AppSpacing.sm),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'שגיאה בטעינת תוצאות',
+                  style: AppTypography.labelSm.copyWith(
+                    color: colorScheme.onSurface,
+                  ),
+                ),
+                Text(
+                  message,
+                  style: AppTypography.labelSmRegular.copyWith(
+                    color: colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          TextButton(onPressed: onRetry, child: const Text('נסה שוב')),
+        ],
       ),
     );
   }

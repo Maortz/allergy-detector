@@ -2,76 +2,157 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:app/models/user_contribution.dart';
 
 void main() {
-  group('ContributionStatus.fromWire', () {
-    test('maps known wire values', () {
-      expect(ContributionStatus.fromWire('approved'),
-          ContributionStatus.approved);
-      expect(ContributionStatus.fromWire('rejected'),
-          ContributionStatus.rejected);
+  group('ContributionStatus.fromWire (product_revisions.state)', () {
+    test('maps revision states', () {
       expect(
           ContributionStatus.fromWire('pending'), ContributionStatus.pending);
+      expect(
+          ContributionStatus.fromWire('accepted'), ContributionStatus.approved);
+      expect(
+          ContributionStatus.fromWire('rejected'), ContributionStatus.rejected);
+      expect(ContributionStatus.fromWire('superseded'),
+          ContributionStatus.superseded);
     });
 
     test('falls back to pending for unknown / null', () {
       expect(ContributionStatus.fromWire(null), ContributionStatus.pending);
       expect(ContributionStatus.fromWire('???'), ContributionStatus.pending);
     });
+
+    test('Hebrew labels', () {
+      expect(ContributionStatus.values.map((s) => s.labelHe),
+          ['ממתין לאישור', 'אושר', 'נדחה', 'הוחלף']);
+    });
+  });
+
+  test('ContributionKind and ReviewVote map wire values and labels', () {
+    expect(ContributionKind.fromWire('edit'), ContributionKind.edit);
+    expect(ContributionKind.fromWire('create'), ContributionKind.create);
+    expect(ContributionKind.create.labelHe, 'מוצר חדש');
+    expect(ContributionKind.edit.labelHe, 'תיקון');
+    expect(ReviewVote.fromWire('reject'), ReviewVote.reject);
+    expect(ReviewVote.fromWire('confirm'), ReviewVote.confirm);
+    expect(ReviewVote.confirm.labelHe, 'אישרת');
+    expect(ReviewVote.reject.labelHe, 'דחית');
+  });
+
+  group('ProductContribution', () {
+    test('fromJson hydrates a my_contributions row', () {
+      final c = ProductContribution.fromJson({
+        'revision_id': 'r1',
+        'product_id': 'p1',
+        'kind': 'edit',
+        'state': 'pending',
+        'created_at': '2026-06-14T09:00:00Z',
+        'product_name_he': 'לחם',
+        'brand_name_he': 'מאפיה',
+        'image_url': null,
+        'has_barcode': true,
+        'has_label_photo': false,
+        'trusted_confirmations': 1,
+      });
+      expect(c.id, 'r1');
+      expect(c.productId, 'p1');
+      expect(c.kind, ContributionKind.edit);
+      expect(c.status, ContributionStatus.pending);
+      expect(c.productName, 'לחם');
+      expect(c.brandName, 'מאפיה');
+      expect(c.hasBarcode, isTrue);
+      expect(c.hasLabelPhoto, isFalse);
+      expect(c.trustedConfirmations, 1);
+      expect(c.submittedAt.toUtc(), DateTime.utc(2026, 6, 14, 9));
+    });
+
+    test('fromJson falls back for a missing name and flags', () {
+      final c = ProductContribution.fromJson({
+        'revision_id': 'r2',
+        'product_id': 'p2',
+        'kind': 'create',
+        'state': 'accepted',
+        'created_at': '2026-06-14T09:00:00Z',
+        'product_name_he': null,
+        'has_barcode': null,
+        'has_label_photo': null,
+        'trusted_confirmations': null,
+      });
+      expect(c.productName, 'מוצר ללא שם');
+      expect(c.hasBarcode, isFalse);
+      expect(c.trustedConfirmations, 0);
+    });
+
+    ProductContribution pending(
+            {bool barcode = true,
+            bool photo = true,
+            int trusted = 0,
+            ContributionStatus status = ContributionStatus.pending}) =>
+        ProductContribution(
+            id: 'x',
+            productId: 'p',
+            productName: 'מוצר',
+            status: status,
+            submittedAt: DateTime.utc(2026),
+            hasBarcode: barcode,
+            hasLabelPhoto: photo,
+            trustedConfirmations: trusted);
+
+    test('a waiting product lists everything it still needs', () {
+      expect(pending(barcode: false, photo: false).missingLabelHe,
+          'חסר: ברקוד, תמונת תווית, 2 אישורים');
+      expect(pending(trusted: 1).missingLabelHe, 'חסר: אישור אחד');
+      expect(pending(photo: false, trusted: 2).missingLabelHe,
+          'חסר: תמונת תווית');
+    });
+
+    test('missingLabelHe is null when nothing is missing or not waiting', () {
+      expect(pending(trusted: 3).missingLabelHe, isNull);
+      expect(
+          pending(photo: false, status: ContributionStatus.approved)
+              .missingLabelHe,
+          isNull);
+      expect(
+          pending(barcode: false, status: ContributionStatus.superseded)
+              .missing,
+          isEmpty);
+    });
   });
 
   group('MyReview.fromJson', () {
-    test('hydrates product, brand, note, status and date', () {
-      final review = MyReview.fromJson({
-        'id': 'r1',
-        'contributor_note': '  המידע נכון  ',
-        'status': 'approved',
-        'created_at': '2026-06-14T09:00:00Z',
-        'products': {
-          'name_he': 'יוגורט סויה',
-          'image_url': 'http://x/i.png',
-          'brands': {'name_he': 'טבעי'},
-        },
+    test('hydrates a my_votes row', () {
+      final r = MyReview.fromJson({
+        'vote_id': 'v1',
+        'revision_id': 'r1',
+        'product_id': 'p1',
+        'kind': 'create',
+        'revision_state': 'pending',
+        'vote': 'reject',
+        'reason': '  התווית שונה  ',
+        'voted_at': '2026-06-14T09:00:00Z',
+        'product_name_he': 'יוגורט סויה',
+        'brand_name_he': 'טבעי',
+        'image_url': 'http://x/i.png',
       });
-
-      expect(review.id, 'r1');
-      expect(review.productName, 'יוגורט סויה');
-      expect(review.brandName, 'טבעי');
-      expect(review.imageUrl, 'http://x/i.png');
-      expect(review.note, 'המידע נכון');
-      expect(review.status, ContributionStatus.approved);
-      expect(review.submittedAt.toUtc(), DateTime.utc(2026, 6, 14, 9));
+      expect(r.id, 'v1');
+      expect(r.productId, 'p1');
+      expect(r.vote, ReviewVote.reject);
+      expect(r.reason, 'התווית שונה');
+      expect(r.productName, 'יוגורט סויה');
+      expect(r.brandName, 'טבעי');
+      expect(r.imageUrl, 'http://x/i.png');
+      expect(r.votedAt.toUtc(), DateTime.utc(2026, 6, 14, 9));
     });
 
-    test('treats a blank note as null and a missing product as a fallback', () {
-      final review = MyReview.fromJson({
-        'id': 'r2',
-        'contributor_note': '   ',
-        'status': 'pending',
-        'created_at': '2026-06-14T09:00:00Z',
-        'products': null,
+    test('a blank reason is null and a missing name falls back', () {
+      final r = MyReview.fromJson({
+        'vote_id': 'v2',
+        'product_id': 'p2',
+        'vote': 'confirm',
+        'reason': '   ',
+        'voted_at': '2026-06-14T09:00:00Z',
+        'product_name_he': null,
       });
-
-      expect(review.note, isNull);
-      expect(review.productName, 'מוצר ללא שם');
-      expect(review.brandName, isNull);
-    });
-  });
-
-  group('ProductContribution.fromJson', () {
-    test('hydrates product, brand, status and date', () {
-      final c = ProductContribution.fromJson({
-        'id': 'c1',
-        'status': 'rejected',
-        'created_at': '2026-06-14T09:00:00Z',
-        'products': {
-          'name_he': 'לחם',
-          'brands': {'name_he': 'מאפיה'},
-        },
-      });
-
-      expect(c.id, 'c1');
-      expect(c.productName, 'לחם');
-      expect(c.brandName, 'מאפיה');
-      expect(c.status, ContributionStatus.rejected);
+      expect(r.vote, ReviewVote.confirm);
+      expect(r.reason, isNull);
+      expect(r.productName, 'מוצר ללא שם');
     });
   });
 

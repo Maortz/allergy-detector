@@ -50,7 +50,8 @@ void main() {
   group('showLogoutDialog', () {
     testWidgets('shows title', (tester) async {
       await tester.pumpWidget(buildHost((ctx) => TextButton(
-        onPressed: () => showLogoutDialog(ctx, onConfirmed: () {}),
+        onPressed: () =>
+            showLogoutDialog(ctx, keepsProfile: true, onConfirmed: () {}),
         child: const Text('open'),
       )));
       await tester.tap(find.text('open'));
@@ -61,7 +62,11 @@ void main() {
     testWidgets('"ביטול" does not call onConfirmed', (tester) async {
       bool called = false;
       await tester.pumpWidget(buildHost((ctx) => TextButton(
-        onPressed: () => showLogoutDialog(ctx, onConfirmed: () => called = true),
+        onPressed: () => showLogoutDialog(
+          ctx,
+          keepsProfile: true,
+          onConfirmed: () => called = true,
+        ),
         child: const Text('open'),
       )));
       await tester.tap(find.text('open'));
@@ -74,7 +79,61 @@ void main() {
     testWidgets('"התנתק" calls onConfirmed', (tester) async {
       bool called = false;
       await tester.pumpWidget(buildHost((ctx) => TextButton(
-        onPressed: () => showLogoutDialog(ctx, onConfirmed: () => called = true),
+        onPressed: () => showLogoutDialog(
+          ctx,
+          keepsProfile: true,
+          onConfirmed: () => called = true,
+        ),
+        child: const Text('open'),
+      )));
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('התנתק'));
+      await tester.pumpAndSettle();
+      expect(called, isTrue);
+    });
+
+    testWidgets('keepsProfile: true says the profile stays', (tester) async {
+      await tester.pumpWidget(buildHost((ctx) => TextButton(
+        onPressed: () =>
+            showLogoutDialog(ctx, keepsProfile: true, onConfirmed: () {}),
+        child: const Text('open'),
+      )));
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+      expect(find.text(logoutBodyKeepsProfile), findsOneWidget);
+      expect(find.text(logoutBodyClearsProfile), findsNothing);
+    });
+
+    testWidgets('keepsProfile: false warns that the profile is deleted',
+        (tester) async {
+      await tester.pumpWidget(buildHost((ctx) => TextButton(
+        onPressed: () =>
+            showLogoutDialog(ctx, keepsProfile: false, onConfirmed: () {}),
+        child: const Text('open'),
+      )));
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text(
+          'הפרופיל והאלרגנים שלך יימחקו מהמכשיר. '
+          'כדי לשמור אותם, אפשר להתחבר קודם עם קוד במייל.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text(logoutBodyKeepsProfile), findsNothing);
+      expect(find.text('התנתק מהחשבון?'), findsOneWidget);
+      expect(find.widgetWithText(TextButton, 'התנתק'), findsOneWidget);
+    });
+
+    testWidgets('guest "התנתק" still calls onConfirmed', (tester) async {
+      var called = false;
+      await tester.pumpWidget(buildHost((ctx) => TextButton(
+        onPressed: () => showLogoutDialog(
+          ctx,
+          keepsProfile: false,
+          onConfirmed: () => called = true,
+        ),
         child: const Text('open'),
       )));
       await tester.tap(find.text('open'));

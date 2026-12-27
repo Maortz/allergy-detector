@@ -111,12 +111,10 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
         _selectedImage,
       );
       if (mounted) {
+        // The success screen navigates with its own context: this form is
+        // gone once it is replaced, so its context must not be captured (#708).
         Navigator.of(context).pushReplacement(
-          MaterialPageRoute(
-            builder: (_) => FeedbackSuccessScreen(
-              onHome: () => Navigator.of(context).pop(),
-            ),
-          ),
+          MaterialPageRoute(builder: (_) => const FeedbackSuccessScreen()),
         );
       }
     } on UnsupportedReportImageException catch (e) {

@@ -54,6 +54,8 @@ Both fields use the same outlined `InputDecoration` as `contact-us §4.3`:
 
 Labels: Inter SemiBold 14 pt `#191C1D`, right-aligned, 8 pt below.
 
+Clearing the email field (empty or only spaces) and tapping "שמור" removes the address: the profile keeps no email and it is removed from the device, also after a restart. Saving with the field unchanged keeps it (#705).
+
 ### 4.3 Save button
 - `PrimaryButton(label: 'שמור', onPressed: _isValid ? _save : null)`.
 - Full-width, height 48 pt, 16 pt margins, 16 pt top margin, 8 pt bottom.

@@ -604,6 +604,381 @@ void main() {
     });
   });
 
+  // #706 — the filter level runs on the device after each page. The screen
+  // says how many loaded matches it hides, reveals them for this search only,
+  // and keeps loading pages until the visible rows fill the screen.
+  group('hidden results (#706)', () {
+    setUp(() => SharedPreferences.setMockInitialValues({}));
+
+    final field = find.byKey(const ValueKey<String>(AppKeys.searchField));
+    const noMatch = 'אין מוצרים העונים על המסנן';
+    const oneHidden = 'מוצר אחד מוסתר לפי רמת סינון המוצרים';
+    const twentyHidden = '20 מוצרים מוסתרים לפי רמת סינון המוצרים';
+
+    /// Allergic to peanuts, default filter level ("בטוח חלקית").
+    const peanuts = UserProfile(selectedAllergenIds: {'a-peanuts'});
+    const peanutsSafeOnly = UserProfile(
+      selectedAllergenIds: {'a-peanuts'},
+      productFilterLevel: ProductFilterLevel.safeOnly,
+    );
+    const peanutsShowAll = UserProfile(
+      selectedAllergenIds: {'a-peanuts'},
+      productFilterLevel: ProductFilterLevel.showAll,
+    );
+
+    /// A full page of matches that a peanut-allergic profile must avoid.
+    final hiddenPage = [
+      for (var i = 0; i < 20; i++) _withPeanuts('במבה בוטנים $i'),
+    ];
+
+    /// A short (last) page of safe matches.
+    final safePage = [for (var i = 0; i < 5; i++) _checked('במבה בטוחה $i')];
+
+    /// Case A rows: one hidden avoid product and one visible product.
+    final caseA = [_withPeanuts('במבה קלאסית'), _product('במבה מתוקה')];
+
+    Widget host(
+      ProductService service,
+      UserProfile profile, {
+      List<UserProfile>? updates,
+      TransitionBuilder? builder,
+    }) =>
+        MaterialApp(
+          locale: const Locale('he'),
+          supportedLocales: const [Locale('he')],
+          localizationsDelegates: const [
+            GlobalMaterialLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+          ],
+          builder: builder,
+          home: SearchScreenContent(
+            userProfile: profile,
+            allergens: const [],
+            onProfileUpdated: (p) => updates?.add(p),
+            productService: service,
+          ),
+        );
+
+    /// Lets responses, the SharedPreferences-backed SearchCache and the
+    /// resulting setState run. No pumpAndSettle: the focused field's cursor
+    /// blinks and the loading skeleton shimmers.
+    Future<void> flush(WidgetTester tester) async {
+      for (var i = 0; i < 5; i++) {
+        await tester.pump();
+      }
+    }
+
+    /// Pumps [host], answers the initial unfiltered load and types [query].
+    /// The page-0 request for [query] is left pending.
+    Future<void> searchFor(
+      WidgetTester tester,
+      _ControlledProductService service,
+      UserProfile profile,
+      String query, {
+      List<UserProfile>? updates,
+      TransitionBuilder? builder,
+    }) async {
+      await tester.pumpWidget(
+        host(service, profile, updates: updates, builder: builder),
+      );
+      await tester.pump();
+      service.answer('', const []);
+      await flush(tester);
+      await tester.enterText(field, query);
+      await tester.pump();
+    }
+
+    /// A screen tall enough that every row of cases B to D is built.
+    void tallView(WidgetTester tester) {
+      tester.view.physicalSize = const Size(800, 3000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+    }
+
+    /// Rows the result list is built with (its `itemCount`).
+    int shownRowCount(WidgetTester tester) {
+      final list = tester.widget<ListView>(find.byType(ListView));
+      return (list.childrenDelegate as SliverChildBuilderDelegate).childCount!;
+    }
+
+    testWidgets('case A: a hidden avoid product is counted and one tap shows it',
+        (tester) async {
+      final updates = <UserProfile>[];
+      final service = _ControlledProductService();
+      await searchFor(tester, service, peanuts, 'במבה', updates: updates);
+      service.answer('במבה', caseA);
+      await flush(tester);
+
+      expect(find.text('במבה מתוקה'), findsOneWidget);
+      expect(find.text('במבה קלאסית'), findsNothing);
+      expect(find.text(oneHidden), findsOneWidget);
+
+      await tester.tap(find.text('הצג'));
+      await tester.pump();
+      expect(find.text('במבה קלאסית'), findsOneWidget);
+      expect(find.text('להימנע'), findsOneWidget);
+      expect(
+        find.text('מוצג גם מוצר אחד שרמת סינון המוצרים מסתירה'),
+        findsOneWidget,
+      );
+      expect(updates, isEmpty);
+      expect(service.pagesFor('במבה'), [0]);
+
+      await tester.tap(find.text('הסתר'));
+      await tester.pump();
+      expect(find.text('במבה קלאסית'), findsNothing);
+    });
+
+    testWidgets(
+        'case B: an all-hidden first page loads the next page without scrolling',
+        (tester) async {
+      tallView(tester);
+      final service = _ControlledProductService();
+      await searchFor(tester, service, peanuts, 'במבה');
+      service.answer('במבה', hiddenPage);
+      await flush(tester);
+
+      expect(service.pagesFor('במבה'), [0, 1]);
+      expect(find.byType(SearchLoadingSkeleton), findsOneWidget);
+      expect(find.text(noMatch), findsNothing);
+      expect(find.text(twentyHidden), findsOneWidget);
+
+      service.answerPage('במבה', 1, safePage);
+      await flush(tester);
+      for (var i = 0; i < 5; i++) {
+        expect(find.text('במבה בטוחה $i'), findsOneWidget);
+      }
+      expect(shownRowCount(tester), 5);
+      expect(service.pagesFor('במבה'), [0, 1]);
+      expect(find.text(twentyHidden), findsOneWidget);
+    });
+
+    testWidgets(
+        'case C: two visible rows do not fill the screen, so the next page loads',
+        (tester) async {
+      tallView(tester);
+      final service = _ControlledProductService();
+      await searchFor(tester, service, peanuts, 'במבה');
+      service.answer('במבה', [
+        for (var i = 0; i < 18; i++) _withPeanuts('במבה בוטנים $i'),
+        _product('במבה מתוקה'),
+        _product('במבה נוגט'),
+      ]);
+      await flush(tester);
+      expect(service.pagesFor('במבה'), [0, 1]);
+
+      service.answerPage('במבה', 1, safePage);
+      await flush(tester);
+      expect(shownRowCount(tester), 7);
+      for (var i = 0; i < 5; i++) {
+        expect(find.text('במבה בטוחה $i'), findsOneWidget);
+      }
+      expect(
+        find.text('18 מוצרים מוסתרים לפי רמת סינון המוצרים'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('case D: safe-only finds checked products behind an unchecked page',
+        (tester) async {
+      tallView(tester);
+      final service = _ControlledProductService();
+      await searchFor(tester, service, peanutsSafeOnly, 'במבה');
+      service.answer('במבה', [for (var i = 0; i < 20; i++) _product('במבה $i')]);
+      await flush(tester);
+      expect(service.pagesFor('במבה'), [0, 1]);
+
+      service.answerPage('במבה', 1, safePage);
+      await flush(tester);
+      for (var i = 0; i < 5; i++) {
+        expect(find.text('במבה בטוחה $i'), findsOneWidget);
+      }
+      expect(find.text(twentyHidden), findsOneWidget);
+    });
+
+    testWidgets('control: show all, a full first page requests nothing more',
+        (tester) async {
+      final service = _ControlledProductService();
+      await searchFor(tester, service, peanutsShowAll, 'במבה');
+      service.answer('במבה', hiddenPage);
+      await flush(tester);
+
+      expect(service.pagesFor('במבה'), [0]);
+      expect(shownRowCount(tester), 20);
+      expect(find.textContaining('רמת סינון המוצרים'), findsNothing);
+    });
+
+    testWidgets('the no-match message appears only after the last page',
+        (tester) async {
+      final service = _ControlledProductService();
+      await searchFor(tester, service, peanuts, 'במבה');
+      service.answer('במבה', hiddenPage);
+      await flush(tester);
+      expect(find.text(noMatch), findsNothing);
+
+      service.answerPage('במבה', 1, const []);
+      await flush(tester);
+      expect(find.text(noMatch), findsOneWidget);
+      expect(find.text(twentyHidden), findsOneWidget);
+
+      await tester.tap(find.text('הצג'));
+      await tester.pump();
+      expect(shownRowCount(tester), 20);
+    });
+
+    testWidgets(
+        'offline: a saved search with only hidden rows says the filter hides them',
+        (tester) async {
+      await SearchCache.save('במבה', [_withPeanuts('במבה קלאסית')]);
+      final service = _ControlledProductService();
+      await searchFor(tester, service, peanuts, 'במבה');
+      service.fail('במבה', const SocketException('Connection refused'));
+      await flush(tester);
+
+      expect(find.text('המסנן מסתיר את כל המוצרים השמורים'), findsOneWidget);
+      expect(find.text('אין מוצרים שמורים תואמים'), findsNothing);
+      expect(find.text(oneHidden), findsOneWidget);
+
+      await tester.tap(find.text('הצג'));
+      await tester.pump();
+      expect(find.text('במבה קלאסית'), findsOneWidget);
+      expect(find.text('מצב לא מקוון - מציג תוצאות שמורות'), findsOneWidget);
+      expect(service.calls.where((c) => c.page > 0), isEmpty);
+    });
+
+    testWidgets('#512: a late next page of an older query is dropped',
+        (tester) async {
+      final service = _ControlledProductService();
+      await searchFor(tester, service, peanuts, 'במבה');
+      service.answer('במבה', hiddenPage);
+      await flush(tester);
+      expect(service.pagesFor('במבה'), [0, 1]);
+
+      await tester.enterText(field, 'ביסלי');
+      await tester.pump();
+      service.answer('ביסלי', [_checked('ביסלי גריל')]);
+      await flush(tester);
+      service.answerPage('במבה', 1, [_checked('מאוחר')]);
+      await flush(tester);
+
+      expect(find.text('מאוחר'), findsNothing);
+      expect(find.text('ביסלי גריל'), findsOneWidget);
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+      expect(service.pagesFor('במבה'), [0, 1]);
+      expect(service.pagesFor('ביסלי'), [0]);
+    });
+
+    testWidgets('a failed next page with no visible rows offers retry',
+        (tester) async {
+      final service = _ControlledProductService();
+      await searchFor(tester, service, peanuts, 'במבה');
+      service.answer('במבה', hiddenPage);
+      await flush(tester);
+      service.failPage(
+          'במבה', 1, const SocketException('Connection refused'));
+      await flush(tester);
+
+      expect(find.text('שגיאה בטעינת תוצאות'), findsOneWidget);
+      expect(
+        find.text('אין חיבור לאינטרנט. בדוק את החיבור ונסה שוב.'),
+        findsOneWidget,
+      );
+      expect(find.text(noMatch), findsNothing);
+      await flush(tester);
+      await flush(tester);
+      expect(service.pagesFor('במבה'), [0, 1]);
+
+      await tester.tap(find.text('נסה שוב'));
+      await tester.pump();
+      expect(service.pagesFor('במבה'), [0, 1, 1]);
+      service.answerPage('במבה', 1, safePage);
+      await flush(tester);
+      expect(find.text('במבה בטוחה 0'), findsOneWidget);
+    });
+
+    testWidgets('a failed next page under visible rows offers retry at the end',
+        (tester) async {
+      tallView(tester);
+      final service = _ControlledProductService();
+      await searchFor(tester, service, peanuts, 'במבה');
+      service.answer('במבה', [
+        for (var i = 0; i < 18; i++) _withPeanuts('במבה בוטנים $i'),
+        _product('במבה מתוקה'),
+        _product('במבה נוגט'),
+      ]);
+      await flush(tester);
+      expect(service.pagesFor('במבה'), [0, 1]);
+      service.failPage(
+          'במבה', 1, const SocketException('Connection refused'));
+      await flush(tester);
+
+      // The two visible rows stay, with the retry row after them.
+      expect(find.text('במבה מתוקה'), findsOneWidget);
+      expect(find.text('במבה נוגט'), findsOneWidget);
+      expect(shownRowCount(tester), 3);
+      expect(find.text('שגיאה בטעינת תוצאות'), findsOneWidget);
+      expect(
+        find.text('אין חיבור לאינטרנט. בדוק את החיבור ונסה שוב.'),
+        findsOneWidget,
+      );
+      await flush(tester);
+      await flush(tester);
+      expect(service.pagesFor('במבה'), [0, 1]);
+
+      await tester.tap(find.text('נסה שוב'));
+      await tester.pump();
+      expect(service.pagesFor('במבה'), [0, 1, 1]);
+      expect(find.text('שגיאה בטעינת תוצאות'), findsNothing);
+      service.answerPage('במבה', 1, safePage);
+      await flush(tester);
+      expect(shownRowCount(tester), 7);
+      expect(find.text('במבה בטוחה 0'), findsOneWidget);
+      expect(find.text('שגיאה בטעינת תוצאות'), findsNothing);
+    });
+
+    testWidgets('a new query hides the revealed rows again', (tester) async {
+      final service = _ControlledProductService();
+      await searchFor(tester, service, peanuts, 'במבה');
+      service.answer('במבה', caseA);
+      await flush(tester);
+      await tester.tap(find.text('הצג'));
+      await tester.pump();
+      expect(find.text('במבה קלאסית'), findsOneWidget);
+
+      await tester.enterText(field, 'במב');
+      await tester.pump();
+      service.answer('במב', caseA);
+      await flush(tester);
+
+      expect(find.text('במבה קלאסית'), findsNothing);
+      expect(find.text(oneHidden), findsOneWidget);
+    });
+
+    testWidgets('notice wraps at 2x text on a narrow phone', (tester) async {
+      tester.view.physicalSize = const Size(320, 640);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final service = _ControlledProductService();
+      await searchFor(
+        tester,
+        service,
+        peanuts,
+        'במבה',
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context)
+              .copyWith(textScaler: const TextScaler.linear(2)),
+          child: child!,
+        ),
+      );
+      service.answer('במבה', caseA);
+      await flush(tester);
+
+      expect(find.text(oneHidden), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  });
+
   // #521 — appending a load-more page re-saves the whole list under the query.
   // It must keep page 0's fetch time, so loading more never extends how long
   // the earlier pages are served from the cache.
@@ -1189,6 +1564,26 @@ class _ControlledProductService extends ProductService {
     }
   }
 
+  /// Pages requested for [query], in call order.
+  List<int> pagesFor(String query) =>
+      [for (final c in calls) if (c.query == query) c.page];
+
+  /// Unanswered calls for page [page] of [query].
+  Iterable<_Call> _pendingPage(String query, int page) => calls.where((c) =>
+      c.query == query && c.page == page && !c.completer.isCompleted);
+
+  void answerPage(String query, int page, List<Product> results) {
+    for (final c in _pendingPage(query, page).toList()) {
+      c.completer.complete(results);
+    }
+  }
+
+  void failPage(String query, int page, Object error) {
+    for (final c in _pendingPage(query, page).toList()) {
+      c.completer.completeError(error);
+    }
+  }
+
   @override
   Future<List<Product>> searchProducts(
     String query, {
@@ -1202,3 +1597,21 @@ class _ControlledProductService extends ProductService {
 }
 
 Product _product(String name) => Product(id: name, nameHe: name);
+
+/// Checked, and contains peanuts: Avoid for a peanut-allergic profile.
+Product _withPeanuts(String name) => Product(
+      id: name,
+      nameHe: name,
+      verified: true,
+      allergens: [
+        ProductAllergen(
+          allergenId: 'a-peanuts',
+          allergenNameHe: 'בוטנים',
+          severity: 'contains',
+        ),
+      ],
+    );
+
+/// Checked, no allergen: Safe.
+Product _checked(String name) =>
+    Product(id: name, nameHe: name, verified: true);
