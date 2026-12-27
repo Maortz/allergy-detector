@@ -12,6 +12,8 @@ import 'package:app/models/user_profile.dart';
 import 'package:app/screens/admin_navigation_drawer.dart';
 import 'package:app/screens/drawer_user_screen.dart';
 import 'package:app/screens/main_container.dart';
+import 'package:app/screens/settings_screen.dart';
+import 'package:app/widgets/brand_app_bar.dart';
 import '../../helpers/fake_account_auth.dart';
 import '../../helpers/test_fixtures.dart';
 
@@ -182,6 +184,28 @@ void main() {
       account.signInAs(_adminEmail);
       await tester.pump();
       expect(server.calls, 1);
+    });
+
+    testWidgets("Settings' admin row follows a sign-in and a sign-out made there",
+        (tester) async {
+      final account = FakeAccountAuth();
+      final server = _AdminServer(account);
+      await _pumpShell(tester, account, server);
+      await tester.tap(find.byTooltip(BrandAppBar.profileTooltip));
+      await _frames(tester);
+      final adminRow = find.descendant(
+        of: find.byType(SettingsScreen),
+        matching: find.text('נהל מותגים'),
+      );
+      expect(adminRow, findsNothing);
+
+      account.signInAs(_adminEmail);
+      await _frames(tester);
+      expect(adminRow, findsOneWidget);
+
+      await account.signOut();
+      await _frames(tester);
+      expect(adminRow, findsNothing);
     });
   });
 }
