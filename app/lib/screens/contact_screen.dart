@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
-import 'package:url_launcher/url_launcher.dart';
+import 'package:flutter/services.dart';
+import '../services/contact_mail.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_typography.dart';
+import '../utils/app_toast.dart';
 import '../utils/contact_form_validators.dart';
 import '../widgets/bottom_nav_bar.dart';
 
@@ -15,12 +17,10 @@ const List<String> kContactSubjects = [
   'אחר',
 ];
 
-/// Direct-contact values shown in the contact-methods section (contact-us.md §4.2).
-const String kContactEmail = 'support@allergycare.co.il';
-const String kContactPhoneDisplay = '03-1234567';
-const String kContactPhoneDial = '031234567';
-const String kContactHours = "א'-ה' | 09:00-17:00";
-
+/// The contact screen (`contact-us.md`). It opens the user's own mail app with
+/// the support address, the chosen subject and the message filled in, and
+/// never claims that a message was sent: the app has no server that receives
+/// messages, so only the user can send it, from the mail app (#707).
 class ContactScreen extends StatefulWidget {
   final ValueChanged<int>? onNavTap;
 
@@ -29,22 +29,51 @@ class ContactScreen extends StatefulWidget {
     this.onNavTap,
   });
 
+  /// Submit button label (§4.4).
+  static const String submitLabel = 'פתח באפליקציית הדוא"ל';
+
+  /// Note above the submit button (§4.4).
+  static const String mailNote =
+      'ההודעה תיפתח באפליקציית הדוא"ל שלכם, ותישלח רק כשתלחצו שם על שליחה.';
+
+  /// Points product mistakes to the product page's report button (§4.5).
+  static const String productMistakeNote =
+      'טעות בפרטי מוצר? דווחו עליה בדף המוצר, בכפתור "דווח על טעות". '
+      'כך הדיווח נשמר אצלנו יחד עם פרטי המוצר.';
+
+  /// Mail-unavailable card copy (§5.6).
+  static const String mailUnavailableTitle = 'לא הצלחנו לפתוח אפליקציית דוא"ל';
+  static const String mailUnavailableBody =
+      'אפשר להעתיק את הכתובת ולשלוח לנו את ההודעה מכל תיבת דוא"ל. '
+      'מה שכתבתם נשאר בטופס.';
+  static const String copyAddressLabel = 'העתק כתובת';
+  static const String addressCopied = 'הכתובת הועתקה';
+  static const String copyFailed =
+      'לא הצלחנו להעתיק. אפשר לסמן את הכתובת ולהעתיק אותה.';
+
+  /// Key of the mail-unavailable card (§5.6).
+  static const ValueKey<String> mailFallbackKey =
+      ValueKey<String>('contact-mail-fallback');
+
   @override
   State<ContactScreen> createState() => _ContactScreenState();
 }
 
 class _ContactScreenState extends State<ContactScreen> {
   final _formKey = GlobalKey<FormState>();
-  final _nameController = TextEditingController();
-  final _emailController = TextEditingController();
   final _messageController = TextEditingController();
-  bool _submitted = false;
   String? _selectedSubject;
+
+  /// True while the platform answers an open request; blocks a second launch.
+  bool _opening = false;
+
+  /// True after the last open request reported that nothing opened (§5.6).
+  bool _mailUnavailable = false;
+
+  final GlobalKey _fallbackAnchor = GlobalKey();
 
   @override
   void dispose() {
-    _nameController.dispose();
-    _emailController.dispose();
     _messageController.dispose();
     super.dispose();
   }
@@ -66,102 +95,44 @@ class _ContactScreenState extends State<ContactScreen> {
       ),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(AppSpacing.lg),
-        child: _submitted
-            ? _ContactSuccessView(onReturnHome: _returnHome)
-            : Form(
-                key: _formKey,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    _buildHeroCard(context),
-                    const SizedBox(height: AppSpacing.lg),
-                    _buildContactMethods(context),
-                    const SizedBox(height: AppSpacing.lg),
-                    _buildNameField(context),
-                    const SizedBox(height: AppSpacing.md),
-                    _buildEmailField(context),
-                    const SizedBox(height: AppSpacing.md),
-                    _buildSubjectField(context),
-                    const SizedBox(height: AppSpacing.md),
-                    _buildMessageField(context),
-                    const SizedBox(height: AppSpacing.xl),
-                    _buildSubmitButton(context),
-                  ],
+        child: Form(
+          key: _formKey,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _buildHeroCard(context),
+              const SizedBox(height: AppSpacing.md),
+              const _ProductMistakeNote(),
+              const SizedBox(height: AppSpacing.lg),
+              _buildContactMethods(context),
+              const SizedBox(height: AppSpacing.lg),
+              _buildSubjectField(context),
+              const SizedBox(height: AppSpacing.md),
+              _buildMessageField(context),
+              const SizedBox(height: AppSpacing.md),
+              Text(
+                ContactScreen.mailNote,
+                style: AppTypography.bodySm.copyWith(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
                 ),
               ),
+              const SizedBox(height: AppSpacing.md),
+              _buildSubmitButton(context),
+              if (_mailUnavailable) ...[
+                const SizedBox(height: AppSpacing.md),
+                KeyedSubtree(
+                  key: _fallbackAnchor,
+                  child: _MailFallbackCard(onCopy: _copyAddress),
+                ),
+              ],
+            ],
+          ),
+        ),
       ),
       bottomNavigationBar: BottomNavBar(
         currentIndex: 0,
         onTap: widget.onNavTap ?? (_) {},
       ),
-    );
-  }
-
-  void _returnHome() {
-    // Reset the form before leaving so the tab-host branch (where this screen
-    // stays mounted inside an IndexedStack and `canPop()` is false) shows a
-    // fresh form on the next visit instead of the stale success view.
-    setState(() {
-      _submitted = false;
-      _nameController.clear();
-      _emailController.clear();
-      _messageController.clear();
-    });
-    if (Navigator.of(context).canPop()) {
-      Navigator.of(context).pop();
-    } else {
-      widget.onNavTap?.call(0);
-    }
-  }
-
-  Widget _buildNameField(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          'שם מלא',
-          style: AppTypography.labelBold.copyWith(color: cs.onSurface),
-        ),
-        const SizedBox(height: AppSpacing.sm),
-        TextFormField(
-          controller: _nameController,
-          style: AppTypography.bodyMd.copyWith(color: cs.onSurface),
-          textAlign: TextAlign.right,
-          decoration: _buildInputDecoration(
-            context,
-            hint: 'הזן את שמך',
-            prefixIcon: Icons.person_outline,
-          ),
-          validator: ContactFormValidators.name,
-        ),
-      ],
-    );
-  }
-
-  Widget _buildEmailField(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          'דוא"ל',
-          style: AppTypography.labelBold.copyWith(color: cs.onSurface),
-        ),
-        const SizedBox(height: AppSpacing.sm),
-        TextFormField(
-          controller: _emailController,
-          style: AppTypography.bodyMd.copyWith(color: cs.onSurface),
-          textAlign: TextAlign.right,
-          keyboardType: TextInputType.emailAddress,
-          decoration: _buildInputDecoration(
-            context,
-            hint: 'הזן את הדוא"ל שלך',
-            prefixIcon: Icons.email_outlined,
-          ),
-          validator: ContactFormValidators.email,
-        ),
-      ],
     );
   }
 
@@ -268,32 +239,47 @@ class _ContactScreenState extends State<ContactScreen> {
     );
   }
 
-  void _onSubmit() {
+  /// Validates, then opens the mail app with the subject and the trimmed
+  /// message (§5.4). Nothing the user typed is logged.
+  Future<void> _onSubmit() async {
     if (!_formKey.currentState!.validate()) return;
-    // Normalise the address before use: the validator trims internally, so
-    // trim here too to keep the submitted value consistent with what was
-    // validated (once backend wiring lands this is the value that gets sent).
-    final email = _emailController.text.trim();
-    if (email != _emailController.text) {
-      _emailController.text = email;
-    }
-    // Payload carries the selected subject; backend routing is out of scope (#84).
-    final payload = <String, String>{
-      'name': _nameController.text.trim(),
-      'email': email,
-      'subject': _selectedSubject!,
-      'message': _messageController.text.trim(),
-    };
-    debugPrint('Contact form submitted: $payload');
-    // No backend yet — show the in-place success state per `contact-us.md §5.5`
-    // (supersedes the prior info toast). When a real submit lands this will sit
-    // behind a try/finally around `ContactService.submit(...)`.
-    setState(() => _submitted = true);
+    await _openMail(buildContactMailUri(
+      subject: _selectedSubject!,
+      body: _messageController.text.trim(),
+    ));
   }
 
-  Future<void> _launchUri(Uri uri) async {
-    if (await canLaunchUrl(uri)) {
-      await launchUrl(uri);
+  /// Asks the platform to open [uri]. On failure shows the §5.6 card and
+  /// scrolls it into view; on success hides a stale card. The form and the
+  /// typed text are never cleared, and nothing says the message was sent.
+  Future<void> _openMail(Uri uri) async {
+    if (_opening) return;
+    setState(() => _opening = true);
+    final opened = await openContactMail(uri);
+    if (!mounted) return;
+    setState(() {
+      _opening = false;
+      _mailUnavailable = !opened;
+    });
+    if (!opened) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final anchor = _fallbackAnchor.currentContext;
+        if (anchor != null) {
+          Scrollable.ensureVisible(
+            anchor,
+            duration: const Duration(milliseconds: 250),
+          );
+        }
+      });
+    }
+  }
+
+  Future<void> _copyAddress() async {
+    try {
+      await Clipboard.setData(const ClipboardData(text: kContactEmail));
+      if (mounted) AppToast.success(context, ContactScreen.addressCopied);
+    } on PlatformException {
+      if (mounted) AppToast.error(context, ContactScreen.copyFailed);
     }
   }
 
@@ -326,7 +312,8 @@ class _ContactScreenState extends State<ContactScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // Section heading above the three contact rows (contact-us.md §2.2/§4.2).
+        // Section heading above the one contact row (contact-us.md §2.2/§4.2).
+        // The phone and hours rows were placeholders and are gone (#707).
         Text(
           'פרטי יצירת קשר',
           style: AppTypography.labelBold
@@ -338,22 +325,7 @@ class _ContactScreenState extends State<ContactScreen> {
           icon: Icons.email_outlined,
           label: 'דואר אלקטרוני',
           value: kContactEmail,
-          onTap: () => _launchUri(Uri(scheme: 'mailto', path: kContactEmail)),
-        ),
-        const SizedBox(height: AppSpacing.sm),
-        _buildContactRow(
-          context,
-          icon: Icons.phone_outlined,
-          label: 'מוקד טלפוני',
-          value: kContactPhoneDisplay,
-          onTap: () => _launchUri(Uri(scheme: 'tel', path: kContactPhoneDial)),
-        ),
-        const SizedBox(height: AppSpacing.sm),
-        _buildContactRow(
-          context,
-          icon: Icons.schedule_outlined,
-          label: 'שעות פעילות',
-          value: kContactHours,
+          onTap: () => _openMail(buildContactMailUri()),
         ),
       ],
     );
@@ -441,7 +413,7 @@ class _ContactScreenState extends State<ContactScreen> {
   Widget _buildSubmitButton(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     return FilledButton(
-      onPressed: _onSubmit,
+      onPressed: _opening ? null : _onSubmit,
       style: FilledButton.styleFrom(
         backgroundColor: cs.primary,
         foregroundColor: cs.onPrimary,
@@ -451,7 +423,7 @@ class _ContactScreenState extends State<ContactScreen> {
         ),
       ),
       child: Text(
-        'שלח הודעה',
+        ContactScreen.submitLabel,
         style: AppTypography.labelBold.copyWith(
           color: cs.onPrimary,
         ),
@@ -460,57 +432,29 @@ class _ContactScreenState extends State<ContactScreen> {
   }
 }
 
-/// In-place success state shown after a successful contact submission.
-/// Spec ref: `contact-us.md §5.5`.
-class _ContactSuccessView extends StatelessWidget {
-  final VoidCallback onReturnHome;
-
-  const _ContactSuccessView({required this.onReturnHome});
+/// Sends product mistakes to "דווח על טעות" on the product page, which stores
+/// the report with the product (§4.5, #707).
+class _ProductMistakeNote extends StatelessWidget {
+  const _ProductMistakeNote();
 
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: AppSpacing.xl),
-      child: Column(
+    return Container(
+      padding: const EdgeInsets.all(AppSpacing.md),
+      decoration: BoxDecoration(
+        color: cs.surfaceContainerLowest,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: cs.outlineVariant),
+      ),
+      child: Row(
         children: [
-          Icon(
-            Icons.check_circle,
-            size: 64,
-            color: context.colors.safeText,
-          ),
-          const SizedBox(height: AppSpacing.lg),
-          Text(
-            'ההודעה נשלחה בהצלחה!',
-            textAlign: TextAlign.center,
-            style: AppTypography.h3.copyWith(color: cs.onSurface),
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          Text(
-            'נחזור אליכם בהקדם האפשרי.',
-            textAlign: TextAlign.center,
-            style: AppTypography.bodyMd
-                .copyWith(color: cs.onSurfaceVariant),
-          ),
-          const SizedBox(height: AppSpacing.xl),
-          SizedBox(
-            width: double.infinity,
-            child: FilledButton(
-              onPressed: onReturnHome,
-              style: FilledButton.styleFrom(
-                backgroundColor: cs.primary,
-                foregroundColor: cs.onPrimary,
-                padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-              ),
-              child: Text(
-                'חזרה לדף הבית',
-                style: AppTypography.labelBold.copyWith(
-                  color: cs.onPrimary,
-                ),
-              ),
+          Icon(Icons.info_outline, size: 24, color: cs.primary),
+          const SizedBox(width: AppSpacing.sm),
+          Expanded(
+            child: Text(
+              ContactScreen.productMistakeNote,
+              style: AppTypography.bodyMd.copyWith(color: cs.onSurface),
             ),
           ),
         ],
@@ -518,3 +462,68 @@ class _ContactSuccessView extends StatelessWidget {
     );
   }
 }
+
+/// Shown when the platform reports that no mail app opened (§5.6): says so
+/// and offers the address to copy. The typed text stays in the form.
+class _MailFallbackCard extends StatelessWidget {
+  final VoidCallback onCopy;
+
+  const _MailFallbackCard({required this.onCopy})
+      : super(key: ContactScreen.mailFallbackKey);
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return Semantics(
+      liveRegion: true,
+      child: Container(
+        padding: const EdgeInsets.all(AppSpacing.md),
+        decoration: BoxDecoration(
+          color: cs.errorContainer,
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              ContactScreen.mailUnavailableTitle,
+              style: AppTypography.labelBold
+                  .copyWith(color: cs.onErrorContainer),
+            ),
+            const SizedBox(height: AppSpacing.xs),
+            Text(
+              ContactScreen.mailUnavailableBody,
+              style: AppTypography.bodyMd.copyWith(color: cs.onErrorContainer),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            Directionality(
+              textDirection: TextDirection.ltr,
+              child: SelectableText(
+                kContactEmail,
+                style: AppTypography.bodyMdBold
+                    .copyWith(color: cs.onErrorContainer),
+              ),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: TextButton.icon(
+                onPressed: onCopy,
+                icon: const Icon(Icons.copy),
+                label: const Text(ContactScreen.copyAddressLabel),
+                style: TextButton.styleFrom(
+                  foregroundColor: cs.onErrorContainer,
+                  minimumSize: const Size(
+                    kMinInteractiveDimension,
+                    kMinInteractiveDimension,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+

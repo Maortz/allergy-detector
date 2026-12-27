@@ -1,151 +1,261 @@
-import 'package:flutter/material.dart';
-import 'package:flutter_test/flutter_test.dart';
+import 'dart:async';
+
 import 'package:app/screens/contact_screen.dart';
+import 'package:app/services/contact_mail.dart';
 import 'package:app/theme/app_theme.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import '../../helpers/fake_url_launcher.dart';
+
+Widget _buildSubject() => const MaterialApp(
+      home: Directionality(
+        textDirection: TextDirection.rtl,
+        child: ContactScreen(),
+      ),
+    );
+
+Future<void> _selectSubject(WidgetTester tester, String subject) async {
+  // The direct-contact section above the form pushes the dropdown down, so
+  // scroll it into view before tapping.
+  await tester.ensureVisible(find.byType(DropdownButtonFormField<String>));
+  await tester.pumpAndSettle();
+  await tester.tap(find.byType(DropdownButtonFormField<String>));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text(subject).last);
+  await tester.pumpAndSettle();
+}
+
+/// The message is the only `TextFormField` (the subject is a dropdown).
+Future<void> _enterMessage(WidgetTester tester, String text) async {
+  await tester.enterText(find.byType(TextFormField), text);
+  await tester.pump();
+}
+
+Future<void> _tapOpen(WidgetTester tester) async {
+  final button = find.text('פתח באפליקציית הדוא"ל');
+  await tester.ensureVisible(button);
+  await tester.tap(button);
+  await tester.pumpAndSettle();
+}
+
+Future<void> _fillValidForm(WidgetTester tester) async {
+  await _enterMessage(tester, 'שלום, יש לי שאלה');
+  await _selectSubject(tester, 'תמיכה טכנית');
+}
 
 void main() {
-  group('ContactScreen Widget Tests', () {
-    Widget buildSubject() => const MaterialApp(
-          home: Directionality(
-            textDirection: TextDirection.rtl,
-            child: ContactScreen(),
-          ),
-        );
-
-    Future<void> selectSubject(WidgetTester tester) async {
-      // The direct-contact section (CC1/CC2) above the form pushes the dropdown
-      // down, so scroll it into view before tapping.
-      await tester.ensureVisible(find.byType(DropdownButtonFormField<String>));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byType(DropdownButtonFormField<String>));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('תמיכה טכנית').last);
-      await tester.pumpAndSettle();
-    }
-
-    Future<void> fillValidForm(WidgetTester tester) async {
-      final fields = find.byType(TextFormField);
-      await tester.enterText(fields.at(0), 'ישראל ישראלי');
-      await tester.enterText(fields.at(1), 'israel@example.com');
-      // Message is the last TextFormField (the subject is a Dropdown).
-      await tester.enterText(fields.last, 'שלום, יש לי שאלה');
-      await tester.pump();
-      await selectSubject(tester);
-    }
-
-    testWidgets(
-        'shows in-place success state on valid submit (contact-us.md §5.5)',
+  group('ContactScreen form (#707)', () {
+    testWidgets('shows only the subject and message fields (#707)',
         (tester) async {
-      await tester.pumpWidget(buildSubject());
-      await fillValidForm(tester);
-
-      await tester.ensureVisible(find.text('שלח הודעה'));
-      await tester.tap(find.text('שלח הודעה'));
-      await tester.pump();
-
-      expect(find.text('ההודעה נשלחה בהצלחה!'), findsOneWidget);
-      expect(find.text('נחזור אליכם בהקדם האפשרי.'), findsOneWidget);
-      // Form fields are gone — replaced by the success view.
-      expect(find.byType(TextFormField), findsNothing);
+      await tester.pumpWidget(_buildSubject());
+      expect(find.byType(TextFormField), findsOneWidget);
+      expect(find.byType(DropdownButtonFormField<String>), findsOneWidget);
+      expect(find.text('שם מלא'), findsNothing);
+      expect(find.text('דוא"ל'), findsNothing);
+      expect(find.text('שלח הודעה'), findsNothing);
+      expect(find.text('פתח באפליקציית הדוא"ל'), findsOneWidget);
+      expect(
+        find.text(
+          'ההודעה תיפתח באפליקציית הדוא"ל שלכם, ותישלח רק כשתלחצו שם על שליחה.',
+        ),
+        findsOneWidget,
+      );
     });
 
     testWidgets(
-        'shows the contact-us.md §5.3 errors and stays on the form when empty',
-        (tester) async {
-      await tester.pumpWidget(buildSubject());
+        'empty submit shows the §5.3 subject and message errors and opens '
+        'nothing', (tester) async {
+      final fake = installFakeUrlLauncher();
+      await tester.pumpWidget(_buildSubject());
+      await _tapOpen(tester);
 
-      await tester.ensureVisible(find.text('שלח הודעה'));
-      await tester.tap(find.text('שלח הודעה'));
-      await tester.pump();
-
-      expect(find.text('נא למלא שם מלא'), findsOneWidget);
-      // §5.3: an empty address gets the same copy as a malformed one.
-      expect(find.text('נא להזין כתובת דוא"ל תקינה'), findsOneWidget);
       expect(find.text('נא לבחור נושא'), findsOneWidget);
       expect(find.text('נא לכתוב הודעה'), findsOneWidget);
-      // The pre-#510 copy is gone.
-      expect(find.text('נא להזין שם'), findsNothing);
-      expect(find.text('נא להזין דוא"ל'), findsNothing);
-      expect(find.text('נא להזין הודעה'), findsNothing);
-      // Did NOT transition to the success view.
-      expect(find.text('ההודעה נשלחה בהצלחה!'), findsNothing);
-      expect(find.byType(TextFormField), findsNWidgets(3));
+      expect(find.text('נא למלא שם מלא'), findsNothing);
+      expect(fake.launched, isEmpty);
     });
 
     testWidgets(
-        'tab-host return resets the form (no stale success view on re-visit)',
+        'a valid form opens one mailto: link with the address, subject and '
+        'message', (tester) async {
+      final fake = installFakeUrlLauncher();
+      await tester.pumpWidget(_buildSubject());
+      await _enterMessage(tester, '  חסר חלב & "גלוטן"\nשורה 2 + 3=5?  ');
+      await _selectSubject(tester, 'דיווח על טעות במוצר');
+      await _tapOpen(tester);
+
+      final uri = Uri.parse(fake.launched.single);
+      expect(uri.scheme, 'mailto');
+      expect(uri.path, kContactEmail);
+      expect(uri.queryParameters, {
+        'subject': 'דיווח על טעות במוצר',
+        'body': 'חסר חלב & "גלוטן"\nשורה 2 + 3=5?',
+      });
+      expect(fake.canLaunchCalls, 0);
+    });
+
+    testWidgets('never claims the message was sent, and keeps the form',
         (tester) async {
-      // No Navigator route to pop → "חזרה לדף הבית" takes the onNavTap branch
-      // while the screen stays mounted, exercising the reset path.
-      var navTapped = 0;
-      await tester.pumpWidget(MaterialApp(
-        home: Directionality(
-          textDirection: TextDirection.rtl,
-          child: ContactScreen(onNavTap: (_) => navTapped++),
-        ),
-      ));
+      installFakeUrlLauncher(FakeLaunchOutcome.opens);
+      await tester.pumpWidget(_buildSubject());
+      await _fillValidForm(tester);
+      await _tapOpen(tester);
 
-      await fillValidForm(tester);
-      await tester.ensureVisible(find.text('שלח הודעה'));
-      await tester.tap(find.text('שלח הודעה'));
-      await tester.pump();
-      expect(find.text('ההודעה נשלחה בהצלחה!'), findsOneWidget);
-
-      await tester.tap(find.text('חזרה לדף הבית'));
-      await tester.pump();
-
-      expect(navTapped, 1);
-      // Form is back (success view cleared) and the fields are empty again.
+      expect(find.textContaining('נשלח'), findsNothing);
       expect(find.text('ההודעה נשלחה בהצלחה!'), findsNothing);
-      expect(find.byType(TextFormField), findsNWidgets(3));
-      expect(find.text('ישראל ישראלי'), findsNothing);
+      expect(find.byType(Form), findsOneWidget);
+      expect(find.text('שלום, יש לי שאלה'), findsOneWidget);
+      expect(find.byKey(ContactScreen.mailFallbackKey), findsNothing);
     });
 
-    testWidgets('requires a subject before submitting', (tester) async {
-      await tester.pumpWidget(buildSubject());
+    for (final outcome in [
+      FakeLaunchOutcome.refuses,
+      FakeLaunchOutcome.throws,
+    ]) {
+      testWidgets(
+          'when no mail app opens (${outcome.name}) shows the fallback and '
+          'keeps the text', (tester) async {
+        installFakeUrlLauncher(outcome);
+        await tester.pumpWidget(_buildSubject());
+        await _fillValidForm(tester);
+        await _tapOpen(tester);
 
-      final fields = find.byType(TextFormField);
-      await tester.enterText(fields.at(0), 'ישראל ישראלי');
-      await tester.enterText(fields.at(1), 'israel@example.com');
-      await tester.enterText(fields.last, 'שלום, יש לי שאלה');
+        final card = find.byKey(ContactScreen.mailFallbackKey);
+        expect(card, findsOneWidget);
+        expect(
+          find.descendant(
+            of: card,
+            matching: find.text('לא הצלחנו לפתוח אפליקציית דוא"ל'),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: card,
+            matching: find.text(
+              'אפשר להעתיק את הכתובת ולשלוח לנו את ההודעה מכל תיבת דוא"ל. '
+              'מה שכתבתם נשאר בטופס.',
+            ),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(of: card, matching: find.text('העתק כתובת')),
+          findsOneWidget,
+        );
+        final selectable = tester.widget<SelectableText>(
+          find.descendant(of: card, matching: find.byType(SelectableText)),
+        );
+        expect(selectable.data, kContactEmail);
+        expect(find.text('שלום, יש לי שאלה'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      });
+    }
+
+    testWidgets('the copy button puts the address on the clipboard',
+        (tester) async {
+      String? copied;
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (call) async {
+          if (call.method == 'Clipboard.setData') {
+            copied = (call.arguments as Map)['text'] as String?;
+          }
+          return null;
+        },
+      );
+      addTearDown(() => tester.binding.defaultBinaryMessenger
+          .setMockMethodCallHandler(SystemChannels.platform, null));
+
+      installFakeUrlLauncher(FakeLaunchOutcome.refuses);
+      await tester.pumpWidget(_buildSubject());
+      await _fillValidForm(tester);
+      await _tapOpen(tester);
+
+      await tester.tap(find.text('העתק כתובת'));
       await tester.pump();
 
-      await tester.ensureVisible(find.text('שלח הודעה'));
-      await tester.tap(find.text('שלח הודעה'));
-      await tester.pump();
-
-      expect(find.text('נא לבחור נושא'), findsOneWidget);
-      expect(find.text('בקרוב — שליחת הודעות תתאפשר בעדכון הבא'), findsNothing);
+      expect(copied, kContactEmail);
+      expect(find.text('הכתובת הועתקה'), findsOneWidget);
     });
 
-    testWidgets('shows format error for invalid email and no toast', (tester) async {
-      await tester.pumpWidget(buildSubject());
+    testWidgets('a later successful open hides the fallback', (tester) async {
+      final fake = installFakeUrlLauncher(FakeLaunchOutcome.refuses);
+      await tester.pumpWidget(_buildSubject());
+      await _fillValidForm(tester);
+      await _tapOpen(tester);
+      expect(find.byKey(ContactScreen.mailFallbackKey), findsOneWidget);
 
-      final fields = find.byType(TextFormField);
-      await tester.enterText(fields.at(0), 'ישראל ישראלי');
-      await tester.enterText(fields.at(1), 'foo@'); // passes old contains('@') guard, fails regex
-      await tester.enterText(fields.at(2), 'הודעה');
+      fake.outcome = FakeLaunchOutcome.opens;
+      await _tapOpen(tester);
+
+      expect(find.byKey(ContactScreen.mailFallbackKey), findsNothing);
+      expect(fake.launched, hasLength(2));
+    });
+
+    testWidgets(
+        'a second tap while the mail app is opening launches nothing more',
+        (tester) async {
+      final fake = installFakeUrlLauncher();
+      fake.hold = Completer<void>();
+      await tester.pumpWidget(_buildSubject());
+      await _fillValidForm(tester);
+
+      final button = find.text('פתח באפליקציית הדוא"ל');
+      await tester.ensureVisible(button);
+      await tester.tap(button);
+      await tester.pump();
+      await tester.tap(button, warnIfMissed: false);
       await tester.pump();
 
-      await tester.ensureVisible(find.text('שלח הודעה'));
-      await tester.tap(find.text('שלח הודעה'));
-      await tester.pump();
+      expect(fake.launched, hasLength(1));
 
-      expect(find.text('נא להזין כתובת דוא"ל תקינה'), findsOneWidget);
-      expect(find.text('בקרוב — שליחת הודעות תתאפשר בעדכון הבא'), findsNothing);
+      fake.hold!.complete();
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('a message of only spaces is refused', (tester) async {
+      final fake = installFakeUrlLauncher();
+      await tester.pumpWidget(_buildSubject());
+      await _enterMessage(tester, '   ');
+      await _selectSubject(tester, 'תמיכה טכנית');
+      await _tapOpen(tester);
+
+      expect(find.text('נא לכתוב הודעה'), findsOneWidget);
+      expect(fake.launched, isEmpty);
+    });
+
+    testWidgets('writes nothing the user typed to the log (#707)',
+        (tester) async {
+      final logs = <String>[];
+      final original = debugPrint;
+      debugPrint = (String? m, {int? wrapWidth}) {
+        if (m != null) logs.add(m);
+      };
+      try {
+        installFakeUrlLauncher(FakeLaunchOutcome.refuses);
+        await tester.pumpWidget(_buildSubject());
+        await _enterMessage(tester, 'milk_is_missing');
+        await _selectSubject(tester, 'דיווח על טעות במוצר');
+        await _tapOpen(tester);
+
+        expect(
+          logs.where((l) =>
+              l.contains('milk_is_missing') ||
+              l.contains('דיווח על טעות במוצר')),
+          isEmpty,
+        );
+      } finally {
+        debugPrint = original;
+      }
     });
   });
 
-  group('ContactScreen direct-contact section (CC1/CC2)', () {
-    Widget buildSubject() => const MaterialApp(
-          home: Directionality(
-            textDirection: TextDirection.rtl,
-            child: ContactScreen(),
-          ),
-        );
-
+  group('ContactScreen direct-contact section', () {
     testWidgets('renders the hero intro card copy (CC1)', (tester) async {
-      await tester.pumpWidget(buildSubject());
+      await tester.pumpWidget(_buildSubject());
       expect(
         find.text(
           'אנחנו כאן כדי לעזור לכם לשמור על ביטחון תזונתי. '
@@ -156,34 +266,46 @@ void main() {
       expect(find.byIcon(Icons.support_agent), findsOneWidget);
     });
 
-    testWidgets('renders the three contact-method rows (CC2)', (tester) async {
-      await tester.pumpWidget(buildSubject());
+    testWidgets('one address row; no phone or hours rows (#707)',
+        (tester) async {
+      await tester.pumpWidget(_buildSubject());
       expect(find.text('דואר אלקטרוני'), findsOneWidget);
-      expect(find.text('support@allergycare.co.il'), findsOneWidget);
-      expect(find.text('מוקד טלפוני'), findsOneWidget);
-      expect(find.text('03-1234567'), findsOneWidget);
-      expect(find.text('שעות פעילות'), findsOneWidget);
-      expect(find.text("א'-ה' | 09:00-17:00"), findsOneWidget);
+      expect(find.text(kContactEmail), findsOneWidget);
+      expect(find.text('מוקד טלפוני'), findsNothing);
+      expect(find.text('03-1234567'), findsNothing);
+      expect(find.text('שעות פעילות'), findsNothing);
+      expect(find.text("א'-ה' | 09:00-17:00"), findsNothing);
+      expect(find.byIcon(Icons.phone_outlined), findsNothing);
+      expect(find.byIcon(Icons.schedule_outlined), findsNothing);
     });
 
-    testWidgets('email and phone rows are tappable (InkWell), hours is not',
-        (tester) async {
-      await tester.pumpWidget(buildSubject());
-      // The email row tap must not throw within the widget tree (the platform
-      // launch is guarded by canLaunchUrl, which returns false under test).
-      await tester.tap(find.text('support@allergycare.co.il'));
-      await tester.pump();
-      await tester.tap(find.text('03-1234567'));
-      await tester.pump();
-      expect(tester.takeException(), isNull);
+    testWidgets('the address row opens a bare mailto: link', (tester) async {
+      final fake = installFakeUrlLauncher();
+      await tester.pumpWidget(_buildSubject());
+      await tester.tap(find.text('דואר אלקטרוני'));
+      await tester.pumpAndSettle();
+      expect(fake.launched, ['mailto:$kContactEmail']);
     });
 
-    testWidgets('the existing form still renders below the new section',
+    testWidgets('the address row shows the fallback when no mail app opens',
         (tester) async {
-      await tester.pumpWidget(buildSubject());
-      // Form intact: 3 text fields + send button unaffected by the new block.
-      expect(find.byType(TextFormField), findsNWidgets(3));
-      expect(find.text('שלח הודעה'), findsOneWidget);
+      installFakeUrlLauncher(FakeLaunchOutcome.throws);
+      await tester.pumpWidget(_buildSubject());
+      await tester.tap(find.text('דואר אלקטרוני'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(ContactScreen.mailFallbackKey), findsOneWidget);
+    });
+
+    testWidgets('points product mistakes to "דווח על טעות" on the product page',
+        (tester) async {
+      await tester.pumpWidget(_buildSubject());
+      expect(
+        find.text(
+          'טעות בפרטי מוצר? דווחו עליה בדף המוצר, בכפתור "דווח על טעות". '
+          'כך הדיווח נשמר אצלנו יחד עם פרטי המוצר.',
+        ),
+        findsOneWidget,
+      );
     });
 
     testWidgets('renders under the dark theme without exception (#294)',
@@ -197,7 +319,7 @@ void main() {
       ));
       await tester.pump();
       expect(tester.takeException(), isNull);
-      expect(find.text('שלח הודעה'), findsOneWidget);
+      expect(find.text('פתח באפליקציית הדוא"ל'), findsOneWidget);
     });
   });
 }

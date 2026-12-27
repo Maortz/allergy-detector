@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:app/services/contact_mail.dart';
 import 'package:app/utils/validators.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -54,5 +56,17 @@ void main() {
         expect(await openContactMail(uri), isFalse);
       });
     }
+  });
+
+  test('no app code asks whether a link can be opened (#707)', () {
+    final hits = [
+      for (final f in Directory('lib').listSync(recursive: true))
+        if (f is File &&
+            f.path.endsWith('.dart') &&
+            f.readAsStringSync().contains('canLaunch'))
+          f.path,
+    ];
+    expect(hits, isEmpty,
+        reason: 'canLaunchUrl needs a <queries> entry on Android 11+');
   });
 }
