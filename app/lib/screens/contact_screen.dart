@@ -526,4 +526,3 @@ class _MailFallbackCard extends StatelessWidget {
     );
   }
 }
-
