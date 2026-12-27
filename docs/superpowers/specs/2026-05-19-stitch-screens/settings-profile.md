@@ -272,6 +272,16 @@ product-filter section. No Stitch art: built from the filter section's tokens.
 - Hidden when no `AccountAuth` is wired (widget tests only; the app always
   wires one when Supabase is initialised).
 
+### 4.6 Delete account (#654)
+
+For a signed-in (registered) account only, under the logout button (§4.4), 8 pt gap. No Stitch art: built from existing tokens.
+
+- Full-width `TextButton.icon`, min height 48, foreground `context.colors.avoidText`; icon `Icons.delete_forever`; label "מחיקת חשבון" (`labelBold`). Id `AppKeys.settingsDeleteAccount`.
+- Tap → D-4 (`_dialogs.md`). On "מחיקת החשבון" the button is disabled and reads "מוחקים את החשבון…" with a small progress indicator until the server answers.
+- Success, box not ticked: the app goes on as a guest, Settings stays open (the account card shows the guest state) and the toast "החשבון נמחק. פרופיל האלרגיות נשמר במכשיר." appears. Box ticked: the local profile is cleared and Settings pops to onboarding, as a guest logout does.
+- Failure: nothing changes (account, session, local profile) and the error toast "מחיקת החשבון נכשלה. החשבון לא נמחק, אפשר לנסות שוב." appears.
+- Logic lives in `performAccountDeletion` / `AccountAuth.deleteAccount` (`services/account_auth.dart`), not in the widget.
+
 ---
 
 ## 5. States & interactions
@@ -371,6 +381,7 @@ emits updates via `ValueChanged<UserProfile> onProfileChanged`.
 - The profile stays in SharedPreferences in every case: sign-in and sign-out
   never touch it.
 - Logout per §5.6.
+- Account deletion per §4.6: the server deletes the account; the profile on the device stays unless the user ticks the box in D-4.
 
 ### 6.5 Controller pattern
 - `SettingsScreen` is a `StatefulWidget`.

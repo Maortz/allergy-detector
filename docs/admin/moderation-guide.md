@@ -134,6 +134,17 @@ A photo attached to a report (issue #582) is stored in the private Storage bucke
 - **Removing an image** (for example, one that shows a person): delete the object in **Storage** and clear `image_path` on the report (in the table editor or the SQL editor).
 - Reports filed before #582, and reports sent without a photo, have `image_path = null`.
 
+## Deleted accounts
+
+A signed-in user deletes their account in the app: Settings > "מחיקת חשבון" (issue #654). The app calls `delete_my_account()` (`supabase/migrations/20261227210000_add_account_deletion.sql`), which deletes only the caller's account, in one transaction (a failure deletes nothing).
+
+- **Deleted:** the auth user with its email, identities and sessions; the server profile (`profiles`, incl. its `email`); `favorites`; `reviews`; the account's entries in the auth audit log, its sign-in flows and refresh tokens. The user id is cleared from `pending_reviews`.
+- **Kept, without a link to the person:** products, `product_revisions` (`proposer_id` becomes null) and `revision_votes` (`voter_id` becomes null), `feedback_reports` (they never held a user id). A label photo path on a product (`products.label_photo_path`) is catalog data and stays with the product.
+- **Photos in Storage stay.** SQL cannot delete Storage objects (`storage.protect_delete()`, see [Report Images](#report-images)), and automatic cleanup is #610. A report image stays in `report-images/<deleted user id>/...`, with `owner_id` set to the deleted id. That id no longer leads to an email or a profile. To remove the photos of a deleted account on request, delete that folder in **Storage**. The privacy policy (#634) should state this.
+- **Open allergen corrections are not affected.** A credible allergen correction keeps its product under review and stays in `open-work` until founders decide it, also when the person who filed or supported it deletes the account or loses trusted status (`founder revoke`). The database stores when the correction became credible (`product_revisions.credible_at`).
+- The same email can register again later; it gets a new, empty account (reputation 0, no founder mark).
+- Deleting a user in the dashboard (Authentication > Users) also keeps the corrections credible and clears `pending_reviews`, but leaves its audit log entries.
+
 ## Product Management
 
 ### Archiving a Product

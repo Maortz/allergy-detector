@@ -89,6 +89,21 @@ Shown when the admin taps "מחק מותג" in the brand edit form (`admin-brand
 
 ---
 
+## D-4 · Account deletion confirmation (#654)
+
+Shown when a signed-in user taps "מחיקת חשבון" in Settings (`settings-profile §4.6`). No Stitch art; same visual conventions.
+
+- **Title:** "למחוק את החשבון?"
+- **Body:** "החשבון, כתובת המייל, הפרופיל בשרת, המועדפים והביקורות האישיות יימחקו לצמיתות. מוצרים, תיקונים ותמונות ששלחת יישארו במאגר בלי קישור אליך. פרופיל האלרגיות במכשיר נשמר, אלא אם מסמנים למטה."
+- **Checkbox** (leading, starts unticked): "למחוק גם את פרופיל האלרגיות מהמכשיר".
+- **Actions:**
+  - **"ביטול"** — `TextButton`, foreground `#374151`; nothing is deleted.
+  - **"מחיקת החשבון"** — `TextButton`, foreground `#DC2626` (`avoidText`, see Visual conventions). Resolves to the checkbox value; Settings then deletes the account.
+
+**Used by:** `settings-profile §4.6`.
+
+---
+
 ## Visual conventions (all dialogs)
 
 - `AlertDialog.shape`: `RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))`.
@@ -98,6 +113,6 @@ Shown when the admin taps "מחק מותג" in the brand edit form (`admin-brand
 - `AlertDialog.actionsPadding`: `EdgeInsets.fromLTRB(8, 0, 8, 8)`.
 - `AlertDialog.actionsAlignment`: `MainAxisAlignment.start` — the action row starts at the RTL right edge, cancel rightmost. Material's default `end` puts it on the left in RTL (#482).
 - Text: title `AppTypography.titleSm` in `colorScheme.onSurface`, body `AppTypography.bodySm` in `colorScheme.onSurfaceVariant` — the app's roles for the `#1F2937` / `#374151` greys above (#482).
-- Destructive action foreground: `context.colors.avoidText` (light `#C5221F`, dark `#F2897F`), the AA-safe text role of the `#DC2626` written in D-1/D-2/D-3 above. `#DC2626` is the `avoid` token, whose dark value `#EF4444` on the dark dialog surface (`#323538`) is about 3.3:1, below WCAG AA for text (#482).
+- Destructive action foreground: `context.colors.avoidText` (light `#C5221F`, dark `#F2897F`), the AA-safe text role of the `#DC2626` written in D-1/D-2/D-3/D-4 above. `#DC2626` is the `avoid` token, whose dark value `#EF4444` on the dark dialog surface (`#323538`) is about 3.3:1, below WCAG AA for text (#482).
 - Wrap with `Directionality(textDirection: TextDirection.rtl, ...)` if not already inside an RTL context.
 - Dismissible by tapping the scrim (`barrierDismissible: true`) — equivalent to the cancel action.
