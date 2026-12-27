@@ -15,6 +15,8 @@ import 'core/app_services_selector.dart';
 import 'models/allergen.dart';
 import 'models/allergen_catalog_status.dart';
 import 'models/user_profile.dart';
+import 'services/account_auth.dart';
+import 'services/account_switches.dart';
 import 'services/allergen_catalog.dart';
 import 'services/allergen_service.dart';
 import 'services/auth_service.dart';
@@ -141,12 +143,19 @@ class AppShell extends StatefulWidget {
   /// not admin through [ProfileService.resolveAdminGate].
   final AdminCheck? fetchIsAdmin;
 
+  /// The account whose sign-ins and sign-outs re-run the admin check (#673);
+  /// also handed to [MainContainer] for Settings and every logout. Injected
+  /// for tests; null uses [AuthService] on the Supabase client, or none when
+  /// Supabase is not initialised (widget tests).
+  final AccountAuth? account;
+
   const AppShell({
     super.key,
     this.themeMode = ThemeMode.system,
     required this.onThemeModeChanged,
     this.fetchAllergens,
     this.fetchIsAdmin,
+    this.account,
   });
 
   @override
@@ -165,9 +174,25 @@ class _AppShellState extends State<AppShell> {
   /// background check answers, and on any failure (#692).
   bool _isAdmin = false;
 
-  /// Bumped on every logout so an admin answer that was in flight for the
-  /// previous profile is dropped (#695).
+  /// Bumped on every logout and every account switch (#673) so an admin
+  /// answer that was in flight for the previous profile or account is dropped
+  /// (#695).
   int _adminCheckGeneration = 0;
+
+  late final AccountAuth? _account = widget.account ?? _defaultAccount();
+
+  /// `Supabase.instance` asserts when uninitialised (debug/test builds), so
+  /// guard the access the same way as `MainContainerState._defaultAccount`.
+  static AccountAuth? _defaultAccount() {
+    try {
+      return AuthService(Supabase.instance.client);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Re-runs the admin check on each account switch (#673).
+  StreamSubscription<void>? _accountSwitches;
 
   /// The allergen catalog: the copy kept on the device, refreshed in the
   /// background (#692).
@@ -190,6 +215,7 @@ class _AppShellState extends State<AppShell> {
 
   @override
   void dispose() {
+    unawaited(_accountSwitches?.cancel());
     _catalog.removeListener(_onCatalogChanged);
     _catalog.dispose();
     super.dispose();
@@ -210,6 +236,7 @@ class _AppShellState extends State<AppShell> {
       _profile = profile;
       _isReadingProfile = false;
     });
+    _listenForAccountSwitches();
     unawaited(_catalog.refresh());
     unawaited(_checkAdmin());
   }
@@ -247,6 +274,28 @@ class _AppShellState extends State<AppShell> {
       _isAdmin = isAdmin;
       _profile = _profile.copyWith(isAdmin: isAdmin);
     });
+  }
+
+  /// Re-checks the admin flag each time the signed-in account changes
+  /// (#673): a sign-in, a sign-out or an account deletion.
+  void _listenForAccountSwitches() {
+    final account = _account;
+    if (account == null) return;
+    _accountSwitches =
+        accountSwitches(account).listen((_) => _onAccountSwitched());
+  }
+
+  /// Closes the gate at once, so a signed-out admin never keeps the admin
+  /// UI while the new check runs, drops any answer still in flight for the
+  /// previous account, then asks the server again.
+  void _onAccountSwitched() {
+    if (!mounted) return;
+    _adminCheckGeneration++;
+    setState(() {
+      _isAdmin = false;
+      _profile = _profile.copyWith(isAdmin: false);
+    });
+    unawaited(_checkAdmin());
   }
 
   /// Reloads the catalog: Home's and the wizard's "נסה שוב", and the
@@ -382,6 +431,7 @@ class _AppShellState extends State<AppShell> {
       onProfileUpdated: _onProfileUpdated,
       themeMode: widget.themeMode,
       onThemeModeChanged: widget.onThemeModeChanged,
+      account: _account,
     );
   }
 }
