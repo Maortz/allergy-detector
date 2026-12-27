@@ -27,6 +27,7 @@ void main() {
       bool isLoading = false,
       ThemeMode themeMode = ThemeMode.system,
       ValueChanged<ThemeMode>? onThemeModeChanged,
+      bool? isAdmin,
     }) {
       return MaterialApp(
         home: Scaffold(
@@ -39,6 +40,7 @@ void main() {
             isLoading: isLoading,
             themeMode: themeMode,
             onThemeModeChanged: onThemeModeChanged,
+            isAdmin: isAdmin,
           ),
         ),
       );
@@ -310,6 +312,24 @@ void main() {
       await tester.pumpWidget(createWidgetUnderTest());
 
       expect(find.text('נהל מותגים'), findsOneWidget);
+    });
+
+    testWidgets('isAdmin true shows the row for a profile opened as non-admin (#673)', (
+      tester,
+    ) async {
+      testProfile = testProfile.copyWith(isAdmin: false);
+      await tester.pumpWidget(createWidgetUnderTest(isAdmin: true));
+
+      expect(find.text('נהל מותגים'), findsOneWidget);
+    });
+
+    testWidgets('isAdmin false hides the row for a profile opened as admin (#673)', (
+      tester,
+    ) async {
+      testProfile = testProfile.copyWith(isAdmin: true);
+      await tester.pumpWidget(createWidgetUnderTest(isAdmin: false));
+
+      expect(find.text('נהל מותגים'), findsNothing);
     });
 
     testWidgets('logout button is a filled light-red FilledButton (ST11)', (

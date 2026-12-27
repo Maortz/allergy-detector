@@ -49,6 +49,12 @@ class SettingsScreen extends StatefulWidget {
   /// as in widget tests without Supabase.
   final AccountAuth? account;
 
+  /// The live admin flag (#673). Settings is a route pushed once, so
+  /// [userProfile] holds the flag from when it opened; `MainContainer` passes
+  /// the current one so the "נהל מותגים" row follows a sign-in or sign-out
+  /// made while Settings is open. Null → [UserProfile.isAdmin].
+  final bool? isAdmin;
+
   const SettingsScreen({
     super.key,
     required this.userProfile,
@@ -62,6 +68,7 @@ class SettingsScreen extends StatefulWidget {
     this.onThemeModeChanged,
     this.isLoading = false,
     this.account,
+    this.isAdmin,
   });
 
   @override
@@ -783,7 +790,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             iconColor: appColors.cautionText,
             onTap: widget.onContactTap ?? () {},
           ),
-          if (widget.userProfile.isAdmin) ...[
+          if (widget.isAdmin ?? widget.userProfile.isAdmin) ...[
             _buildDivider(),
             _buildNavTile(
               icon: Icons.store,
