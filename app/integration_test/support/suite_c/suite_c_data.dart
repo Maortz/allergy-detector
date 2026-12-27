@@ -17,7 +17,7 @@ abstract final class SuiteCData {
   static const String myr01Barcode = '9520428700050';
 
   /// ADD-06: a submission with both photos (#648).
-  static const String add06Barcode = '2990428700006';
+  static const String add06Barcode = '9520428700067';
 
   static const List<String> barcodes = [
     add01Barcode,
