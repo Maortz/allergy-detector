@@ -16,6 +16,10 @@ abstract final class PrefsKeys {
   static const String productFilterLevel = 'product_filter_level';
   static const String appearanceMode = 'appearance_mode';
 
+  /// The last allergen catalog loaded from the server, as a JSON list (#692).
+  /// Not user data: logout keeps it.
+  static const String allergenCatalog = 'allergen_catalog';
+
   /// Legacy flag from before admin status moved to `profiles.is_admin`;
   /// only ever removed.
   static const String legacyIsAdmin = 'is_admin';
