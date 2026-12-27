@@ -144,6 +144,7 @@ create policy "product_allergens_public_read" on product_allergens
 
 -- Product barcodes (issue #679): canonical_barcode and is_in_store_barcode decide what a product barcode is; add_product_with_allergens and propose_product_correction refuse anything else (BC001 invalid, BC002 in-store).
 -- Migration: supabase/migrations/20261225150000_validate_product_barcodes.sql (issue #679).
+-- is_in_store_barcode also refuses 8-digit codes that start with 0 or 2 (RCN-8): supabase/migrations/20261227230000_refuse_8_digit_in_store_barcodes.sql (issue #700).
 create or replace function public.canonical_barcode(p_barcode text)
 returns text
 language plpgsql
@@ -188,8 +189,9 @@ immutable
 set search_path = ''
 as $$
   select coalesce(
-    length(p_canonical) = 13
-      and (left(p_canonical, 1) = '2' or left(p_canonical, 2) in ('02', '04')),
+    (length(p_canonical) = 13
+      and (left(p_canonical, 1) = '2' or left(p_canonical, 2) in ('02', '04')))
+    or (length(p_canonical) = 8 and left(p_canonical, 1) in ('0', '2')),
     false
   );
 $$;
@@ -1169,6 +1171,228 @@ revoke all on table public.revision_votes from anon, authenticated;
 grant select on table public.revision_votes to authenticated;
 
 -- ---------------------------------------------------------------------------
+-- Product photos (issue #648, community-verification design D6).
+--
+-- The add-product wizard uploads the front photo and the label photo to the
+-- public `product-photos` bucket: anyone with a photo's link can open it (the
+-- product page shows it), nobody can list the bucket (no select policy), 5 MB
+-- per object, image types only (the app downscales and strips metadata first).
+-- Products are public, so a photo path must not hold a user id: each account
+-- uploads into its own folder, named by a random uuid in
+-- product_photo_folders (no client access), which product_photo_folder()
+-- returns and creates on first use. A signed-in user may upload one level deep
+-- into its own folder only, up to product_photos_daily_cap() photos per UTC
+-- day (a soft limit, like report_images_daily_cap()). No update or delete
+-- policy: only the service role can replace or remove a photo.
+--
+-- The photo path guard: for client requests, products.image_url and
+-- products.label_photo_path on insert, and image_url / label_photo_path in a
+-- new revision's changes, must be null or `<folder>/<file>` naming an object
+-- the caller uploaded to its own folder (like the report-image guard). The
+-- service role, the SQL editor and migrations are not checked; an accepted
+-- correction was checked when it was filed. image_url keeps full URLs for rows
+-- the service role wrote; the app turns a stored path into the public URL.
+--
+-- Migration: supabase/migrations/20261225170000_add_product_photos.sql (issue #648).
+-- ---------------------------------------------------------------------------
+
+create table if not exists public.product_photo_folders (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  folder uuid not null unique default gen_random_uuid(),
+  created_at timestamptz not null default now()
+);
+
+alter table public.product_photo_folders enable row level security;
+revoke all on table public.product_photo_folders from anon, authenticated;
+
+-- The caller's photo folder, created on first use. 42501 without a session.
+create or replace function public.product_photo_folder()
+returns uuid
+language plpgsql
+security definer set search_path = ''
+as $$
+declare
+  caller_id uuid := auth.uid();
+  v_folder uuid;
+begin
+  if caller_id is null then
+    raise exception 'product_photo_folder requires a signed-in session'
+      using errcode = '42501';
+  end if;
+  insert into public.product_photo_folders (user_id)
+  values (caller_id)
+  on conflict (user_id) do nothing;
+  select f.folder into v_folder
+    from public.product_photo_folders f
+    where f.user_id = caller_id;
+  return v_folder;
+end;
+$$;
+
+revoke execute on function public.product_photo_folder() from public, anon;
+grant execute on function public.product_photo_folder() to authenticated;
+
+-- The caller's folder as text, or null before product_photo_folder() made
+-- it. For the storage insert policy: SECURITY DEFINER because clients cannot
+-- read product_photo_folders.
+create or replace function public.current_product_photo_folder()
+returns text
+language sql
+stable
+security definer set search_path = ''
+as $$
+  select f.folder::text
+  from public.product_photo_folders f
+  where f.user_id = (select auth.uid());
+$$;
+
+revoke execute on function public.current_product_photo_folder() from public, anon;
+grant execute on function public.current_product_photo_folder() to authenticated;
+
+-- DAILY UPLOAD CAP: the product photos one user may upload per UTC day
+-- (design 4.3 rule 9). To change it, `create or replace` this function with
+-- a new number in a new migration, and here.
+create or replace function public.product_photos_daily_cap()
+returns integer
+language sql
+immutable
+set search_path = ''
+as $$
+  select 100;
+$$;
+
+-- How many product photos the calling user uploaded since 00:00 UTC today.
+-- SECURITY DEFINER: a client cannot select storage.objects of this bucket,
+-- so a plain subquery in the policy would always count 0. A soft limit, as
+-- report_image_uploads_today() explains.
+create or replace function public.product_photo_uploads_today()
+returns bigint
+language sql
+stable
+security definer set search_path = ''
+as $$
+  select count(*)
+  from storage.objects
+  where bucket_id = 'product-photos'
+    and owner_id = (select auth.uid()::text)
+    and created_at >= (date_trunc('day', now() at time zone 'utc') at time zone 'utc');
+$$;
+
+revoke execute on function public.product_photos_daily_cap() from public, anon;
+grant execute on function public.product_photos_daily_cap() to authenticated;
+revoke execute on function public.product_photo_uploads_today() from public, anon;
+grant execute on function public.product_photo_uploads_today() to authenticated;
+
+-- Raises 42501 unless p_path is null, the request is not a client's, or
+-- p_path is `<the caller's folder>/<file>` (one file name of [A-Za-z0-9._-],
+-- no `..`, no URL, no subfolder) naming an object the caller owns in the
+-- product-photos bucket. Internal: no EXECUTE for clients.
+create or replace function public.assert_own_product_photo(p_path text)
+returns void
+language plpgsql
+stable
+set search_path = ''
+as $$
+declare
+  _claims jsonb;
+  _uid text;
+begin
+  if p_path is null then
+    return;
+  end if;
+  -- Tolerate a malformed request.jwt.claims setting (as
+  -- guard_feedback_reports_image_path does).
+  begin
+    _claims := current_setting('request.jwt.claims', true)::jsonb;
+  exception when others then
+    _claims := null;
+  end;
+  if _claims is null or coalesce(_claims ->> 'role', '') = 'service_role' then
+    return;
+  end if;
+
+  _uid := auth.uid()::text;
+  if _uid is null
+     or p_path !~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/[A-Za-z0-9_-][A-Za-z0-9._-]*$'
+     or strpos(p_path, '..') > 0
+     or not exists (
+       select 1 from public.product_photo_folders f
+       where f.user_id::text = _uid
+         and f.folder::text = split_part(p_path, '/', 1)
+     )
+     or not exists (
+       select 1 from storage.objects o
+       where o.bucket_id = 'product-photos'
+         and o.name = p_path
+         and o.owner_id = _uid
+     )
+  then
+    raise exception 'a photo path must name a photo the caller uploaded to its own product-photos folder'
+      using errcode = '42501';
+  end if;
+end;
+$$;
+
+revoke execute on function public.assert_own_product_photo(text) from public, anon, authenticated;
+
+create or replace function public.guard_products_photo_paths()
+returns trigger
+language plpgsql
+security definer set search_path = ''
+as $$
+begin
+  perform public.assert_own_product_photo(new.image_url);
+  perform public.assert_own_product_photo(new.label_photo_path);
+  return new;
+end;
+$$;
+
+create or replace function public.guard_product_revisions_photo_paths()
+returns trigger
+language plpgsql
+security definer set search_path = ''
+as $$
+begin
+  perform public.assert_own_product_photo(new.changes ->> 'image_url');
+  perform public.assert_own_product_photo(new.changes ->> 'label_photo_path');
+  return new;
+end;
+$$;
+
+revoke execute on function public.guard_products_photo_paths() from public, anon, authenticated;
+revoke execute on function public.guard_product_revisions_photo_paths() from public, anon, authenticated;
+
+create trigger products_guard_photo_paths
+  before insert on public.products
+  for each row execute function public.guard_products_photo_paths();
+
+create trigger product_revisions_guard_photo_paths
+  before insert on public.product_revisions
+  for each row execute function public.guard_product_revisions_photo_paths();
+
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values (
+  'product-photos',
+  'product-photos',
+  true,
+  5242880,
+  array['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif']
+)
+on conflict (id) do update
+  set public = excluded.public,
+      file_size_limit = excluded.file_size_limit,
+      allowed_mime_types = excluded.allowed_mime_types;
+
+create policy "product_photos_owner_insert" on storage.objects
+  for insert to authenticated
+  with check (
+    bucket_id = 'product-photos'
+    and (storage.foldername(name))[1] = (select public.current_product_photo_folder())
+    and array_length(storage.foldername(name), 1) = 1
+    and public.product_photo_uploads_today() < public.product_photos_daily_cap()
+  );
+
+-- ---------------------------------------------------------------------------
 -- Community verification functions (issue #646, community-verification
 -- design 4.3).
 --
@@ -1881,6 +2105,7 @@ grant execute on function public.my_votes() to authenticated;
 
 -- ---------------------------------------------------------------------------
 -- Admin moderation (issue #656). Migration: supabase/migrations/20261225180000_add_moderation_functions.sql.
+-- admin_merge_products: issue #720, supabase/migrations/20261227200000_merge_keeps_allergen_warnings.sql.
 -- The functions behind scripts/moderate.dart: founders, merge, remove,
 -- restore, discontinue, revert and the open-work list. EXECUTE for
 -- service_role only; the helpers are not callable by clients. Every write
@@ -2043,7 +2268,9 @@ $$;
 revoke execute on function public.admin_set_founder(text, boolean, boolean) from public, anon, authenticated;
 grant execute on function public.admin_set_founder(text, boolean, boolean) to service_role;
 
--- Merges the source product into the target: the target is kept.
+-- Merges the source product into the target: the target is kept. The target
+-- takes the higher severity of each allergen and the source's pending
+-- allergen corrections (#720).
 create or replace function public.admin_merge_products(
   p_source_id uuid,
   p_target_id uuid,
@@ -2059,6 +2286,19 @@ declare
   s public.products%rowtype;
   t public.products%rowtype;
   v_move_barcode boolean;
+  v_source_map jsonb;
+  v_target_map jsonb;
+  v_merged_map jsonb;
+  v_raise boolean;
+  v_differences jsonb;
+  v_moves jsonb;
+  v_moved integer;
+  v_credible_moved boolean;
+  v_was_checked boolean;
+  v_recheck boolean;
+  v_target_status text;
+  v_target_changes jsonb;
+  v_target_previous jsonb;
   v_before jsonb;
   v_after jsonb;
   v_favorites integer;
@@ -2093,18 +2333,93 @@ begin
   end if;
 
   v_move_barcode := s.barcode is not null and t.barcode is null;
+
+  -- Allergens: the target takes the higher severity of the two for every
+  -- allergen, so a merge only adds warnings and never removes one.
+  v_source_map := public.product_allergen_map(s.id);
+  v_target_map := public.product_allergen_map(t.id);
+  select coalesce(jsonb_object_agg(e.key,
+           case when array_position(array['absent', 'may_contain', 'contains'], v_source_map ->> e.key)
+                     > array_position(array['absent', 'may_contain', 'contains'], e.value)
+                then v_source_map ->> e.key
+                else e.value end), '{}'::jsonb)
+    into v_merged_map
+    from jsonb_each_text(v_target_map) as e;
+  v_raise := v_merged_map <> v_target_map;
+
+  select coalesce(jsonb_agg(jsonb_build_object(
+           'allergen', a.name_en,
+           'source', v_source_map ->> a.id::text,
+           'target', v_target_map ->> a.id::text,
+           'target_after', v_merged_map ->> a.id::text) order by a.name_en), '[]'::jsonb)
+    into v_differences
+    from public.allergens a
+    where v_source_map ->> a.id::text is distinct from v_target_map ->> a.id::text;
+
+  -- The source's pending allergen corrections, rebased from the source's map
+  -- onto the target's merged map as decide_product_revision rebases: an
+  -- allergen the correction left as it was takes the target's value, one it
+  -- changes keeps its own. One that then changes nothing is not moved.
+  select coalesce(jsonb_agg(jsonb_build_object('id', m.id, 'allergens', m.allergens,
+           'credible', m.credible) order by m.created_at, m.id), '[]'::jsonb)
+    into v_moves
+    from (
+      select r.id, r.created_at,
+             public.revision_is_credible_allergen_correction(r.id) as credible,
+             (select jsonb_object_agg(e.key,
+                       case when e.value = v_source_map -> e.key
+                            then coalesce(v_merged_map -> e.key, e.value)
+                            else e.value end)
+                from jsonb_each(r.changes -> 'allergens') as e) as allergens
+        from public.product_revisions r
+        where r.product_id = s.id and r.kind = 'edit' and r.state = 'pending' and r.changes ? 'allergens'
+    ) m
+    where m.allergens <> v_merged_map;
+  v_moved := jsonb_array_length(v_moves);
+  v_credible_moved := exists (
+    select 1 from jsonb_array_elements(v_moves) as x where (x.value ->> 'credible')::boolean);
+
+  -- The target's status after the merge. An allergen it gains was never
+  -- checked on it: a checked target becomes unchecked with a re-check.
+  -- Otherwise a checked target is under_review while a credible allergen
+  -- correction is pending on it (its own or a moved one).
+  v_was_checked := t.status in ('checked', 'under_review');
+  v_recheck := v_raise and v_was_checked;
+  v_target_status := case
+    when v_recheck or not v_was_checked then 'unchecked'
+    when v_credible_moved or exists (
+           select 1 from public.product_revisions r
+           where r.product_id = t.id and r.state = 'pending'
+             and public.revision_is_credible_allergen_correction(r.id)) then 'under_review'
+    else 'checked' end;
+
   v_before := jsonb_build_object(
     'source', jsonb_build_object('is_archived', s.is_archived, 'merged_into', s.merged_into,
       'status', s.status, 'verified', s.verified, 'barcode', s.barcode),
-    'target', jsonb_build_object('barcode', t.barcode));
+    'target', jsonb_build_object('barcode', t.barcode, 'status', t.status,
+      'verified', t.verified));
   v_after := jsonb_build_object(
     'source', jsonb_build_object('is_archived', true, 'merged_into', t.id,
       'status', 'unchecked', 'verified', false,
       'barcode', case when v_move_barcode then null else s.barcode end),
-    'target', jsonb_build_object('barcode', coalesce(t.barcode, s.barcode)));
+    'target', jsonb_build_object('barcode', coalesce(t.barcode, s.barcode),
+      'status', v_target_status, 'verified', v_target_status = 'checked'));
   select count(*) into v_favorites from public.favorites f where f.product_id = s.id;
-  select count(*) into v_superseded from public.product_revisions r
+  select count(*) - v_moved into v_superseded from public.product_revisions r
     where r.product_id = s.id and r.state = 'pending';
+
+  -- The target's merge_target revision: what changed on it.
+  select coalesce(jsonb_object_agg(e.key, e.value), '{}'::jsonb)
+    into v_target_changes
+    from jsonb_each(v_after -> 'target') as e
+    where e.value is distinct from v_before -> 'target' -> e.key;
+  select coalesce(jsonb_object_agg(k, v_before -> 'target' -> k), '{}'::jsonb)
+    into v_target_previous
+    from jsonb_object_keys(v_target_changes) as k;
+  if v_raise then
+    v_target_changes := v_target_changes || jsonb_build_object('allergens', v_merged_map);
+    v_target_previous := v_target_previous || jsonb_build_object('allergens', v_target_map);
+  end if;
 
   if v_apply then
     update public.products
@@ -2113,18 +2428,40 @@ begin
       where id = s.id;
     if v_move_barcode then
       update public.products set barcode = s.barcode where id = t.id;
-      perform public.record_moderation_revision(t.id, 'merge_target',
-        jsonb_build_object('barcode', s.barcode), jsonb_build_object('barcode', null::text), p_note);
     end if;
+    if v_raise then
+      delete from public.product_allergens pa where pa.product_id = t.id;
+      insert into public.product_allergens (product_id, allergen_id, severity)
+        select t.id, e.key::uuid, e.value from jsonb_each_text(v_merged_map) as e
+        where e.value in ('contains', 'may_contain');
+      -- The target's own pending allergen edits, before the moved ones join
+      -- them (those are already rebased onto v_merged_map).
+      perform public.rebase_pending_allergen_edits(t.id, v_target_map);
+    end if;
+    update public.product_revisions r
+      set product_id = t.id, changes = jsonb_build_object('allergens', x.value -> 'allergens')
+      from jsonb_array_elements(v_moves) as x
+      where r.id = (x.value ->> 'id')::uuid;
     -- No chains: products merged into the source now point to the target.
     update public.products set merged_into = t.id where merged_into = s.id;
     insert into public.favorites (user_id, product_id, created_at)
       select f.user_id, t.id, f.created_at from public.favorites f where f.product_id = s.id
       on conflict (user_id, product_id) do nothing;
     delete from public.favorites f where f.product_id = s.id;
-    -- An archived product takes no votes, so its pending revisions are closed.
+    -- An archived product takes no votes, so its other pending revisions are
+    -- closed.
     update public.product_revisions r set state = 'superseded', decided_at = now()
       where r.product_id = s.id and r.state = 'pending';
+    if v_recheck then
+      update public.products set status = 'unchecked', verified = false where id = t.id;
+      perform public.open_recheck_revision(t.id, 'בדיקה חוזרת: מוצר כפול מוזג לתוכו');
+    else
+      perform public.sync_product_check_status(t.id, false);
+    end if;
+    if v_target_changes <> '{}'::jsonb then
+      perform public.record_moderation_revision(t.id, 'merge_target', v_target_changes,
+        v_target_previous, p_note);
+    end if;
     perform public.record_moderation_revision(s.id, 'merge', v_after -> 'source',
       v_before -> 'source', p_note);
   end if;
@@ -2132,7 +2469,9 @@ begin
   return jsonb_build_object('action', 'merge', 'product_id', s.id, 'name_he', s.name_he,
     'target_id', t.id, 'target_name_he', t.name_he, 'changed', true, 'applied', v_apply,
     'barcode_moved', v_move_barcode, 'favorites_moved', v_favorites,
-    'revisions_superseded', v_superseded, 'before', v_before, 'after', v_after);
+    'revisions_superseded', v_superseded, 'corrections_moved', v_moved,
+    'recheck', v_recheck, 'allergen_differences', v_differences,
+    'before', v_before, 'after', v_after);
 end;
 $$;
 

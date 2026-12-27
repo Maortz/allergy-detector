@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../services/product_photo_url.dart';
+
 /// Shared 48×48 rounded product thumbnail used by the community review flows
 /// ([MyReviewsScreen] and [ContributionHistoryScreen]).
 ///
@@ -24,6 +26,9 @@ class ProductThumb extends StatelessWidget {
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final fallback = Icon(fallbackIcon, color: colorScheme.onSurfaceVariant);
+    // A stored product-photos object path (#648) becomes its public URL; a
+    // full URL passes through unchanged.
+    final url = resolveProductImageUrl(imageUrl);
     return Container(
       width: 48,
       height: 48,
@@ -32,9 +37,9 @@ class ProductThumb extends StatelessWidget {
         borderRadius: BorderRadius.circular(8),
       ),
       clipBehavior: Clip.antiAlias,
-      child: imageUrl != null
+      child: url != null
           ? Image.network(
-              imageUrl!,
+              url,
               fit: BoxFit.cover,
               errorBuilder: (_, _, _) => fallback,
             )
