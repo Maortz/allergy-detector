@@ -42,7 +42,7 @@ class MainContainer extends StatefulWidget {
   final ValueChanged<UserProfile> onProfileUpdated;
 
   /// The account behind Settings' account card and every logout entry point
-  /// (#647). Null → `AuthService(Supabase.instance.client)` when Supabase is
+  /// (#647). Null → [AuthService.tryLive]: the live account when Supabase is
   /// initialised, else none (widget tests without Supabase).
   final AccountAuth? account;
 
@@ -184,17 +184,7 @@ class MainContainerState extends State<MainContainer> {
   CommunityReviewController? _reviewController;
 
   /// The account for Settings and the shared logout (#647).
-  late final AccountAuth? _account = widget.account ?? _defaultAccount();
-
-  /// `Supabase.instance` asserts when uninitialised (debug/test builds), so
-  /// guard the access the same way as [_reviewController].
-  static AccountAuth? _defaultAccount() {
-    try {
-      return AuthService(Supabase.instance.client);
-    } catch (_) {
-      return null;
-    }
-  }
+  late final AccountAuth? _account = widget.account ?? AuthService.tryLive();
 
   /// Live community stat-card counts (issue #263). Null while the first load is
   /// in flight (drives the Community tab's loading `--`); [_communityStatsError]

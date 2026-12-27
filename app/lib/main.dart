@@ -179,17 +179,7 @@ class _AppShellState extends State<AppShell> {
   /// (#695).
   int _adminCheckGeneration = 0;
 
-  late final AccountAuth? _account = widget.account ?? _defaultAccount();
-
-  /// `Supabase.instance` asserts when uninitialised (debug/test builds), so
-  /// guard the access the same way as `MainContainerState._defaultAccount`.
-  static AccountAuth? _defaultAccount() {
-    try {
-      return AuthService(Supabase.instance.client);
-    } catch (_) {
-      return null;
-    }
-  }
+  late final AccountAuth? _account = widget.account ?? AuthService.tryLive();
 
   /// Re-runs the admin check on each account switch (#673).
   StreamSubscription<void>? _accountSwitches;

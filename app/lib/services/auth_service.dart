@@ -79,6 +79,18 @@ enum AuthSessionState { authenticated, anonymous, signedOut }
 class AuthService implements AccountAuth {
   AuthService(this._client);
 
+  /// The live account on `Supabase.instance.client`, or null when Supabase is
+  /// not initialised (widget tests). `Supabase.instance` asserts in that case
+  /// (debug/test builds), so the access is guarded. The single default for
+  /// `AppShell` and `MainContainer` (#673).
+  static AuthService? tryLive() {
+    try {
+      return AuthService(Supabase.instance.client);
+    } catch (_) {
+      return null;
+    }
+  }
+
   final SupabaseClient _client;
 
   /// In-flight anonymous sign-in request per auth client, shared by every
