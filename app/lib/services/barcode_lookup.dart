@@ -31,6 +31,15 @@ final class BarcodeNotFound extends BarcodeLookupResult {
   final String barcode;
 }
 
+/// [barcode] belongs to a removed product (#713): the catalog no longer
+/// returns it, and it cannot be added again (`products.barcode` is unique).
+/// The saved entry for the barcode is removed from the cache.
+final class BarcodeRemoved extends BarcodeLookupResult {
+  const BarcodeRemoved(this.barcode);
+
+  final String barcode;
+}
+
 /// Resolves a scanned barcode: the catalog first, the barcode cache only when
 /// the catalog cannot be reached (#678).
 ///
@@ -39,13 +48,20 @@ final class BarcodeNotFound extends BarcodeLookupResult {
 class BarcodeLookup {
   const BarcodeLookup({
     required Future<Product?> Function(String barcode) fetch,
+    Future<bool> Function(String barcode) isRemoved = _neverRemoved,
     this.timeout = defaultTimeout,
-  }) : _fetch = fetch;
+  })  : _fetch = fetch,
+        _isRemoved = isRemoved;
 
   /// How long a scan waits for the server before the offline rule applies.
   static const Duration defaultTimeout = Duration(seconds: 5);
 
+  static Future<bool> _neverRemoved(String _) async => false;
+
   final Future<Product?> Function(String barcode) _fetch;
+
+  /// Whether a barcode with no product belongs to a removed product (#713).
+  final Future<bool> Function(String barcode) _isRemoved;
 
   /// How long [lookup] waits for the server; [defaultTimeout] by default.
   final Duration timeout;
@@ -53,7 +69,9 @@ class BarcodeLookup {
   /// Asks the catalog for [barcode], waiting at most [timeout] (#678).
   ///
   /// A product replaces the saved entry and is returned. No product removes
-  /// the saved entry and yields [BarcodeNotFound]. An [Exception] (offline, a
+  /// the saved entry and yields [BarcodeRemoved] when the removed check says
+  /// the barcode belongs to a removed product, [BarcodeNotFound] otherwise; a
+  /// failed or slow removed check throws. An [Exception] (offline, a
   /// server error or a [TimeoutException]) falls back to a saved entry younger
   /// than [SearchCache.staleThreshold], marked [BarcodeFound.fromCache]; with
   /// none, the exception is rethrown.
@@ -72,6 +90,11 @@ class BarcodeLookup {
     }
     if (product == null) {
       await SearchCache.removeBarcode(barcode);
+      // Outside the cache fallback: the server already said "no live
+      // product", so a failed check throws, never serves the cache.
+      if (await _isRemoved(barcode).timeout(timeout)) {
+        return BarcodeRemoved(barcode);
+      }
       return BarcodeNotFound(barcode);
     }
     await SearchCache.saveBarcode(barcode, product, now: now);

@@ -159,4 +159,72 @@ void main() {
 
     await expectLater(lookup.lookup(code, now: now), throwsStateError);
   });
+
+  test('a removed product\'s barcode is BarcodeRemoved and its saved entry '
+      'is dropped (#713)', () async {
+    await SearchCache.saveBarcode(code, product, now: now);
+    final asked = <String>[];
+    final lookup = BarcodeLookup(
+      fetch: (_) async => null,
+      isRemoved: (barcode) async {
+        asked.add(barcode);
+        return true;
+      },
+    );
+
+    final result = await lookup.lookup(code, now: now);
+
+    expect(result, isA<BarcodeRemoved>());
+    expect((result as BarcodeRemoved).barcode, code);
+    expect(asked, [code]);
+    expect(await SearchCache.loadBarcode(code, now: now), isNull);
+  });
+
+  test('a barcode no product ever had is BarcodeNotFound (#713)', () async {
+    final lookup = BarcodeLookup(
+      fetch: (_) async => null,
+      isRemoved: (_) async => false,
+    );
+
+    expect(await lookup.lookup(code, now: now), isA<BarcodeNotFound>());
+  });
+
+  test('a found product never asks whether the barcode was removed (#713)',
+      () async {
+    var asked = 0;
+    final lookup = BarcodeLookup(
+      fetch: (_) async => product,
+      isRemoved: (_) async {
+        asked++;
+        return true;
+      },
+    );
+
+    expect(await lookup.lookup(code, now: now), isA<BarcodeFound>());
+    expect(asked, 0);
+  });
+
+  test('a failed removed check throws and never serves the cache (#713)',
+      () async {
+    await SearchCache.saveBarcode(code, product, now: now);
+    final lookup = BarcodeLookup(
+      fetch: (_) async => null,
+      isRemoved: (_) async => throw Exception('offline'),
+    );
+
+    await expectLater(lookup.lookup(code, now: now), throwsException);
+  });
+
+  test('a slow removed check throws a TimeoutException (#713)', () async {
+    final lookup = BarcodeLookup(
+      fetch: (_) async => null,
+      isRemoved: (_) => Completer<bool>().future,
+      timeout: const Duration(milliseconds: 20),
+    );
+
+    await expectLater(
+      lookup.lookup(code, now: now),
+      throwsA(isA<TimeoutException>()),
+    );
+  });
 }
