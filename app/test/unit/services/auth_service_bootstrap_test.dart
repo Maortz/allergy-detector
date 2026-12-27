@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:app/services/auth_service.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../helpers/held_sign_up_client.dart';
 
@@ -56,11 +57,56 @@ void main() {
     test('clients do not share a sign-in', () async {
       final httpA = HeldSignUpClient();
       final httpB = HeldSignUpClient();
-      unawaited(AuthService(heldSignUpSupabase(httpA)).ensureSession());
-      unawaited(AuthService(heldSignUpSupabase(httpB)).ensureSession());
+      // Never released: ignore the timeout these hit after the test ends.
+      AuthService(heldSignUpSupabase(httpA)).ensureSession().ignore();
+      AuthService(heldSignUpSupabase(httpB)).ensureSession().ignore();
       await pumpEventQueue();
       expect(httpA.signUps, 1);
       expect(httpB.signUps, 1);
+    });
+
+    testWidgets('a sign-in that never answers times out and the next write '
+        'retries', (tester) async {
+      final stub = HeldSignUpClient();
+      // Not heldSignUpSupabase: its tear-down dispose awaits a real isolate,
+      // which never finishes under testWidgets' fake clock.
+      final client = SupabaseClient(
+        'http://localhost',
+        'anon-key',
+        httpClient: stub,
+        authOptions: const AuthClientOptions(
+          autoRefreshToken: false,
+          authFlowType: AuthFlowType.implicit,
+        ),
+      );
+      Object? error;
+      AuthService(client).ensureSession().then<void>(
+        (_) {},
+        onError: (Object e) {
+          error = e;
+        },
+      );
+      await tester.pump();
+      expect(stub.signUps, 1);
+
+      await tester.pump(
+        AuthService.signInTimeout - const Duration(seconds: 1),
+      );
+      expect(error, isNull);
+      await tester.pump(const Duration(seconds: 2));
+      expect(error, isA<TimeoutException>());
+      expect(client.auth.currentSession, isNull);
+
+      // The timed-out sign-in is no longer shared: the next write starts anew.
+      String? retriedUserId;
+      AuthService(client)
+          .ensureSession()
+          .then((user) => retriedUserId = user.id);
+      await tester.pump();
+      expect(stub.signUps, 2);
+      stub.release();
+      await tester.pump();
+      expect(retriedUserId, 'anon-user-1');
     });
   });
 }

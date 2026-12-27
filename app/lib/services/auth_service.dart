@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -86,6 +88,13 @@ class AuthService implements AccountAuth {
   /// retry if it failed.
   static final Expando<Future<User>> _signInsInFlight =
       Expando<Future<User>>('anonymous sign-in in flight');
+
+  /// How long one anonymous sign-in may take before it fails with a
+  /// [TimeoutException] (#702). Without a bound, a request that never answers
+  /// stays shared in [_signInsInFlight] and every later write's pre-flight
+  /// waits on it forever; with it, the shared future fails, is cleared, and
+  /// the next write retries. Matches the catalog's per-attempt timeout.
+  static const Duration signInTimeout = Duration(seconds: 15);
 
   GoTrueClient get _auth => _client.auth;
 
@@ -196,14 +205,17 @@ class AuthService implements AccountAuth {
   ///
   /// Concurrent calls share one sign-in per auth client, across [AuthService]
   /// instances (#702): the first caller starts it, the rest await the same
-  /// future, avoiding duplicate anonymous sign-in attempts. The memoized future
-  /// is cleared once it settles, so a later call can retry after a failure.
+  /// future, avoiding duplicate anonymous sign-in attempts. A sign-in that has
+  /// not answered after [signInTimeout] fails with a [TimeoutException]. The
+  /// memoized future is cleared once it settles (success, error or timeout),
+  /// so a later call can retry after a failure.
   Future<User> ensureSession() {
     final existing = _auth.currentSession;
     if (existing != null) return Future.value(existing.user);
 
     final auth = _auth;
     return _signInsInFlight[auth] ??= _signInAnonymously()
+        .timeout(signInTimeout)
         .whenComplete(() => _signInsInFlight[auth] = null);
   }
 

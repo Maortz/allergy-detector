@@ -19,9 +19,13 @@ void main() {
       expect(stub.signUps, 1);
       expect(stub.hasHeldSignUp, isTrue);
 
-      // A write's pre-flight keeps waiting for the same sign-in.
+      // A write's pre-flight waits for the same sign-in (until it times out,
+      // after this test ends).
       var writeReady = false;
-      AuthService(client).ensureSession().then((_) => writeReady = true);
+      AuthService(client).ensureSession().then<void>(
+            (_) => writeReady = true,
+            onError: (Object _) {},
+          );
       await pumpEventQueue();
       expect(writeReady, isFalse);
       expect(stub.signUps, 1);
