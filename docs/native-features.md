@@ -14,12 +14,8 @@ Cross-platform native features implementation for Allergy Detector app. Provides
 
 ## Services
 
-### ImageService
-Located: `app/llib/services/image_ervice.dart`
-
-Methods:
-- `pickFromCamera()` - Opens camera to capture image (mobile only)
-- `pickFromGallery()` - Opens gallery to select image (all platforms)
+### Image picking
+There is no shared image-picking service. Callers use `ImagePicker` from `image_picker` directly with their own sizes; the add-product wizard's photo sizes are defined once in `ProductPhotoSlot` (`app/lib/services/product_photo_uploads.dart`).
 
 ### ScannerService
 Located: `app/llib/services/scanner_service.dart`
@@ -41,10 +37,6 @@ Methods:
 ## Usage
 
 ```dart
-// Image picking
-final service = ImageService();
-final image = await service.pickFromGallery();
-
 // Scanner (mobile only)
 final scanner = ScannerService();
 await scanner.initialize();

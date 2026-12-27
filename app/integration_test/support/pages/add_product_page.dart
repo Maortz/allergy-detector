@@ -162,6 +162,20 @@ final class AddProductPage {
     await settle(tester);
   }
 
+  /// Taps a step-2 photo slot ([AppKeys.wizardPhotoFront] or
+  /// [AppKeys.wizardPhotoLabel]) and picks from the gallery (#648). On
+  /// Android a source sheet asks camera or gallery; on web the gallery opens
+  /// directly. Pair with `E2eImagePicker.install()`.
+  Future<void> pickPhoto(String slotKey) async {
+    await tapKey(slotKey);
+    await settle(tester);
+    final gallery = find.text('גלריה');
+    if (gallery.evaluate().isNotEmpty) {
+      await tester.tap(gallery);
+      await settle(tester);
+    }
+  }
+
   /// Step 2 "דילוג והזנה ידנית" → step 3.
   Future<void> skipPhotos() async {
     final skip = find.text('דילוג והזנה ידנית');

@@ -411,10 +411,11 @@ void main() {
       await goToStep2(tester);
       // Both tiles must be present.
       expect(find.text('חזית המוצר'), findsOneWidget);
-      expect(find.text('רשימת רכיבים'), findsOneWidget);
+      expect(find.text(AddProductWizardState.labelPhotoLabel), findsOneWidget);
       // If they're in a Column, their y-coordinates will differ (ingred below front).
       final frontPos = tester.getTopLeft(find.text('חזית המוצר'));
-      final ingredPos = tester.getTopLeft(find.text('רשימת רכיבים'));
+      final ingredPos =
+          tester.getTopLeft(find.text(AddProductWizardState.labelPhotoLabel));
       expect(ingredPos.dy, greaterThan(frontPos.dy));
     });
 

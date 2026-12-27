@@ -1,3 +1,4 @@
+import '../services/product_photo_url.dart';
 import 'allergen.dart';
 
 /// How a contributor reported a single allergen for a pending product.
@@ -85,7 +86,7 @@ class PendingReview {
       productName: product?['name_he'] as String? ?? 'מוצר ללא שם',
       brandName: brand?['name_he'] as String? ?? 'ללא מותג',
       categoryLabel: product?['category'] as String? ?? 'כללי',
-      imageUrl: product?['image_url'] as String?,
+      imageUrl: resolveProductImageUrl(product?['image_url'] as String?),
       allergenReports: reports,
       contributorNote: json['contributor_note'] as String?,
     );

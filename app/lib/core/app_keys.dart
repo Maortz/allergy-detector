@@ -56,6 +56,10 @@ abstract final class AppKeys {
   static const String wizardContinue = 'wizard.continue';
   static const String wizardBack = 'wizard.back';
   static const String wizardSubmit = 'wizard.submit';
+  static const String wizardPhotoFront = 'wizard.photo.front';
+  static const String wizardPhotoLabel = 'wizard.photo.label';
+  static const String wizardRetryPhotos = 'wizard.photos.retry';
+  static const String wizardSendWithoutPhoto = 'wizard.photos.sendWithout';
   static String wizardContainsAllergen(String id) => 'wizard.contains.$id';
   static String wizardMayContainAllergen(String id) => 'wizard.mayContain.$id';
 
