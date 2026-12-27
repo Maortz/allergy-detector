@@ -1,5 +1,6 @@
 import 'package:app/services/camera_session_coordinator.dart';
 import 'package:app/services/scanner_service.dart';
+import 'package:app/utils/gtin.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
@@ -71,6 +72,22 @@ void main() {
 
     test('an in-store code is still a valid barcode', () {
       expect(read(const [Barcode(rawValue: '2900000123458')]), '2900000123458');
+    });
+
+    test('an 8-digit store code read as EAN-8 stays 8 digits and is '
+        'in-store; a UPC-E is not (#700)', () {
+      final store = read(const [
+        Barcode(rawValue: '20000004', format: BarcodeFormat.ean8),
+      ]);
+      expect(store, '20000004');
+      expect(Gtin.isInStore(store!), isTrue);
+
+      final upcE = read(const [
+        Barcode(rawValue: '04252614', format: BarcodeFormat.upcE),
+      ]);
+      expect(upcE, '0042100005264');
+      expect(Gtin.isInStore(upcE!), isFalse);
+      expect(Gtin.problemForAdding(upcE), isNull);
     });
   });
 
