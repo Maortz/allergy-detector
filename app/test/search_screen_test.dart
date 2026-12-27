@@ -894,6 +894,46 @@ void main() {
       expect(find.text('במבה בטוחה 0'), findsOneWidget);
     });
 
+    testWidgets('a failed next page under visible rows offers retry at the end',
+        (tester) async {
+      tallView(tester);
+      final service = _ControlledProductService();
+      await searchFor(tester, service, peanuts, 'במבה');
+      service.answer('במבה', [
+        for (var i = 0; i < 18; i++) _withPeanuts('במבה בוטנים $i'),
+        _product('במבה מתוקה'),
+        _product('במבה נוגט'),
+      ]);
+      await flush(tester);
+      expect(service.pagesFor('במבה'), [0, 1]);
+      service.failPage(
+          'במבה', 1, const SocketException('Connection refused'));
+      await flush(tester);
+
+      // The two visible rows stay, with the retry row after them.
+      expect(find.text('במבה מתוקה'), findsOneWidget);
+      expect(find.text('במבה נוגט'), findsOneWidget);
+      expect(shownRowCount(tester), 3);
+      expect(find.text('שגיאה בטעינת תוצאות'), findsOneWidget);
+      expect(
+        find.text('אין חיבור לאינטרנט. בדוק את החיבור ונסה שוב.'),
+        findsOneWidget,
+      );
+      await flush(tester);
+      await flush(tester);
+      expect(service.pagesFor('במבה'), [0, 1]);
+
+      await tester.tap(find.text('נסה שוב'));
+      await tester.pump();
+      expect(service.pagesFor('במבה'), [0, 1, 1]);
+      expect(find.text('שגיאה בטעינת תוצאות'), findsNothing);
+      service.answerPage('במבה', 1, safePage);
+      await flush(tester);
+      expect(shownRowCount(tester), 7);
+      expect(find.text('במבה בטוחה 0'), findsOneWidget);
+      expect(find.text('שגיאה בטעינת תוצאות'), findsNothing);
+    });
+
     testWidgets('a new query hides the revealed rows again', (tester) async {
       final service = _ControlledProductService();
       await searchFor(tester, service, peanuts, 'במבה');

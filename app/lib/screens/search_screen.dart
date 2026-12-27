@@ -332,6 +332,7 @@ class _SearchScreenContentState extends State<SearchScreenContent> {
     final view = _view;
     final filteredResults = view.shown;
     final query = _searchController.text.trim();
+    final loadMoreError = _loadMoreError;
     final notice = query.isNotEmpty && view.hiddenCount > 0
         ? _HiddenResultsNotice(
             hiddenCount: view.hiddenCount,
@@ -501,9 +502,19 @@ class _SearchScreenContentState extends State<SearchScreenContent> {
                       Expanded(
                         child: ListView.builder(
                           controller: _scrollController,
-                          itemCount: filteredResults.length + (_isLoadingMore ? 1 : 0),
+                          itemCount: filteredResults.length +
+                              (_isLoadingMore || loadMoreError != null ? 1 : 0),
                           itemBuilder: (context, index) {
                             if (index >= filteredResults.length) {
+                              // A failed next page under visible rows: a
+                              // short list cannot scroll to retry, so say
+                              // so and offer "נסה שוב" (§5.7).
+                              if (!_isLoadingMore && loadMoreError != null) {
+                                return _LoadMoreErrorRow(
+                                  message: loadMoreError,
+                                  onRetry: _loadMore,
+                                );
+                              }
                               return const Center(
                                 child: Padding(
                                   padding: EdgeInsets.all(16),
@@ -636,6 +647,50 @@ class _HiddenResultsNotice extends StatelessWidget {
             onPressed: onToggle,
             child: Text(showingHidden ? 'הסתר' : 'הצג'),
           ),
+        ],
+      ),
+    );
+  }
+}
+
+/// End-of-list row for a next page that failed while some rows are visible:
+/// "שגיאה בטעינת תוצאות", the error message and "נסה שוב"
+/// (`active-search-results.md` §5.7, #706). Text wraps at large text scales.
+class _LoadMoreErrorRow extends StatelessWidget {
+  const _LoadMoreErrorRow({required this.message, required this.onRetry});
+
+  final String message;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+      child: Row(
+        children: [
+          Icon(Icons.wifi_off, size: 20, color: colorScheme.onSurfaceVariant),
+          const SizedBox(width: AppSpacing.sm),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'שגיאה בטעינת תוצאות',
+                  style: AppTypography.labelSm.copyWith(
+                    color: colorScheme.onSurface,
+                  ),
+                ),
+                Text(
+                  message,
+                  style: AppTypography.labelSmRegular.copyWith(
+                    color: colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          TextButton(onPressed: onRetry, child: const Text('נסה שוב')),
         ],
       ),
     );
