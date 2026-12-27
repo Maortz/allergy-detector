@@ -1,0 +1,126 @@
+import 'package:app/utils/gtin.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+const _inStoreMessage =
+    'זה ברקוד שהחנות מדפיסה על מוצרים במשקל, והוא לא מזהה מוצר: חנות אחרת '
+    'יכולה להשתמש באותו מספר למוצר אחר.';
+
+void main() {
+  group('canonical', () {
+    test('valid codes keep or gain their canonical form', () {
+      expect(Gtin.canonical('7290000066318'), '7290000066318');
+      expect(Gtin.canonical('96385074'), '96385074');
+      expect(Gtin.canonical('042100005264'), '0042100005264');
+      expect(Gtin.canonical('0042100005264'), '0042100005264');
+      expect(Gtin.canonical('09520428000037'), '9520428000037');
+      expect(Gtin.canonical('19520428000034'), '19520428000034');
+      expect(Gtin.canonical('  7290000066318  '), '7290000066318');
+      expect(Gtin.canonical('0000000000000'), '0000000000000');
+    });
+
+    test('a wrong check digit is null', () {
+      expect(Gtin.canonical('7290000066319'), isNull);
+      expect(Gtin.canonical('2990428000003'), isNull);
+      expect(Gtin.canonical('72900001'), isNull);
+    });
+
+    test('a wrong length is null', () {
+      for (final code in [
+        '123',
+        '1234567',
+        '123456789',
+        '12345678901',
+        '123456789012345',
+        '',
+      ]) {
+        expect(Gtin.canonical(code), isNull, reason: code);
+      }
+    });
+
+    test('anything that is not digits is null', () {
+      expect(Gtin.canonical('https://example.com/promo?id=1'), isNull);
+      expect(Gtin.canonical('abc45678'), isNull);
+      expect(Gtin.canonical('7290000 066318'), isNull);
+    });
+  });
+
+  test('isValid', () {
+    expect(Gtin.isValid('042100005264'), isTrue);
+    expect(Gtin.isValid('123'), isFalse);
+  });
+
+  group('isInStore', () {
+    test('2, 02 and 04 prefixes are in-store codes', () {
+      for (final code in [
+        '2900000123458',
+        '2000000000015',
+        '0200000000011',
+        '0420000000013',
+      ]) {
+        expect(Gtin.isInStore(code), isTrue, reason: code);
+      }
+    });
+
+    test('other codes are not', () {
+      for (final code in [
+        '7290000066318',
+        '96385074',
+        '9520428000037',
+        '19520428000034',
+      ]) {
+        expect(Gtin.isInStore(code), isFalse, reason: code);
+      }
+    });
+  });
+
+  test('problemForAdding', () {
+    expect(Gtin.problemForAdding(''), isNull);
+    expect(Gtin.problemForAdding('   '), isNull);
+    expect(Gtin.problemForAdding('123'), BarcodeProblem.invalid);
+    expect(Gtin.problemForAdding('7290000066319'), BarcodeProblem.invalid);
+    expect(Gtin.problemForAdding('2900000123458'), BarcodeProblem.inStore);
+    expect(Gtin.problemForAdding('200000000011'), BarcodeProblem.inStore);
+    expect(Gtin.problemForAdding('042100005264'), isNull);
+  });
+
+  test('checkDigit', () {
+    expect(Gtin.checkDigit('952042800003'), 7);
+    expect(Gtin.checkDigit('729000006631'), 8);
+  });
+
+  group('expandUpcE', () {
+    test('expands each UPC-E pattern to its UPC-A', () {
+      expect(Gtin.expandUpcE('04252614'), '042100005264');
+      expect(Gtin.expandUpcE('01234531'), '012300000451');
+      expect(Gtin.expandUpcE('01234543'), '012340000053');
+      expect(Gtin.expandUpcE('01234572'), '012345000072');
+    });
+
+    test('is null for anything that is not a UPC-E', () {
+      expect(Gtin.expandUpcE('24252614'), isNull);
+      expect(Gtin.expandUpcE('1234'), isNull);
+      expect(Gtin.expandUpcE('0425261a'), isNull);
+    });
+
+    test('the expansion canonicalizes to the 13-digit form', () {
+      expect(Gtin.canonical(Gtin.expandUpcE('04252614')!), '0042100005264');
+    });
+  });
+
+  group('BarcodeProblem', () {
+    test('fromServerCode', () {
+      expect(BarcodeProblem.fromServerCode('BC001'), BarcodeProblem.invalid);
+      expect(BarcodeProblem.fromServerCode('BC002'), BarcodeProblem.inStore);
+      expect(BarcodeProblem.fromServerCode('23505'), isNull);
+      expect(BarcodeProblem.fromServerCode(null), isNull);
+    });
+
+    test('messages', () {
+      expect(
+        BarcodeProblem.invalid.message,
+        'מספר הברקוד לא תקין. בדקו את הספרות ונסו שוב.',
+      );
+      expect(BarcodeProblem.inStore.message, _inStoreMessage);
+    });
+  });
+}

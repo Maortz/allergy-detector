@@ -15,7 +15,9 @@
 //   table code: 01 brand, 02 product, 03 pending review, 04 synthetic user.
 //   The whole fixture range is [E2eIds.rangeLow] .. [E2eIds.rangeHigh]; the
 //   seed purges and re-inserts everything in it.
-// - Fixture barcodes are 13 digits starting with [E2eBarcodes.reservedPrefix].
+// - Fixture barcodes are 13 digits: [E2eBarcodes.reservedPrefix], a 5-digit
+//   serial and the GS1 check digit, so the app's barcode rule (#679) accepts
+//   them. `952` is the GS1 prefix for examples, so no real product uses it.
 //   [E2eBarcodes.unknown] is reserved and never seeded.
 // - Every timestamp is a fixed UTC instant (ISO-8601 with `Z`), never `now()`.
 // - The allergen catalog is NOT duplicated: fixtures reference the 14 ids from
@@ -190,14 +192,27 @@ abstract final class E2eTimestamps {
 }
 
 abstract final class E2eBarcodes {
-  static const reservedPrefix = '2990428';
+  static const reservedPrefix = '9520428';
 
   /// Scan → product details (resolves to [E2eProducts.containsPeanut]).
-  static const known = '2990428000003';
+  static const known = '9520428000037';
 
   /// Scan miss → add-product CTA. Reserved, never seeded; re-seeding deletes
   /// any product an earlier run created with it.
-  static const unknown = '2990428999999';
+  static const unknown = '9520428999997';
+}
+
+/// [body] followed by its GS1 check digit (weights 3, 1, 3, ... from the
+/// rightmost digit). Mirrors the app's `Gtin.checkDigit`, which this file
+/// cannot import (it stays import-free); a test pins every fixture barcode
+/// against `Gtin` (#679).
+String _withCheckDigit(String body) {
+  var sum = 0;
+  for (var i = 0; i < body.length; i++) {
+    final digit = body.codeUnitAt(body.length - 1 - i) - 0x30;
+    sum += digit * (i.isEven ? 3 : 1);
+  }
+  return '$body${(10 - sum % 10) % 10}';
 }
 
 abstract final class E2eSearch {
@@ -348,7 +363,7 @@ abstract final class E2eProducts {
     key: 'noAllergens',
     id: 'e2e00000-0000-4000-8002-000000000001',
     nameHe: 'פריכיות אורז טבעיות',
-    barcode: '2990428000001',
+    barcode: '9520428000013',
     brandId: E2eBrands.trustedId,
     category: 'חטיפים',
     ingredients: 'אורז מלא, מלח ים',
@@ -362,7 +377,7 @@ abstract final class E2eProducts {
     key: 'mayContainMilk',
     id: 'e2e00000-0000-4000-8002-000000000002',
     nameHe: 'עוגיות שיבולת שועל',
-    barcode: '2990428000002',
+    barcode: '9520428000020',
     brandId: E2eBrands.trustedId,
     category: 'מאפים',
     ingredients: 'שיבולת שועל, סוכר, שמן צמחי. עלול להכיל חלב.',
@@ -377,7 +392,7 @@ abstract final class E2eProducts {
     key: 'containsPeanut',
     id: 'e2e00000-0000-4000-8002-000000000003',
     nameHe: 'חטיף תירס בוטנים',
-    barcode: '2990428000003',
+    barcode: '9520428000037',
     brandId: E2eBrands.unverifiedId,
     category: 'חטיפים',
     allergens: [FixtureAllergenLink.contains(E2eAllergens.peanutsId)],
@@ -390,7 +405,7 @@ abstract final class E2eProducts {
     key: 'containsPeanutMayContainMilk',
     id: 'e2e00000-0000-4000-8002-000000000004',
     nameHe: 'טבלת שוקולד עם בוטנים',
-    barcode: '2990428000004',
+    barcode: '9520428000044',
     brandId: E2eBrands.englishNameId,
     category: 'ממתקים',
     ingredients: 'סוכר, חמאת קקאו, בוטנים (12%). עלול להכיל חלב.',
@@ -408,7 +423,7 @@ abstract final class E2eProducts {
     key: 'unselectedOnly',
     id: 'e2e00000-0000-4000-8002-000000000005',
     nameHe: 'חלווה שומשום',
-    barcode: '2990428000005',
+    barcode: '9520428000051',
     brandId: E2eBrands.hebrewOnlyId,
     category: 'ממתקים',
     ingredients: 'טחינה גולמית, סוכר, תמצית וניל',
@@ -423,7 +438,7 @@ abstract final class E2eProducts {
     key: 'everyAllergen',
     id: 'e2e00000-0000-4000-8002-000000000006',
     nameHe: 'מאפה מסיבה מכל הבא ליד',
-    barcode: '2990428000006',
+    barcode: '9520428000068',
     brandId: E2eBrands.longNameId,
     category: 'מאפים',
     ingredients:
@@ -453,7 +468,7 @@ abstract final class E2eProducts {
     key: 'noBrand',
     id: 'e2e00000-0000-4000-8002-000000000007',
     nameHe: 'לחם כפרי פרוס',
-    barcode: '2990428000007',
+    barcode: '9520428000075',
     category: 'לחמים',
     ingredients: 'קמח מלא, מים, שמרים, מלח',
     isKosher: true,
@@ -466,7 +481,7 @@ abstract final class E2eProducts {
     key: 'noImage',
     id: 'e2e00000-0000-4000-8002-000000000008',
     nameHe: 'קרקר מלוח',
-    barcode: '2990428000008',
+    barcode: '9520428000082',
     brandId: E2eBrands.hebrewOnlyId,
     category: 'קרקרים',
     isKosher: true,
@@ -480,7 +495,7 @@ abstract final class E2eProducts {
     id: 'e2e00000-0000-4000-8002-000000000009',
     nameHe:
         'חטיף דגנים מלאים בציפוי קקאו עם חתיכות פירות יער מיובשים וצימוקים מתוקים במיוחד לארוחת עשר בבית הספר',
-    barcode: '2990428000009',
+    barcode: '9520428000099',
     brandId: E2eBrands.longNameId,
     category: 'חטיפים',
     isKosher: true,
@@ -493,7 +508,7 @@ abstract final class E2eProducts {
     key: 'mixedBidi',
     id: 'e2e00000-0000-4000-8002-000000000010',
     nameHe: 'חטיף Crunchy Bites בטעם BBQ',
-    barcode: '2990428000010',
+    barcode: '9520428000105',
     brandId: E2eBrands.englishNameId,
     category: 'חטיפים',
     verified: true,
@@ -506,7 +521,7 @@ abstract final class E2eProducts {
     key: 'ingredientsHighlight',
     id: 'e2e00000-0000-4000-8002-000000000011',
     nameHe: 'ממרח בוטנים טבעי',
-    barcode: '2990428000011',
+    barcode: '9520428000112',
     brandId: E2eBrands.unverifiedId,
     category: 'ממרחים',
     ingredients: 'בוטנים קלויים (100%), מלח ים',
@@ -522,7 +537,7 @@ abstract final class E2eProducts {
     key: 'unverified',
     id: 'e2e00000-0000-4000-8002-000000000012',
     nameHe: 'יוגורט סויה בטעם וניל',
-    barcode: '2990428000012',
+    barcode: '9520428000129',
     brandId: E2eBrands.unverifiedId,
     category: 'קירור',
     ingredients: 'משקה סויה, סוכר, תרביות חיות',
@@ -540,7 +555,9 @@ abstract final class E2eProducts {
         key: 'series$ordinal',
         id: 'e2e00000-0000-4000-8002-${n.toString().padLeft(12, '0')}',
         nameHe: '${E2eSearch.seriesPrefix} $ordinal',
-        barcode: '2990428${n.toString().padLeft(6, '0')}',
+        barcode: _withCheckDigit(
+          '${E2eBarcodes.reservedPrefix}${n.toString().padLeft(5, '0')}',
+        ),
         brandId: E2eBrands.trustedId,
         category: 'חטיפים',
         isKosher: true,

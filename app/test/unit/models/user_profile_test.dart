@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:app/models/allergen.dart';
+import 'package:app/models/product.dart';
 import 'package:app/models/user_profile.dart';
 
 void main() {
@@ -66,6 +67,50 @@ void main() {
       expect(identical(profile, updated), false);
     });
 
+    group('copyWith email (#705)', () {
+      const withEmail = UserProfile(
+        selectedAllergenIds: {'1'},
+        hasCompletedOnboarding: true,
+        displayName: 'דנה',
+        email: 'dana@example.com',
+        avatarData: 'abc',
+        productFilterLevel: ProductFilterLevel.safeOnly,
+        isAdmin: true,
+      );
+
+      test('copyWith(email: null) clears the email', () {
+        expect(withEmail.copyWith(email: null).email, isNull);
+      });
+
+      test('copyWith without email keeps it', () {
+        expect(withEmail.copyWith(hasCompletedOnboarding: false).email,
+            'dana@example.com');
+        expect(withEmail.copyWith(selectedAllergenIds: {'2'}).email,
+            'dana@example.com');
+      });
+
+      test('copyWith(email: value) replaces it', () {
+        expect(withEmail.copyWith(email: 'noa@example.com').email,
+            'noa@example.com');
+      });
+
+      test('copyWith(email: null) keeps every other field', () {
+        final cleared = withEmail.copyWith(email: null);
+        expect(cleared.selectedAllergenIds, {'1'});
+        expect(cleared.hasCompletedOnboarding, isTrue);
+        expect(cleared.displayName, 'דנה');
+        expect(cleared.avatarData, 'abc');
+        expect(cleared.productFilterLevel, ProductFilterLevel.safeOnly);
+        expect(cleared.isAdmin, isTrue);
+      });
+
+      test('displayName and avatarData still treat null as keep', () {
+        final kept = withEmail.copyWith(displayName: null, avatarData: null);
+        expect(kept.displayName, 'דנה');
+        expect(kept.avatarData, 'abc');
+      });
+    });
+
     group('displayInitial (home-dashboard §7.6)', () {
       test('first letter of the display name', () {
         expect(const UserProfile(displayName: 'דניאל').displayInitial, 'ד');
@@ -78,6 +123,55 @@ void main() {
         expect(const UserProfile(displayName: '').displayInitial, isNull);
         expect(const UserProfile(displayName: '   ').displayInitial, isNull);
       });
+    });
+  });
+
+  group('verdictFor and removed products (#656)', () {
+    const profile = UserProfile(selectedAllergenIds: {'peanut', 'milk'});
+
+    Product removed(List<ProductAllergen> allergens) => Product(
+          id: 'p1',
+          nameHe: 'מוצר',
+          verified: true,
+          isArchived: true,
+          allergens: allergens,
+        );
+
+    test('a removed product with no match is unchecked, never safe', () {
+      expect(
+        profile.verdictFor(removed(const [])).status,
+        AllergenStatus.unchecked,
+      );
+    });
+
+    test('a removed product still warns: contains is avoid', () {
+      expect(
+        profile
+            .verdictFor(removed([
+              ProductAllergen(
+                allergenId: 'peanut',
+                allergenNameHe: 'בוטנים',
+                severity: 'contains',
+              ),
+            ]))
+            .status,
+        AllergenStatus.avoid,
+      );
+    });
+
+    test('a removed product still warns: may_contain is caution', () {
+      expect(
+        profile
+            .verdictFor(removed([
+              ProductAllergen(
+                allergenId: 'milk',
+                allergenNameHe: 'חלב',
+                severity: 'may_contain',
+              ),
+            ]))
+            .status,
+        AllergenStatus.caution,
+      );
     });
   });
 

@@ -9,13 +9,14 @@ import '../theme/app_typography.dart';
 import '../widgets/contribution_status_pill.dart';
 import '../widgets/product_thumb.dart';
 
-/// "ביקורות שלי" (`nav-drawer-user.md §3` row 4) — the current user's community
-/// reviews, sourced from the Supabase `pending_reviews` table scoped to their
-/// `contributor_id` (issue #185).
+/// "ביקורות שלי" (`nav-drawer-user.md §3` row 4) — the current user's votes on
+/// other people's product revisions, from the `my_votes()` server function
+/// (#650), which returns only the caller's rows. The user's own proposals are
+/// contributions and appear in "היסטוריית תרומות" instead.
 ///
-/// Lists each review newest-first with the product it targets, the reviewer's
-/// note, its moderation status and a relative-time label. Falls back to the
-/// no-reviews empty state until the user has submitted at least one.
+/// Lists each vote newest-first with the product it targets, the vote
+/// ("אישרת" / "דחית"), the rejection reason and a relative-time label. Falls
+/// back to the no-reviews empty state until the user has voted at least once.
 class MyReviewsScreen extends StatefulWidget {
   /// Loads the user's reviews. Defaults to a [MyReviewsService] backed by the
   /// live Supabase client; tests inject a fake to avoid a live backend.
@@ -148,20 +149,20 @@ class _MyReviewCard extends StatelessWidget {
                   ],
                 ),
               ),
-              ContributionStatusPill(status: review.status),
+              ReviewVotePill(vote: review.vote),
             ],
           ),
-          if (review.note != null) ...[
+          if (review.reason != null) ...[
             const SizedBox(height: AppSpacing.sm),
             Text(
-              review.note!,
+              review.reason!,
               style: AppTypography.bodySm.copyWith(color: colorScheme.onSurface),
             ),
           ],
           const SizedBox(height: AppSpacing.sm),
           Text(
             relativeTimeHe(
-              review.submittedAt,
+              review.votedAt,
               AppServicesScope.of(context).clock.now(),
             ),
             style: AppTypography.labelSm

@@ -50,25 +50,28 @@ class CommunityReviewController {
         .toList(growable: false);
   }
 
-  /// Live community counters for the hub stat cards (issue #263):
-  /// - `verified`: number of peer-reviews approved
-  ///   (`pending_reviews.status = 'approved'`).
-  /// - `added`: total products in the catalog — the MVP "products added" metric
-  ///   (no per-user attribution until auth lands).
+  /// Live community counters for the hub stat cards (issues #263, #650):
+  /// - `verified`: checked products (`products.status = 'checked'`, not
+  ///   archived) — accepted by two trusted confirmations (design 4.1).
+  /// - `added`: all active (not archived) products in the catalog.
   ///
   /// Uses PostgREST exact-count HEAD requests (`count(CountOption.exact)`) rather
   /// than fetching rows and counting client-side: a row-fetch silently caps at
-  /// PostgREST's default 1000-row ceiling, undercounting once either table grows,
-  /// and also wastes bandwidth pulling ids we never read.
+  /// PostgREST's default 1000-row ceiling, undercounting once the catalog grows
+  /// (#650), and also wastes bandwidth pulling ids we never read.
   Future<({int verified, int added})> fetchStats() async {
     // The two reads are independent — run them concurrently to halve the
     // round-trip latency on every Community tab open.
     final (verified, added) = await (
       _client
-          .from('pending_reviews')
+          .from('products')
           .count(CountOption.exact)
-          .eq('status', 'approved'),
-      _client.from('products').count(CountOption.exact),
+          .eq('status', 'checked')
+          .eq('is_archived', false),
+      _client
+          .from('products')
+          .count(CountOption.exact)
+          .eq('is_archived', false),
     ).wait;
     return (verified: verified, added: added);
   }

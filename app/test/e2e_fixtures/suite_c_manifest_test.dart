@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:app/utils/gtin.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../integration_test/support/fixtures/e2e_fixture_data.dart';
@@ -46,6 +47,8 @@ void main() {
         expect(b, matches(RegExp(r'^\d{13}$')));
         expect(b, startsWith(SuiteCData.barcodePrefix));
         expect(fixture, isNot(contains(b)));
+        expect(Gtin.problemForAdding(b), isNull, reason: b);
+        expect(Gtin.canonical(b), b);
       }
       for (final b in fixture) {
         expect(b, isNot(startsWith(SuiteCData.barcodePrefix)), reason: 'restore would delete $b');

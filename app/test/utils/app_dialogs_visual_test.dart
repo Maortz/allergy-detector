@@ -30,10 +30,19 @@ final List<_DialogCase> _cases = <_DialogCase>[
     confirm: 'צא',
   ),
   (
-    name: 'D-2 logout',
-    open: (c) => showLogoutDialog(c, onConfirmed: () {}),
+    name: 'D-2 logout (signed in)',
+    open: (c) => showLogoutDialog(c, keepsProfile: true, onConfirmed: () {}),
     title: 'התנתק מהחשבון?',
     body: 'כל הגדרות הפרופיל ישמרו במכשיר. תוכל להתחבר שוב בכל עת.',
+    cancel: 'ביטול',
+    confirm: 'התנתק',
+  ),
+  (
+    name: 'D-2 logout (guest)',
+    open: (c) => showLogoutDialog(c, keepsProfile: false, onConfirmed: () {}),
+    title: 'התנתק מהחשבון?',
+    body: 'הפרופיל והאלרגנים שלך יימחקו מהמכשיר. '
+        'כדי לשמור אותם, אפשר להתחבר קודם עם קוד במייל.',
     cancel: 'ביטול',
     confirm: 'התנתק',
   ),

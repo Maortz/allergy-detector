@@ -32,4 +32,14 @@ class Allergen {
       emoji: json['emoji'] as String?,
     );
   }
+
+  /// The same keys [Allergen.fromJson] reads, so a stored catalog (#692)
+  /// round-trips.
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'name_he': nameHe,
+        'name_en': nameEn,
+        'icon_url': iconUrl,
+        'emoji': emoji,
+      };
 }

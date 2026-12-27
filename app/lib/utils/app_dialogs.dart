@@ -28,10 +28,21 @@ Future<bool> showWizardExitDialog(BuildContext context) async {
   return result ?? false;
 }
 
+/// D-2 body for an account whose logout keeps the local profile (#674).
+const logoutBodyKeepsProfile =
+    'כל הגדרות הפרופיל ישמרו במכשיר. תוכל להתחבר שוב בכל עת.';
+
+/// D-2 body for an account whose logout clears the local profile (#674).
+const logoutBodyClearsProfile =
+    'הפרופיל והאלרגנים שלך יימחקו מהמכשיר. '
+    'כדי לשמור אותם, אפשר להתחבר קודם עם קוד במייל.';
+
 /// D-2 · logout confirmation. Calls [onConfirmed] after the dialog closes on
-/// "התנתק".
+/// "התנתק". [keepsProfile] picks the body: pass `logoutKeepsProfile(account)`
+/// so the text matches what `performLogout` does.
 Future<void> showLogoutDialog(
   BuildContext context, {
+  required bool keepsProfile,
   required VoidCallback onConfirmed,
 }) async {
   await showDialog<void>(
@@ -39,7 +50,7 @@ Future<void> showLogoutDialog(
     barrierDismissible: true,
     builder: (ctx) => _ConfirmDialog(
       title: 'התנתק מהחשבון?',
-      body: 'כל הגדרות הפרופיל ישמרו במכשיר. תוכל להתחבר שוב בכל עת.',
+      body: keepsProfile ? logoutBodyKeepsProfile : logoutBodyClearsProfile,
       cancelLabel: 'ביטול',
       confirmLabel: 'התנתק',
       onCancel: () => Navigator.pop(ctx),

@@ -63,7 +63,10 @@ Shown when the user taps "התנתקות" in the user or admin nav drawer, OR ta
 "התנתק מהחשבון" in Settings.
 
 - **Title:** "התנתק מהחשבון?"
-- **Body:** "כל הגדרות הפרופיל ישמרו במכשיר. תוכל להתחבר שוב בכל עת."
+- **Body** (#674) follows the account, by the rule `performLogout` applies (`logoutKeepsProfile(account)`: a registered account keeps the profile; a guest or no account clears it):
+  - Signed in: "כל הגדרות הפרופיל ישמרו במכשיר. תוכל להתחבר שוב בכל עת." (the Stitch art's text)
+  - Guest: "הפרופיל והאלרגנים שלך יימחקו מהמכשיר. כדי לשמור אותם, אפשר להתחבר קודם עם קוד במייל." No Stitch art; same layout.
+  - Every caller passes `keepsProfile: logoutKeepsProfile(account)` to `showLogoutDialog`, read when the logout is tapped. Title and actions are the same for both.
 - **Actions:**
   - **"ביטול"** — `TextButton`, foreground `#374151`. Dismiss; drawer/Settings stays.
   - **"התנתק"** — `TextButton`, foreground `#DC2626`. Confirms logout through `performLogout` (#647, `settings-profile §5.6`). A signed-in account signs out to a new guest session and keeps the local profile; the current screen stays and shows "התנתקת מהחשבון. הפרופיל נשמר במכשיר.". A guest's logout clears `UserProfile` from SharedPreferences (`display_name`, `email`, `selected_allergen_ids`, `avatar_data`, `weekly_scans_count`, `product_filter_level`), sets `has_completed_onboarding = false`, and leaves `OnboardingScreen` as the only screen, with no drawer or Settings route left in the stack. `OnboardingScreen` is `AppShell`'s `home` once the profile is cleared, so a caller on a pushed route (Settings) pops back to the root route (`popUntil(route.isFirst)`) instead of pushing a second onboarding with `pushAndRemoveUntil`, which would also remove `AppShell` (#496).
