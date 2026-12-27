@@ -68,6 +68,11 @@ class ScanHistoryEntry {
         scannedAt: scannedAt,
       );
 
+  /// This entry pointing at [target], the product an admin merged this
+  /// entry's product into (#656): the target's data, same [scannedAt].
+  ScanHistoryEntry redirectedTo(Product target) =>
+      ScanHistoryEntry.fromProduct(target, scannedAt: scannedAt);
+
   /// The saved product data as a [Product], for [UserProfile.statusFor].
   Product toProduct() => Product(
         id: productId,

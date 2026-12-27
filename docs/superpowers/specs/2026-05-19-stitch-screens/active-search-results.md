@@ -214,6 +214,18 @@ Not shown in Stitch design. Suggested:
 ### 5.6 Scroll behaviour
 The result list scrolls freely under the fixed search-bar + subtitle row (which remain pinned). App bar and bottom nav remain pinned. If results exceed viewport, user scrolls the `ListView`.
 
+When the filter level hides rows, the screen does not wait for a scroll: after each page it loads the next one while the visible rows end within 200 px of the list end, until a page shorter than 20 rows arrives (#706). Offline rows never page (#523).
+
+### 5.7 Hidden results (filter level)
+The filter level ("רמת סינון מוצרים", `settings-profile.md` §4.2) runs on the device after each page is loaded; the selected allergens are never sent to the server (#706).
+
+- **Notice.** For a typed query with at least one hidden loaded row, a notice sits under the subtitle (above the state view when no row is visible). Copy: "מוצר אחד מוסתר לפי רמת סינון המוצרים" for one row, "{n} מוצרים מוסתרים לפי רמת סינון המוצרים" for n ≥ 2, with a "הצג" text button.
+- **Reveal.** "הצג" shows the hidden rows for this search only, each with its normal red, orange or grey verdict. The notice then reads "מוצג גם מוצר אחד שרמת סינון המוצרים מסתירה" / "מוצגים גם {n} מוצרים שרמת סינון המוצרים מסתירה" and its button "הסתר" hides them again. The reveal does not change "רמת סינון מוצרים"; a new query starts hidden again.
+- **Paging.** While no row is visible and more pages remain, the loading skeleton shows (§5.1) while the next pages load (§5.6). "אין מוצרים העונים על המסנן" appears only after the last page.
+- **Next page failed.** When a next page fails and no row is visible, the screen shows "שגיאה בטעינת תוצאות" with the error message and "נסה שוב", which requests that page again. When some rows are visible, the same title, message and "נסה שוב" sit in a compact row at the end of the list, so a short list that cannot scroll still says that more matches were not loaded. The screen never retries on its own.
+- **Offline.** When every saved row is hidden, the title is "המסנן מסתיר את כל המוצרים השמורים" (message "נסה שוב כשתחזור למצב מקוון"), with the notice above it.
+- **Initial list.** The unfiltered initial list (empty query) shows no notice, does not page on its own, and keeps "המסנן הנוכחי מסתיר את כל המוצרים".
+
 ---
 
 ## 6. Data & controller contract

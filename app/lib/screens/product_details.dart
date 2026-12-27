@@ -15,6 +15,7 @@ import '../utils/allergen_icons.dart';
 import '../utils/app_toast.dart';
 import '../utils/share_with_clipboard_fallback.dart';
 import '../widgets/e2e_target.dart';
+import '../widgets/product_notice_banner.dart';
 
 class ProductDetailsScreen extends StatefulWidget {
   final Product product;
@@ -156,6 +157,10 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                 id: AppKeys.productStatus(status.name),
                 child: _buildStatusIndicator(status),
               ),
+              // A removed or discontinued product says so under the status
+              // (#656).
+              if (ProductNotice.of(product) case final notice?)
+                ProductNoticeBanner(notice: notice),
               // No-image fallback: when `imageUrl` is null or fails to load,
               // render the same neutral placeholder so the layout stays
               // stable. Spec ref: `product-details-safe.md §7` (image load
