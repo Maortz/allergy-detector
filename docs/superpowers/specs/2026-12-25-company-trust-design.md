@@ -34,10 +34,10 @@ The public registers of the Ministry of Health do not help to choose whom to tru
 A brand, a manufacturer or an importer can carry one mark: **"אנחנו סומכים עליהם"**.
 
 - **Who gives it:** an admin. There are no votes on companies: a popular brand would win votes without being any safer.
-- **A reason in one line**, shown with the mark when there is one, for example "בודקים כל משלוח לשומשום". A reason about allergens always names them, so that a sesame test does not calm someone allergic to milk.
+- **A reason in one line, always.** It is shown with the mark, for example "בודקים כל משלוח לשומשום", and the admin command refuses a mark without one. A reason about allergens names them, so that a sesame test does not calm someone allergic to milk.
 - **For admins only:** where the reason comes from (a link, a letter, a phone call and its date) and when to look at it again. After 12 months (starting value) without a new look, the mark is hidden, not deleted.
 - **Taking it away** is quiet. The mark disappears, and the app shows no notice and no history.
-- **Each role has its own mark.** The maintainer's own example works: the manufacturer is unknown to us, and the importer is trusted because it tests every shipment.
+- **A mark belongs to one role.** The maintainer's own example works: the manufacturer is unknown to us, and the importer is trusted because it tests every shipment. A company that imports some products and manufactures others is trusted in each role separately, so "tests every shipment" never appears next to a product that it makes itself.
 - **It looks different from "checked":** a neutral color and no check mark, so that nobody reads it as green (#642 removed exactly this confusion).
 - **Tapping it explains it:** "אנחנו סומכים על החברה שהיא עושה כמיטב יכולתה. זו לא ערובה, וטעויות יכולות לקרות לכולם. אם מוצר נבדק או לא נקבע רק לפי התווית שלו."
 
@@ -48,13 +48,15 @@ A brand, a manufacturer or an importer can carry one mark: **"אנחנו סומ�
 The label text and the company are kept apart:
 
 - `products.manufacturer_name`, `importer_name` and `country_of_manufacture` stay. They are what the label says, and the community confirms them.
-- New `products.manufacturer_id` and `importer_id` (nullable) link to `companies`. They are set from the text and are not part of a revision. A wrong link can therefore never change checked data, and linking never needs a new check.
+- **A product stores no link to a company.** The company is looked up from the label text each time, through `company_names`. When a confirmed correction changes `importer_name`, the old company and its mark are gone at once. Linking a name never changes checked data and never needs a new check.
+- **A text matches only when it is the same name.** One fixed function prepares both sides: spaces at the ends and double spaces are removed, Latin letters become lower case, and the Hebrew and Latin quotation marks count as the same (בע״מ, בע"מ). After that the texts must be equal. There is no "similar name", because a mark on the wrong company's product would mislead.
+- **Only an admin links a name to a company.** A name that two companies use is linked to neither. A name without a link is shown as plain text, without a page and without a mark.
 
 New tables and columns:
 
 - `companies`: `id`, `name_he`, `name_en`, `country`, `website`, `created_at`
-- `company_names`: every spelling seen on labels, unique, pointing to one company. A label text that matches is linked automatically. The rest wait in an admin list, most common first
-- `trusted_marks`: one row for a brand **or** a company, with `reason_he` (public, optional), `source` and `marked_by` (admins only), `marked_at`, `review_on`. Clients can read only which brand or company has a current mark, and its reason
+- `company_names`: every spelling that an admin linked, unique in its prepared form, pointing to one company. Label texts without a link wait in an admin list, most common first
+- `trusted_marks`: one row for a brand, or for a company **in one role** (`manufacturer` or `importer`), at most one per brand and one per company and role. `reason_he` (public, required), `source` and `marked_by` (admins only), `marked_at`, `review_on`. Clients can read only which brand, or which company in which role, has a current mark, and its reason
 - `brands.owner_company_id` (nullable)
 
 Users never create companies directly. They type what the label says, as in the first release. This avoids for companies the spam problem that brands have (#624).
@@ -74,7 +76,7 @@ Users never create companies directly. They type what the label says, as in the 
 
 **Brand and company page:**
 
-- The mark with its reason and explanation, when there is one. Without a mark the page says nothing about trust
+- The mark with its reason and explanation, when there is one. For a company it says in which role: as a manufacturer or as an importer. Without a mark the page says nothing about trust
 - Progress: "12 מתוך 18 מוצרים נבדקו"
 - Its products, those waiting for a check first, with a button that starts checking them
 
@@ -91,7 +93,7 @@ Users never create companies directly. They type what the label says, as in the 
 | Key | Work | After | Size |
 | --- | --- | --- | --- |
 | P1 | Brand page with progress and "help check" | first release, #662 | M |
-| P2 | `companies`, `company_names`, links from label texts, admin commands to link and merge | #655 | M |
+| P2 | `companies`, `company_names`, finding a company by its label text, admin commands to link and merge | #655 | M |
 | P3 | "Who stands behind it" on the product page; company page (reuses P1) | P1, P2 | M |
 | P4 | Trusted marks: table, admin commands, the mark with its explanation, the list page | P3 | M |
 | P5 | Suggest a company | P4, #653 | S |
