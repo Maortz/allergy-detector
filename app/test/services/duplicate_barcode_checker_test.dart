@@ -21,6 +21,8 @@ void main() {
         return _product(code);
       },
       onDuplicate: found.add,
+      isRemoved: (_) async => false,
+      onRemoved: (_) {},
     );
 
     checker.check(_known);
@@ -43,6 +45,8 @@ void main() {
         return null;
       },
       onDuplicate: found.add,
+      isRemoved: (_) async => false,
+      onRemoved: (_) {},
     );
 
     checker.check('952042800003');
@@ -64,6 +68,8 @@ void main() {
         return _product(code);
       },
       onDuplicate: found.add,
+      isRemoved: (_) async => false,
+      onRemoved: (_) {},
     );
 
     for (final value in const [
@@ -97,6 +103,8 @@ void main() {
         return null;
       },
       onDuplicate: found.add,
+      isRemoved: (_) async => false,
+      onRemoved: (_) {},
     );
 
     const codes = ['96385074', '042100005264', _known, '19520428000034'];
@@ -124,6 +132,8 @@ void main() {
         return null;
       },
       onDuplicate: (_) {},
+      isRemoved: (_) async => false,
+      onRemoved: (_) {},
     );
 
     checker.check('042100005264', immediate: true);
@@ -144,6 +154,8 @@ void main() {
         return _product(code);
       },
       onDuplicate: found.add,
+      isRemoved: (_) async => false,
+      onRemoved: (_) {},
     );
 
     checker.check(_known, immediate: true);
@@ -163,6 +175,8 @@ void main() {
         return null;
       },
       onDuplicate: found.add,
+      isRemoved: (_) async => false,
+      onRemoved: (_) {},
     );
 
     checker.check(_known, immediate: true);
@@ -184,6 +198,8 @@ void main() {
         return code == _known ? gate.future : Future.value(null);
       },
       onDuplicate: found.add,
+      isRemoved: (_) async => false,
+      onRemoved: (_) {},
     );
 
     checker.check(_known, immediate: true);
@@ -206,6 +222,8 @@ void main() {
         return _product(code);
       },
       onDuplicate: found.add,
+      isRemoved: (_) async => false,
+      onRemoved: (_) {},
     );
 
     checker.check(_known);
@@ -229,6 +247,8 @@ void main() {
       final checker = DuplicateBarcodeChecker(
         lookup: lookup,
         onDuplicate: found.add,
+        isRemoved: (_) async => false,
+        onRemoved: (_) {},
       );
 
       checker.check(_known, immediate: true);
@@ -248,6 +268,8 @@ void main() {
     final checker = DuplicateBarcodeChecker(
       lookup: (_) async => throw Exception('offline'),
       onDuplicate: (_) {},
+      isRemoved: (_) async => false,
+      onRemoved: (_) {},
     );
 
     checker.check(_known, immediate: true);
@@ -269,6 +291,8 @@ void main() {
         return _product(code);
       },
       onDuplicate: found.add,
+      isRemoved: (_) async => false,
+      onRemoved: (_) {},
     );
     pending.check(_known);
     pending.dispose();
@@ -284,6 +308,8 @@ void main() {
         return gate.future;
       },
       onDuplicate: found.add,
+      isRemoved: (_) async => false,
+      onRemoved: (_) {},
     );
     inFlight.check(_known, immediate: true);
     await tester.pump();

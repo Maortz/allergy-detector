@@ -203,6 +203,12 @@ class AddProductWizardState extends State<AddProductWizard> {
   /// typed), so its error shows at once instead of after the field loses
   /// focus (#679). Typing clears it.
   bool _barcodeFromScan = false;
+
+  /// Canonical barcode the step-1 check reported as belonging to a removed
+  /// product (#713). The error is derived from it, so editing the field
+  /// clears it and re-entering the same number shows it again at once.
+  String? _removedBarcode;
+
   final _imageUrlController = TextEditingController();
   final _ingredientsUrlController = TextEditingController();
   String? _selectedBrand;
@@ -222,11 +228,6 @@ class AddProductWizardState extends State<AddProductWizard> {
   bool get _brandValid => _selectedBrand != null;
   BarcodeProblem? get _barcodeProblem =>
       Gtin.problemForAdding(_barcodeController.text);
-  /// Canonical barcode the step-1 check reported as belonging to a removed
-  /// product (#713). The error is derived from it, so editing the field
-  /// clears it and re-entering the same number shows it again at once.
-  String? _removedBarcode;
-
   bool get _barcodeRemoved =>
       _removedBarcode != null &&
       Gtin.canonical(_barcodeController.text) == _removedBarcode;

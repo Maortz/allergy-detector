@@ -48,7 +48,7 @@ final class BarcodeRemoved extends BarcodeLookupResult {
 class BarcodeLookup {
   const BarcodeLookup({
     required Future<Product?> Function(String barcode) fetch,
-    Future<bool> Function(String barcode) isRemoved = _neverRemoved,
+    required Future<bool> Function(String barcode) isRemoved,
     this.timeout = defaultTimeout,
   })  : _fetch = fetch,
         _isRemoved = isRemoved;
@@ -56,29 +56,32 @@ class BarcodeLookup {
   /// How long a scan waits for the server before the offline rule applies.
   static const Duration defaultTimeout = Duration(seconds: 5);
 
-  static Future<bool> _neverRemoved(String _) async => false;
-
   final Future<Product?> Function(String barcode) _fetch;
 
   /// Whether a barcode with no product belongs to a removed product (#713).
   final Future<bool> Function(String barcode) _isRemoved;
 
-  /// How long [lookup] waits for the server; [defaultTimeout] by default.
+  /// How long [lookup] waits for the server, across both of its requests;
+  /// [defaultTimeout] by default.
   final Duration timeout;
 
-  /// Asks the catalog for [barcode], waiting at most [timeout] (#678).
+  /// Asks the catalog for [barcode], waiting at most [timeout] in all (#678).
   ///
   /// A product replaces the saved entry and is returned. No product removes
   /// the saved entry and yields [BarcodeRemoved] when the removed check says
   /// the barcode belongs to a removed product, [BarcodeNotFound] otherwise; a
-  /// failed or slow removed check throws. An [Exception] (offline, a
-  /// server error or a [TimeoutException]) falls back to a saved entry younger
-  /// than [SearchCache.staleThreshold], marked [BarcodeFound.fromCache]; with
-  /// none, the exception is rethrown.
+  /// failed removed check, or one that does not answer within what is left
+  /// of [timeout], throws. An [Exception] (offline, a server error or a
+  /// [TimeoutException]) from the catalog request falls back to a saved entry
+  /// younger than [SearchCache.staleThreshold], marked
+  /// [BarcodeFound.fromCache]; with none, the exception is rethrown.
   Future<BarcodeLookupResult> lookup(
     String barcode, {
     required DateTime now,
   }) async {
+    // One deadline for both requests, so a slow server holds a scan for at
+    // most [timeout], not once per request (PR #737 review).
+    final stopwatch = Stopwatch()..start();
     final Product? product;
     try {
       product = await _fetch(barcode).timeout(timeout);
@@ -92,7 +95,11 @@ class BarcodeLookup {
       await SearchCache.removeBarcode(barcode);
       // Outside the cache fallback: the server already said "no live
       // product", so a failed check throws, never serves the cache.
-      if (await _isRemoved(barcode).timeout(timeout)) {
+      final left = timeout - stopwatch.elapsed;
+      if (left <= Duration.zero) {
+        throw TimeoutException('No time left for the removed check', timeout);
+      }
+      if (await _isRemoved(barcode).timeout(left)) {
         return BarcodeRemoved(barcode);
       }
       return BarcodeNotFound(barcode);

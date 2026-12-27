@@ -30,8 +30,8 @@ class DuplicateBarcodeChecker {
   DuplicateBarcodeChecker({
     required BarcodeLookup lookup,
     required void Function(Product product) onDuplicate,
-    Future<bool> Function(String barcode)? isRemoved,
-    void Function(String barcode)? onRemoved,
+    required Future<bool> Function(String barcode) isRemoved,
+    required void Function(String barcode) onRemoved,
     Duration debounce = defaultDebounce,
   })  : _lookup = lookup,
         _onDuplicate = onDuplicate,
@@ -46,10 +46,10 @@ class DuplicateBarcodeChecker {
   final void Function(Product product) _onDuplicate;
 
   /// Whether a barcode with no product belongs to a removed product (#713).
-  final Future<bool> Function(String barcode)? _isRemoved;
+  final Future<bool> Function(String barcode) _isRemoved;
 
   /// Receives the canonical barcode of a removed product (#713).
-  final void Function(String barcode)? _onRemoved;
+  final void Function(String barcode) _onRemoved;
   final Duration _debounce;
 
   Timer? _timer;
@@ -80,13 +80,9 @@ class DuplicateBarcodeChecker {
     var removed = false;
     try {
       product = await _lookup(barcode);
-      final isRemoved = _isRemoved;
       // A superseded barcode is not worth a second request.
-      if (product == null &&
-          isRemoved != null &&
-          !_disposed &&
-          generation == _generation) {
-        removed = await isRemoved(barcode);
+      if (product == null && !_disposed && generation == _generation) {
+        removed = await _isRemoved(barcode);
       }
     } catch (e, st) {
       // No barcode in the message: user input stays out of release logs.
@@ -99,7 +95,7 @@ class DuplicateBarcodeChecker {
     if (product != null) {
       _onDuplicate(product);
     } else if (removed) {
-      _onRemoved?.call(barcode);
+      _onRemoved(barcode);
     }
   }
 
