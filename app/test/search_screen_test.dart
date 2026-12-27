@@ -1004,6 +1004,55 @@ void main() {
       expect(service.queries.where((q) => q == '7290000066318'), hasLength(2));
     });
 
+    testWidgets('a barcode pasted after an empty result is not offered before '
+        'its lookup ends', (tester) async {
+      Future<void> onAddProduct(String _) async {}
+      final service = _ControlledProductService();
+      await start(tester, service, onAddProduct: onAddProduct);
+      await search(tester, service, 'xyz', 'xyz', const []);
+      expect(find.text('לא נמצאו תוצאות'), findsOneWidget);
+
+      // During the pause the rows still belong to "xyz". Rebuild the screen
+      // (as a parent rebuild would) so it reads the new field text.
+      await tester.enterText(field, '7290000066318');
+      await tester.pumpWidget(host(service, onAddProduct: onAddProduct));
+      expect(find.text(BarcodeNotFoundSheet.title), findsNothing);
+      expect(addButton, findsNothing);
+
+      // The lookup is in flight.
+      await tester.pump(searchDebounce);
+      expect(service.queries.last, '7290000066318');
+      expect(find.text(BarcodeNotFoundSheet.title), findsNothing);
+      expect(addButton, findsNothing);
+
+      service.answer('7290000066318', const []);
+      await flush(tester);
+      expect(find.text(BarcodeNotFoundSheet.title), findsOneWidget);
+      expect(addButton, findsOneWidget);
+    });
+
+    testWidgets('a new barcode typed after an unknown one is not offered '
+        'during the pause', (tester) async {
+      final added = <String>[];
+      Future<void> onAddProduct(String b) async => added.add(b);
+      final service = _ControlledProductService();
+      await start(tester, service, onAddProduct: onAddProduct);
+      await search(
+        tester,
+        service,
+        '7290000066318',
+        '7290000066318',
+        const [],
+      );
+      expect(addButton, findsOneWidget);
+
+      await tester.enterText(field, '4006381333931');
+      await tester.pumpWidget(host(service, onAddProduct: onAddProduct));
+      expect(find.text(BarcodeNotFoundSheet.title), findsNothing);
+      expect(addButton, findsNothing);
+      expect(added, isEmpty);
+    });
+
     testWidgets('an in-store code explains itself and offers no add',
         (tester) async {
       final service = _ControlledProductService();

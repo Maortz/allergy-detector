@@ -420,8 +420,13 @@ class _SearchScreenContentState extends State<SearchScreenContent> {
                     message: 'שנה את המסנן כדי להציג מוצרים',
                   ),
                 )
+              // Only once the lookup for this exact barcode has ended: during
+              // the pause the rows still belong to the previous query, and
+              // offering "הוספת המוצר" then could duplicate a known product.
               else if (SearchQuery.parse(query) case final BarcodeSearch search
-                  when _results.isEmpty && filteredResults.isEmpty)
+                  when _requests.lastQuery == query &&
+                      _results.isEmpty &&
+                      filteredResults.isEmpty)
                 Expanded(child: _barcodeNotFound(search))
               else if (_searchController.text.isNotEmpty && filteredResults.isEmpty)
                 const Expanded(
