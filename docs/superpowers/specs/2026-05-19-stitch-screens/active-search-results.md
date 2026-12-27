@@ -199,7 +199,7 @@ Not shown in Stitch design. Suggested:
 - Body: "נסה מילת חיפוש אחרת או סרוק ברקוד" — Inter Regular 14 pt `#6B7280`.
 - Centered vertically in the list area.
 
-**Barcode not found (#701).** When the field holds a valid product barcode (GTIN with a correct check digit) and no product has it, the list area shows instead: `search_off`, "מוצר לא נמצא במאגר", the #643 body "אפשר להוסיף את המוצר למאגר, והקהילה תבדוק אותו." and a primary "הוספת המוצר", which opens the add-product wizard with the canonical barcode filled in (the same entry as the scan's not-found sheet, `search-scan.md` §7.9); when the wizard closes, the query runs again. A shop's in-store code (13 digits starting with 2, 02 or 04) shows the in-store explanation and no action. A product the filter level hides keeps the filter state ("אין מוצרים העונים על המסנן"), never "הוספת המוצר".
+**Barcode not found (#701).** When the field holds a valid product barcode (GTIN with a correct check digit) and no product has it, the list area shows instead: `search_off`, "מוצר לא נמצא במאגר", the #643 body "אפשר להוסיף את המוצר למאגר, והקהילה תבדוק אותו." and a primary "הוספת המוצר", which opens the add-product wizard with the canonical barcode filled in (the same entry as the scan's not-found sheet, `search-scan.md` §7.9); when the wizard closes, the query runs again. A shop's in-store code (13 digits starting with 2, 02 or 04, or 8 digits starting with 0 or 2, #700) shows the in-store explanation and no action. A product the filter level hides keeps the filter state ("אין מוצרים העונים על המסנן"), never "הוספת המוצר".
 
 ### 5.4 Error state
 Not shown in Stitch design. Suggested:
