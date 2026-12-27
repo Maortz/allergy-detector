@@ -718,7 +718,7 @@ void main() {
         // The future waits for the not-found sheet, so drive frames instead.
         unawaited(state.handleBarcodeScan(
           const BarcodeCapture(
-            barcodes: [Barcode(rawValue: '0000000000000')],
+            barcodes: [Barcode(rawValue: '7290000000091')],
           ),
         ));
         await pumpSheet(tester);

@@ -41,13 +41,19 @@ abstract final class Gtin {
   static const Set<int> _lengths = {8, 12, 13, 14};
   static const int _zero = 0x30;
 
+  /// GS1 keeps 13-digit codes that start with these zeros for GTIN-8 (and
+  /// company RCNs), so they are an EAN-8 padded with zeros.
+  static const String _gtin8Padding = '00000';
+
   /// The canonical form of [raw] when, once trimmed, it has 8, 12, 13 or 14
   /// digits with a correct check digit; null otherwise.
   ///
   /// One product, one form: a 12-digit UPC-A gains a leading zero and a
   /// 14-digit code that starts with 0 loses it, so a UPC-A and the same
-  /// number with a leading zero are the same 13-digit code. EAN-8 and EAN-13
-  /// stay as they are.
+  /// number with a leading zero are the same 13-digit code. An EAN-8 padded
+  /// with zeros (a 13-digit form that starts with 00000, a range GS1 keeps
+  /// for GTIN-8) is its 8 digits (#732), so a padded store code is still an
+  /// in-store code. EAN-8 and other EAN-13 codes stay as they are.
   static String? canonical(String raw) {
     final code = raw.trim();
     if (!_digits.hasMatch(code) || !_lengths.contains(code.length)) {
@@ -57,9 +63,18 @@ abstract final class Gtin {
     if (checkDigit(body) != code.codeUnitAt(code.length - 1) - _zero) {
       return null;
     }
-    if (code.length == 12) return '0$code';
-    if (code.length == 14 && code.startsWith('0')) return code.substring(1);
-    return code;
+    final String form;
+    if (code.length == 12) {
+      form = '0$code';
+    } else if (code.length == 14 && code.startsWith('0')) {
+      form = code.substring(1);
+    } else {
+      form = code;
+    }
+    if (form.length == 13 && form.startsWith(_gtin8Padding)) {
+      return form.substring(_gtin8Padding.length);
+    }
+    return form;
   }
 
   /// Whether [raw] is a valid product barcode.
@@ -69,8 +84,9 @@ abstract final class Gtin {
   /// restricted circulation number another shop or company can reuse for a
   /// different product: 13 digits with prefix 2 (EAN-13) or 02 / 04 (the
   /// UPC-A forms), or 8 digits with prefix 0 or 2 (RCN-8, #700). A scanned
-  /// UPC-E never arrives here as 8 digits: `ScannerService.retailBarcodeOf`
-  /// expands it to its 13-digit UPC-A form first.
+  /// UPC-E is expanded to its UPC-A first (`ScannerService.retailBarcodeOf`),
+  /// so it arrives as 13 digits unless its UPC-A starts with 0000, a range
+  /// GS1 never assigns to GTIN-12.
   static bool isInStore(String canonical) => switch (canonical.length) {
         13 => canonical.startsWith('2') ||
             canonical.startsWith('02') ||

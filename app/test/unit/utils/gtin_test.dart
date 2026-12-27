@@ -15,7 +15,7 @@ void main() {
       expect(Gtin.canonical('09520428000037'), '9520428000037');
       expect(Gtin.canonical('19520428000034'), '19520428000034');
       expect(Gtin.canonical('  7290000066318  '), '7290000066318');
-      expect(Gtin.canonical('0000000000000'), '0000000000000');
+      expect(Gtin.canonical('0000000000000'), '00000000');
     });
 
     test('a wrong check digit is null', () {
@@ -41,6 +41,29 @@ void main() {
       expect(Gtin.canonical('https://example.com/promo?id=1'), isNull);
       expect(Gtin.canonical('abc45678'), isNull);
       expect(Gtin.canonical('7290000 066318'), isNull);
+    });
+
+    test('a zero-padded EAN-8 is its 8 digits (#732)', () {
+      const expected = {
+        '0000020000004': '20000004', // 13 digits
+        '00000020000004': '20000004', // 14 digits
+        '000020000004': '20000004', // 12 digits (UPC-A form)
+        '0000072900000': '72900000',
+        '00000072900000': '72900000',
+        '0000096385074': '96385074',
+      };
+      for (final MapEntry(key: code, value: canonical) in expected.entries) {
+        expect(Gtin.canonical(code), canonical, reason: code);
+      }
+    });
+
+    test('only five leading zeros mark a padded EAN-8 (#732)', () {
+      expect(Gtin.canonical('0000100000009'), '0000100000009');
+      expect(Gtin.canonical('0042100005264'), '0042100005264');
+    });
+
+    test('a padded EAN-8 with a wrong check digit is null (#732)', () {
+      expect(Gtin.canonical('0000072900001'), isNull);
     });
   });
 
@@ -106,6 +129,11 @@ void main() {
     expect(Gtin.problemForAdding('72900000'), isNull);
     expect(Gtin.problemForAdding('96385074'), isNull);
     expect(Gtin.problemForAdding('0042100005264'), isNull);
+    // A zero-padded RCN-8 is still a store code; a padded EAN-8 is not (#732).
+    expect(Gtin.problemForAdding('0000020000004'), BarcodeProblem.inStore);
+    expect(Gtin.problemForAdding('00000020000004'), BarcodeProblem.inStore);
+    expect(Gtin.problemForAdding('000020000004'), BarcodeProblem.inStore);
+    expect(Gtin.problemForAdding('0000072900000'), isNull);
     // Typed 8 digits are read as EAN-8: a UPC-E typed by hand fails its check.
     expect(Gtin.problemForAdding('04252614'), BarcodeProblem.invalid);
   });
