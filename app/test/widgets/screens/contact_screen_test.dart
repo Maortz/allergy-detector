@@ -196,6 +196,30 @@ void main() {
     });
 
     testWidgets(
+        'an unexpected launcher error shows the fallback and re-enables the '
+        'button', (tester) async {
+      final fake = installFakeUrlLauncher(FakeLaunchOutcome.throwsUnexpected);
+      await tester.pumpWidget(_buildSubject());
+      await _fillValidForm(tester);
+      await _tapOpen(tester);
+
+      expect(tester.takeException(), isNull);
+      expect(find.byKey(ContactScreen.mailFallbackKey), findsOneWidget);
+      expect(find.text('שלום, יש לי שאלה'), findsOneWidget);
+      final button = tester.widget<ButtonStyleButton>(find.ancestor(
+        of: find.text('פתח באפליקציית הדוא"ל'),
+        matching: find.bySubtype<ButtonStyleButton>(),
+      ));
+      expect(button.onPressed, isNotNull);
+
+      fake.outcome = FakeLaunchOutcome.opens;
+      await _tapOpen(tester);
+
+      expect(fake.launched, hasLength(2));
+      expect(find.byKey(ContactScreen.mailFallbackKey), findsNothing);
+    });
+
+    testWidgets(
         'a second tap while the mail app is opening launches nothing more',
         (tester) async {
       final fake = installFakeUrlLauncher();

@@ -252,10 +252,20 @@ class _ContactScreenState extends State<ContactScreen> {
   /// Asks the platform to open [uri]. On failure shows the §5.6 card and
   /// scrolls it into view; on success hides a stale card. The form and the
   /// typed text are never cleared, and nothing says the message was sent.
+  /// Any error from the launcher counts as "nothing opened", so `_opening`
+  /// is always reset and the user can retry.
   Future<void> _openMail(Uri uri) async {
     if (_opening) return;
     setState(() => _opening = true);
-    final opened = await openContactMail(uri);
+    bool opened;
+    try {
+      opened = await openContactMail(uri);
+    } catch (_) {
+      // openContactMail handles the platform's known failures; anything else
+      // (e.g. an ArgumentError from a platform implementation) must not leave
+      // the button disabled.
+      opened = false;
+    }
     if (!mounted) return;
     setState(() {
       _opening = false;

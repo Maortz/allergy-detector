@@ -24,6 +24,9 @@ enum FakeLaunchOutcome {
 
   /// No plugin is registered (`MissingPluginException`).
   missingPlugin,
+
+  /// The platform implementation threw something unexpected (a [StateError]).
+  throwsUnexpected,
 }
 
 /// A [UrlLauncherPlatform] that records every launch and answers [outcome].
@@ -84,6 +87,8 @@ final class FakeUrlLauncher extends UrlLauncherPlatform {
         );
       case FakeLaunchOutcome.missingPlugin:
         throw MissingPluginException();
+      case FakeLaunchOutcome.throwsUnexpected:
+        throw StateError('Unexpected launcher failure for $url');
     }
   }
 }
