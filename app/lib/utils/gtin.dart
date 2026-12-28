@@ -4,8 +4,8 @@ enum BarcodeProblem {
   /// mistake, a QR code's text, or a partial number.
   invalid('מספר הברקוד לא תקין. בדקו את הספרות ונסו שוב.', 'BC001'),
 
-  /// A code a shop prints itself, on weighed goods: another shop can use the
-  /// same number for a different product.
+  /// A code a shop or company assigns itself (weighed goods, its own
+  /// products): another shop can use the same number for a different product.
   inStore(
     'זה ברקוד שהחנות מדפיסה על מוצרים במשקל, והוא לא מזהה מוצר: חנות אחרת '
         'יכולה להשתמש באותו מספר למוצר אחר.',
@@ -65,14 +65,19 @@ abstract final class Gtin {
   /// Whether [raw] is a valid product barcode.
   static bool isValid(String raw) => canonical(raw) != null;
 
-  /// Whether the canonical code [canonical] is an in-store code: 13 digits
-  /// with a GS1 restricted-circulation prefix, 2 (EAN-13) or 02 / 04 (the
-  /// UPC-A forms).
-  static bool isInStore(String canonical) =>
-      canonical.length == 13 &&
-      (canonical.startsWith('2') ||
-          canonical.startsWith('02') ||
-          canonical.startsWith('04'));
+  /// Whether the canonical code [canonical] is an in-store code, a GS1
+  /// restricted circulation number another shop or company can reuse for a
+  /// different product: 13 digits with prefix 2 (EAN-13) or 02 / 04 (the
+  /// UPC-A forms), or 8 digits with prefix 0 or 2 (RCN-8, #700). A scanned
+  /// UPC-E never arrives here as 8 digits: `ScannerService.retailBarcodeOf`
+  /// expands it to its 13-digit UPC-A form first.
+  static bool isInStore(String canonical) => switch (canonical.length) {
+        13 => canonical.startsWith('2') ||
+            canonical.startsWith('02') ||
+            canonical.startsWith('04'),
+        8 => canonical.startsWith('0') || canonical.startsWith('2'),
+        _ => false,
+      };
 
   /// Why [raw] cannot be saved with a product, or null when it can. An empty
   /// barcode can (the barcode is optional).

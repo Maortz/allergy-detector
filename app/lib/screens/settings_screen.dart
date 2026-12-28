@@ -21,6 +21,13 @@ import '../widgets/e2e_target.dart';
 import '../widgets/profile_edit_sheet.dart';
 import '../widgets/skeleton_box.dart';
 
+/// Error toast when the server did not delete the account (#654).
+const deleteAccountFailedMessage =
+    'מחיקת החשבון נכשלה. החשבון לא נמחק, אפשר לנסות שוב.';
+
+/// Success toast after an account deletion that kept the local profile (#654).
+const deleteAccountDoneMessage = 'החשבון נמחק. פרופיל האלרגיות נשמר במכשיר.';
+
 class SettingsScreen extends StatefulWidget {
   final UserProfile userProfile;
   final List<Allergen> allergens;
@@ -88,6 +95,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   /// Rebuilds the account card on every auth change (#647).
   StreamSubscription<void>? _accountSubscription;
+
+  /// True while the server deletes the account (#654): the button is busy.
+  bool _deletingAccount = false;
 
   @override
   void initState() {
@@ -188,6 +198,33 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
+  /// D-4 confirm (settings-profile §4.6, #654), via [performAccountDeletion].
+  ///
+  /// On success the app goes on as a guest. When the user ticked the box the
+  /// local profile is cleared too and Settings pops back to the root, as a
+  /// guest logout does; otherwise Settings stays open with a toast. On
+  /// failure nothing changes and an error toast says so.
+  Future<void> _deleteAccount(AccountAuth account) async {
+    final choice = await showDeleteAccountDialog(context);
+    if (choice == null || !mounted) return;
+    setState(() => _deletingAccount = true);
+    final deleted = await performAccountDeletion(
+      account: account,
+      clearLocalProfile: choice.clearLocalProfile,
+      onClearLocalProfile: () {
+        if (mounted) Navigator.of(context).popUntil((route) => route.isFirst);
+        widget.onProfileUpdated(const UserProfile());
+      },
+    );
+    if (!mounted) return;
+    setState(() => _deletingAccount = false);
+    if (!deleted) {
+      AppToast.error(context, deleteAccountFailedMessage);
+    } else if (!choice.clearLocalProfile) {
+      AppToast.success(context, deleteAccountDoneMessage);
+    }
+  }
+
   Future<void> _signIn(AccountAuth account) async {
     final signedIn = await requireSignIn(context, account: account);
     if (signedIn && mounted) AppToast.success(context, 'התחברת בהצלחה');
@@ -231,6 +268,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
               _buildNavMenu(),
               const SizedBox(height: AppSpacing.lg),
               _buildLogoutButton(),
+              if (widget.account case final account?
+                  when account.isRegistered) ...[
+                const SizedBox(height: AppSpacing.sm),
+                _buildDeleteAccountButton(account),
+              ],
               const SizedBox(height: 100),
             ],
           ),
@@ -889,6 +931,34 @@ class _SettingsScreenState extends State<SettingsScreen> {
         label: Text(
           'התנתק מהחשבון',
           style: AppTypography.labelBold.copyWith(color: appColors.avoidText),
+        ),
+      ),
+    );
+  }
+
+  /// "מחיקת חשבון" (settings-profile §4.6, #654), for a registered account
+  /// only, under the logout button. Busy while the server deletes.
+  Widget _buildDeleteAccountButton(AccountAuth account) {
+    final appColors = context.colors;
+    return E2ETarget(
+      id: AppKeys.settingsDeleteAccount,
+      child: TextButton.icon(
+        onPressed: _deletingAccount ? null : () => _deleteAccount(account),
+        style: TextButton.styleFrom(
+          foregroundColor: appColors.avoidText,
+          minimumSize: const Size.fromHeight(48),
+        ),
+        icon: _deletingAccount
+            ? const SizedBox.square(
+                dimension: 18,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              )
+            : const Icon(Icons.delete_forever),
+        label: Text(
+          _deletingAccount ? 'מוחקים את החשבון…' : 'מחיקת חשבון',
+          style: AppTypography.labelBold.copyWith(
+            color: _deletingAccount ? null : appColors.avoidText,
+          ),
         ),
       ),
     );

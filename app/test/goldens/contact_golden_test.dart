@@ -5,19 +5,19 @@ import 'package:app/screens/contact_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../helpers/fake_url_launcher.dart';
 import 'support/golden_harness.dart';
 import 'support/golden_hosts.dart';
 
-/// Contact us — spec `contact-us.md` (§5.5 success), Stitch screen
-/// `5a9bc40c2d8a46c7b760d2725cde2cf4` (success:
-/// `e2e5fe4d593948bf8083412afe865a2c`). Host: direct.
+/// Contact us — spec `contact-us.md` (§4, §5.6 mail unavailable), Stitch
+/// screen `5a9bc40c2d8a46c7b760d2725cde2cf4`. Host: direct.
 void main() {
   setUp(goldenAppSetUp);
 
   Future<void> tapSend(WidgetTester t) async {
-    await t.ensureVisible(find.text('שלח הודעה'));
+    await t.ensureVisible(find.text(ContactScreen.submitLabel));
     await settleGolden(t);
-    await t.tap(find.text('שלח הודעה'));
+    await t.tap(find.text(ContactScreen.submitLabel));
     await t.pump();
   }
 
@@ -29,20 +29,22 @@ void main() {
       variants: GoldenVariant.phoneThemes,
       arrange: (t) async {
         await tapSend(t);
-        await t.ensureVisible(find.text('נא למלא שם מלא'));
+        await t.ensureVisible(find.text('נא לבחור נושא'));
         await settleGolden(t);
       },
     ),
-    // divergence: #377 success copy differs from the art (V-Art ⚠ in tracker).
     GoldenCase(
-      'success',
+      'mail_unavailable',
       () => const ContactScreen(),
       variants: GoldenVariant.phoneThemes,
+      prepare: () async {
+        installFakeUrlLauncher(FakeLaunchOutcome.refuses);
+      },
       arrange: (t) async {
-        final fields = find.byType(TextFormField);
-        await t.enterText(fields.at(0), 'אביגיל בן-דוד כהן');
-        await t.enterText(fields.at(1), 'avigail@example.com');
-        await t.enterText(fields.last, 'שלום, מצאתי מוצר עם רשימת רכיבים חסרה.');
+        await t.enterText(
+          find.byType(TextFormField),
+          'שלום, מצאתי מוצר עם רשימת רכיבים חסרה.',
+        );
         FocusManager.instance.primaryFocus?.unfocus();
         await t.ensureVisible(find.byType(DropdownButtonFormField<String>));
         await settleGolden(t);
@@ -51,6 +53,8 @@ void main() {
         await t.tap(find.text('תמיכה טכנית').last);
         await settleGolden(t);
         await tapSend(t);
+        await settleGolden(t);
+        await t.ensureVisible(find.byKey(ContactScreen.mailFallbackKey));
         await settleGolden(t);
       },
     ),

@@ -23,7 +23,7 @@ dart scripts/moderate.dart remove <product-id> --note "<why>" --apply          #
 - **Safe to re-run:** running an applied command again changes nothing and says "Nothing to change".
 - **`--note <text>`** is stored with the product revision (for example a recall link).
 - **Exit codes:** 0 ok, help or dry run; 1 the server refused or a request failed (the message says why, e.g. `restore refused (HTTP 400, 22023): unknown allergen(s): Mustrad`); 2 usage or configuration error.
-- The commands call `admin_*` database functions (`supabase/migrations/20261225180000_add_moderation_functions.sql`) that only the service role can run.
+- The commands call `admin_*` database functions (`supabase/migrations/20261225180000_add_moderation_functions.sql`; `merge` is redefined by `supabase/migrations/20261227200000_merge_keeps_allergen_warnings.sql` (#720)) that only the service role can run.
 
 | Command | What it does |
 |---|---|
@@ -51,10 +51,14 @@ A removed product is marked `REMOVED` in the list.
 ### Merge duplicates
 1. Compare the two products' label photos first: they must be the same product.
 2. `merge <duplicate-id> <keep-id>`, check the dry run, then `--apply`.
-- The kept product stays as it is. The duplicate is archived with `merged_into` pointing at the kept one.
+- The duplicate is archived with `merged_into` pointing at the kept one.
 - The barcode moves to the kept product only if it has none.
 - Favorites move to the kept product; favorites and scan history in the app lead to it.
-- The duplicate's pending revisions are closed (an archived product takes no votes).
+- **Allergens:** the dry run and the result list every allergen where the two products differ, by name. `Sesame: contains, absent -> contains` means: the duplicate's value, the kept product's value, and the kept product's value after the merge. If they agree, the line is `allergens: the same on both products`. The kept product takes the higher of the two (contains, then may contain, then absent), so a merge never removes a warning, even when the duplicate was not checked.
+- **The kept product gains an allergen:** if it was checked or under review, it becomes unchecked (grey, never green) and a re-check is opened. Two trusted accounts confirm it in the app, with the added allergen, to make it checked again. If the duplicate's allergen was wrong, they reject the re-check, and a founder then files a correction on the kept product.
+- **The duplicate has a pending allergen correction:** it moves to the kept product with its votes (`allergen corrections moved to the kept product: <n>`), adjusted to the kept product's allergens. A credible one puts a checked kept product under review and stays in `open-work`, now under the kept product. Founders decide it in the app. Only the allergen part moves; file other fields it proposed again on the kept product if they still apply. A correction whose allergen the kept product already has is closed.
+- The duplicate's other pending revisions are closed (`pending revisions closed`).
+- Same allergens and no pending allergen correction: the kept product does not change state; a checked product stays checked.
 - Refused when the kept product is itself removed or merged (restore it, or merge into its target).
 
 ### Remove and restore
@@ -81,7 +85,7 @@ A removed product is marked `REMOVED` in the list.
 
 ### Product history
 Every action leaves a row in `product_revisions`:
-- `kind = 'moderation'`, `state = 'accepted'`, `reasons` = the action (`remove`, `restore`, `discontinue`, `undiscontinue`, `merge` on the duplicate, `merge_target` on the kept product when the barcode moved), `note` = the `--note` text.
+- `kind = 'moderation'`, `state = 'accepted'`, `reasons` = the action (`remove`, `restore`, `discontinue`, `undiscontinue`, `merge` on the duplicate, `merge_target` on the kept product when its barcode, allergens or status changed), `note` = the `--note` text.
 - A revert is `kind = 'edit'` with `reasons = {revert, revert:<revision id>}`.
 - A re-check is a pending `edit` with empty `changes` and `reasons = {recheck}`.
 
@@ -133,6 +137,17 @@ A photo attached to a report (issue #582) is stored in the private Storage bucke
   - **Cleanup needs the Storage API:** `delete from storage.objects` in the SQL editor is refused by `storage.protect_delete()` ("Direct deletion from storage tables is not allowed"). Delete objects in **Storage**, or through the Storage API with the service role.
 - **Removing an image** (for example, one that shows a person): delete the object in **Storage** and clear `image_path` on the report (in the table editor or the SQL editor).
 - Reports filed before #582, and reports sent without a photo, have `image_path = null`.
+
+## Deleted accounts
+
+A signed-in user deletes their account in the app: Settings > "מחיקת חשבון" (issue #654). The app calls `delete_my_account()` (`supabase/migrations/20261227210000_add_account_deletion.sql`), which deletes only the caller's account, in one transaction (a failure deletes nothing).
+
+- **Deleted:** the auth user with its email, identities and sessions; the server profile (`profiles`, incl. its `email`); `favorites`; `reviews`; the account's entries in the auth audit log, its sign-in flows and refresh tokens. The user id is cleared from `pending_reviews`.
+- **Kept, without a link to the person:** products, `product_revisions` (`proposer_id` becomes null) and `revision_votes` (`voter_id` becomes null), `feedback_reports` (they never held a user id). A label photo path on a product (`products.label_photo_path`) is catalog data and stays with the product.
+- **Photos in Storage stay.** SQL cannot delete Storage objects (`storage.protect_delete()`, see [Report Images](#report-images)), and automatic cleanup is #610. A report image stays in `report-images/<deleted user id>/...`, with `owner_id` set to the deleted id. That id no longer leads to an email or a profile. To remove the photos of a deleted account on request, delete that folder in **Storage**. The privacy policy (#634) should state this.
+- **Open allergen corrections are not affected.** A credible allergen correction keeps its product under review and stays in `open-work` until founders decide it, also when the person who filed or supported it deletes the account or loses trusted status (`founder revoke`). The database stores when the correction became credible (`product_revisions.credible_at`).
+- The same email can register again later; it gets a new, empty account (reputation 0, no founder mark).
+- Deleting a user in the dashboard (Authentication > Users) also keeps the corrections credible and clears `pending_reviews`, but leaves its audit log entries.
 
 ## Product Management
 

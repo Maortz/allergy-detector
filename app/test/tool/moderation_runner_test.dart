@@ -132,6 +132,105 @@ void main() {
       expect(backend.requests.single.uri.path, '/rest/v1/rpc/admin_merge_products');
     });
 
+    test('merge lists the allergens that differ and the re-check (#720 case A)',
+        () async {
+      final lines = await _run(['merge', id1, id2], _FakeBackend([
+        _ok({
+          'action': 'merge',
+          'product_id': id1,
+          'name_he': 'כפילות',
+          'target_id': id2,
+          'target_name_he': 'המקור',
+          'changed': true,
+          'applied': false,
+          'barcode_moved': false,
+          'favorites_moved': 0,
+          'revisions_superseded': 1,
+          'corrections_moved': 0,
+          'recheck': true,
+          'allergen_differences': [
+            {
+              'allergen': 'Dairy',
+              'source': 'absent',
+              'target': 'contains',
+              'target_after': 'contains',
+            },
+            {
+              'allergen': 'Sesame',
+              'source': 'contains',
+              'target': 'absent',
+              'target_after': 'contains',
+            },
+          ],
+          'before': {
+            'target': {
+              'barcode': '7290000000015',
+              'status': 'checked',
+              'verified': true,
+            },
+          },
+          'after': {
+            'target': {
+              'barcode': '7290000000015',
+              'status': 'unchecked',
+              'verified': false,
+            },
+          },
+        }),
+      ]));
+      expect(
+        lines,
+        containsAllInOrder([
+          '  target.status: checked -> unchecked',
+          '  target.verified: true -> false',
+          '  pending revisions closed: 1',
+          '  allergens that differ (duplicate, kept -> kept after the merge):',
+          '    Dairy: absent, contains -> contains',
+          '    Sesame: contains, absent -> contains',
+          '  allergen corrections moved to the kept product: 0',
+          '  a re-check will be opened',
+        ]),
+      );
+      expect(lines.where((l) => l.contains('target.barcode')), isEmpty);
+    });
+
+    test('merge moves an open allergen correction (#720 case B)', () async {
+      final lines = await _run(['merge', id1, id2, '--apply'], _FakeBackend([
+        _ok({
+          'action': 'merge',
+          'product_id': id1,
+          'name_he': 'כפילות',
+          'target_id': id2,
+          'target_name_he': 'המקור',
+          'changed': true,
+          'applied': true,
+          'barcode_moved': false,
+          'favorites_moved': 0,
+          'revisions_superseded': 0,
+          'corrections_moved': 1,
+          'recheck': false,
+          'allergen_differences': <Object>[],
+          'before': {
+            'target': {'status': 'checked', 'verified': true},
+          },
+          'after': {
+            'target': {'status': 'under_review', 'verified': false},
+          },
+        }),
+      ]));
+      expect(
+        lines,
+        containsAllInOrder([
+          '  target.status: checked -> under_review',
+          '  pending revisions closed: 0',
+          '  allergens: the same on both products',
+          '  allergen corrections moved to the kept product: 1',
+          'Applied.',
+        ]),
+      );
+      expect(lines.where((l) => l.contains('re-check')), isEmpty);
+    });
+
     test('restore shows added allergens and the re-check', () async {
       final lines = await _run(
         ['restore', id1, '--contains', 'Mustard', '--apply'],

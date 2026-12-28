@@ -1,10 +1,11 @@
 // Issue #656, community-verification design 4.3 (rule 8)
 // (docs/superpowers/specs/2026-12-24-community-verification-design.md).
 //
-// schema.sql and the #656 migration define the same admin moderation
-// functions: seven admin_* functions that only the service role may call
-// (scripts/moderate.dart) and three internal helpers that no client may call.
-// The parity script compares only object names, so the function bodies, the
+// The #656 migration defines the admin moderation functions: seven admin_*
+// functions that only the service role may call (scripts/moderate.dart) and
+// three internal helpers that no client may call. schema.sql holds the newest
+// definition of each function (#720 redefines admin_merge_products). The
+// parity script compares only object names, so the function bodies, the
 // grants and the rules that are visible in the text are pinned here.
 // Behaviour is checked on a scratch stack (PR body).
 import 'dart:io';
@@ -17,8 +18,25 @@ import '../../tool/schema_parity.dart';
 const _schemaPath = '../supabase/schema.sql';
 const _migrationPath =
     '../supabase/migrations/20261225180000_add_moderation_functions.sql';
+const _migrationsDir = '../supabase/migrations';
 
 String _read(String path) => File(path).readAsStringSync();
+
+/// The definition of [name] in the newest migration that defines it: a later
+/// migration (e.g. #720's merge) may redefine a #656 function.
+String _latestDefinition(String name) {
+  final files = Directory(_migrationsDir)
+      .listSync()
+      .whereType<File>()
+      .where((f) => f.path.endsWith('.sql'))
+      .toList()
+    ..sort((a, b) => a.path.compareTo(b.path));
+  final defines = RegExp('create or replace function public\\.$name\\(');
+  final latest = files.lastWhere(
+    (f) => defines.hasMatch(f.readAsStringSync()),
+  );
+  return _function(latest.readAsStringSync(), name);
+}
 
 /// [sql] without comments, whitespace collapsed to one space, lower case.
 String _code(String sql) => sql
@@ -93,11 +111,12 @@ void main() {
       });
     });
 
-    test('schema.sql and the migration define each function identically', () {
+    test('schema.sql defines each function as the newest migration that '
+        'defines it', () {
       for (final name in allFunctions) {
         expect(
           _function(schema, name),
-          _function(migration, name),
+          _latestDefinition(name),
           reason: name,
         );
       }
@@ -106,7 +125,7 @@ void main() {
     test('every function pins an empty search_path', () {
       for (final name in allFunctions) {
         expect(
-          _code(_function(migration, name)),
+          _code(_latestDefinition(name)),
           contains("set search_path = ''"),
           reason: name,
         );
@@ -116,14 +135,14 @@ void main() {
     test('the admin functions are SECURITY DEFINER, the helpers are not', () {
       for (final name in _adminFunctions.keys) {
         expect(
-          _code(_function(migration, name)),
+          _code(_latestDefinition(name)),
           contains("security definer set search_path = ''"),
           reason: name,
         );
       }
       for (final name in _helpers.keys) {
         expect(
-          _code(_function(migration, name)),
+          _code(_latestDefinition(name)),
           isNot(contains('security definer')),
           reason: name,
         );
@@ -132,7 +151,7 @@ void main() {
 
     test('every relation is schema-qualified', () {
       for (final name in allFunctions) {
-        final fn = _code(_function(migration, name));
+        final fn = _code(_latestDefinition(name));
         final body = fn.substring(fn.indexOf(r'as $$'));
         for (final table in _tables) {
           expect(
@@ -227,7 +246,7 @@ void main() {
   group('rules visible in the text (#656)', () {
     test('merge moves the barcode only to a target without one, and the '
         'favorites without duplicates', () {
-      final fn = _code(_function(migration, 'admin_merge_products'));
+      final fn = _code(_latestDefinition('admin_merge_products'));
       expect(
         fn,
         contains('v_move_barcode := s.barcode is not null and t.barcode is null;'),
@@ -272,7 +291,7 @@ void main() {
     test('every write function is a dry run unless p_apply', () {
       for (final name in _writeFunctions) {
         expect(
-          _code(_function(migration, name)),
+          _code(_latestDefinition(name)),
           contains('v_apply boolean := coalesce(p_apply, false);'),
           reason: name,
         );

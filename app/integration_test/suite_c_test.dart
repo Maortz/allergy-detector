@@ -191,9 +191,11 @@ void main() {
       expect(find.text(AddProductPage.brandError), findsNothing);
       await takeShot(tester, SuiteCShots.add02Pristine);
 
-      await w.enterBarcode('29a904b28-7c00002');
+      await w.enterBarcode(SuiteCData.add02TypedBarcode);
       expect(w.barcodeText, SuiteCData.add02Barcode);
       await w.enterName(SuiteCData.productName('ADD-02'));
+      expect(w.barcodeErrorShown, isFalse,
+          reason: 'a valid product barcode never blocks step 1 (#679)');
       expect(find.text(AddProductPage.brandError), findsOneWidget);
       expect(w.isEnabled(AppKeys.wizardContinue), isFalse);
       await w.enterName('   ');

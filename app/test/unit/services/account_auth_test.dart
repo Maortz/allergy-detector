@@ -117,6 +117,69 @@ void main() {
     );
   });
 
+  group('performAccountDeletion (#654)', () {
+    test('deletes the account and keeps the local profile', () async {
+      final account = FakeAccountAuth(registeredEmail: 'dana@example.com');
+      var cleared = 0;
+
+      final deleted = await performAccountDeletion(
+        account: account,
+        clearLocalProfile: false,
+        onClearLocalProfile: () => cleared++,
+      );
+
+      expect(deleted, isTrue);
+      expect(account.deleteCalls, 1);
+      expect(account.isRegistered, isFalse);
+      expect(cleared, 0);
+    });
+
+    test('clears the local profile only when asked', () async {
+      final account = FakeAccountAuth(registeredEmail: 'dana@example.com');
+      var cleared = 0;
+
+      final deleted = await performAccountDeletion(
+        account: account,
+        clearLocalProfile: true,
+        onClearLocalProfile: () => cleared++,
+      );
+
+      expect(deleted, isTrue);
+      expect(cleared, 1);
+    });
+
+    test('a failure keeps the account and the local profile', () async {
+      final account = FakeAccountAuth(registeredEmail: 'dana@example.com')
+        ..deleteError = const PostgrestException(message: 'down', code: '500');
+      var cleared = 0;
+
+      final deleted = await performAccountDeletion(
+        account: account,
+        clearLocalProfile: true,
+        onClearLocalProfile: () => cleared++,
+      );
+
+      expect(deleted, isFalse);
+      expect(account.isRegistered, isTrue);
+      expect(cleared, 0);
+    });
+
+    test('a timeout is a failure too', () async {
+      final account = FakeAccountAuth(registeredEmail: 'dana@example.com')
+        ..deleteError = TimeoutException('no answer');
+
+      expect(
+        await performAccountDeletion(
+          account: account,
+          clearLocalProfile: false,
+          onClearLocalProfile: () {},
+        ),
+        isFalse,
+      );
+      expect(account.isRegistered, isTrue);
+    });
+  });
+
   group('logoutKeepsProfile (#674)', () {
     test('no account does not keep the profile', () {
       expect(logoutKeepsProfile(null), isFalse);

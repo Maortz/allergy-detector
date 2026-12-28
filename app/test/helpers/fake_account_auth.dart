@@ -21,13 +21,20 @@ class FakeAccountAuth implements AccountAuth {
   Object? resendError;
   Object? verifyError;
 
+  /// Thrown by [deleteAccount] (#654); the account then stays registered.
+  Object? deleteError;
+
   /// When set, [requestCode] waits for it before answering.
   Completer<void>? requestGate;
+
+  /// When set, [deleteAccount] waits for it before answering (#654).
+  Completer<void>? deleteGate;
 
   final List<String> requestedEmails = <String>[];
   final List<String> verifiedCodes = <String>[];
   int resendCalls = 0;
   int signOutCalls = 0;
+  int deleteCalls = 0;
 
   @override
   bool get isRegistered => _email != null;
@@ -73,6 +80,17 @@ class FakeAccountAuth implements AccountAuth {
   @override
   Future<void> signOut() async {
     signOutCalls++;
+    _email = null;
+    _changes.add(null);
+  }
+
+  @override
+  Future<void> deleteAccount() async {
+    deleteCalls++;
+    final gate = deleteGate;
+    if (gate != null) await gate.future;
+    final error = deleteError;
+    if (error != null) throw error;
     _email = null;
     _changes.add(null);
   }

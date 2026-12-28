@@ -210,6 +210,17 @@ class AuthService implements AccountAuth {
     }
   }
 
+  /// `delete_my_account` deletes the caller's account in one transaction
+  /// (`supabase/migrations/20261227210000_add_account_deletion.sql`): if it
+  /// throws, nothing was deleted and the session is kept. Afterwards the
+  /// session belongs to a deleted user, so [signOut] drops it (the server
+  /// answers 403/404, which gotrue ignores) and starts a new guest.
+  @override
+  Future<void> deleteAccount() async {
+    await _client.rpc<void>('delete_my_account');
+    await signOut();
+  }
+
   /// Idempotently guarantees a session exists, signing in anonymously if not.
   ///
   /// Safe to call unconditionally on startup: if a session is already restored

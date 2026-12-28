@@ -57,6 +57,9 @@ class _GotrueStub extends http.BaseClient {
   /// POST /verify answer; null → 403 otp_expired.
   Map<String, dynamic> Function(Map<String, dynamic> body)? verify;
 
+  /// POST /rest/v1/rpc/delete_my_account answers this status (#654).
+  int deleteStatus = 204;
+
   final List<_Call> calls = <_Call>[];
 
   Iterable<_Call> where(String method, String suffix) =>
@@ -67,9 +70,11 @@ class _GotrueStub extends http.BaseClient {
     if (networkDown) throw http.ClientException('offline', request.url);
     final typed = request as http.Request;
     final raw = typed.body;
-    final body = raw.isEmpty
-        ? <String, dynamic>{}
-        : (jsonDecode(raw) as Map).cast<String, dynamic>();
+    // An rpc() without params sends the JSON `null` (#654).
+    final decoded = raw.isEmpty ? null : jsonDecode(raw);
+    final body = decoded is Map
+        ? decoded.cast<String, dynamic>()
+        : <String, dynamic>{};
     final path = request.url.path;
     calls.add((method: request.method, path: path, body: body));
 
@@ -116,6 +121,17 @@ class _GotrueStub extends http.BaseClient {
     if (method == 'POST' && path.endsWith('/logout')) {
       if (logoutFails) return answer(500, {'msg': 'down'});
       return answer(204, null);
+    }
+    if (method == 'POST' && path.endsWith('/rpc/delete_my_account')) {
+      if (deleteStatus >= 400) {
+        return answer(deleteStatus, {
+          'code': '42501',
+          'message': 'refused',
+          'details': null,
+          'hint': null,
+        });
+      }
+      return answer(deleteStatus, null);
     }
     return answer(404, {'msg': 'not stubbed'});
   }
@@ -354,6 +370,55 @@ void main() {
       await pumpEventQueue();
 
       expect(events, greaterThanOrEqualTo(1));
+    });
+
+    test('deleteAccount deletes on the server, then leaves a new guest '
+        '(#654)', () async {
+      final stub = _GotrueStub();
+      final service = _service(stub);
+      await service.ensureSession();
+      await _upgradeGuest(service, stub);
+
+      await service.deleteAccount();
+
+      final rpc = stub.calls.indexWhere(
+        (c) => c.method == 'POST' && c.path.endsWith('/rpc/delete_my_account'),
+      );
+      final logout = stub.calls.indexWhere(
+        (c) => c.method == 'POST' && c.path.endsWith('/logout'),
+      );
+      expect(rpc, isNonNegative);
+      expect(logout, greaterThan(rpc));
+      expect(service.isRegistered, isFalse);
+      expect(service.currentUserId, 'guest-2');
+    });
+
+    test('a refused deletion throws and keeps the account (#654)', () async {
+      final stub = _GotrueStub()..deleteStatus = 500;
+      final service = _service(stub);
+      await service.ensureSession();
+      await _upgradeGuest(service, stub);
+
+      await expectLater(
+        service.deleteAccount(),
+        throwsA(isA<PostgrestException>()),
+      );
+
+      expect(stub.where('POST', '/logout'), isEmpty);
+      expect(service.isRegistered, isTrue);
+      expect(service.currentUserId, 'guest-1');
+    });
+
+    test('a deletion offline throws and keeps the account (#654)', () async {
+      final stub = _GotrueStub();
+      final service = _service(stub);
+      await service.ensureSession();
+      await _upgradeGuest(service, stub);
+      stub.networkDown = true;
+
+      await expectLater(service.deleteAccount(), throwsA(isA<Exception>()));
+
+      expect(service.isRegistered, isTrue);
     });
 
     test('a network failure surfaces as network', () async {
