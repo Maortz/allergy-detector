@@ -1,7 +1,8 @@
 // E2E Suite B (#433): search, scan and allergen status computation.
 //
 // 1. Cases: the case table of issue #433 (SRC-01..15, SCN-01..03,
-//    DET-01..02) plus SRC-16 (#640). Each test name starts with its case id
+//    DET-01..02) plus SRC-16 (#640), SRC-17 and SRC-18 (#701). Each test
+//    name starts with its case id
 //    and every case captures `<ID>-<step>` screenshots (SuiteBShots).
 // 2. The status rule under test: any selected allergen the product contains
 //    → Avoid; otherwise any selected allergen it may contain → Caution;
@@ -193,6 +194,69 @@ void main() {
         allowed: {AllergenStatus.safe},
         shot: SuiteBShots.src06SafeOnly,
       );
+    });
+
+    testWidgets(
+        'SRC-17 the brand name, alone or with a word of the name in any '
+        'order, finds its products, ignoring case (#701)', (tester) async {
+      await E2eApp.launch(tester, persona: E2ePersona.peanutMilkShowAll);
+      final search = SearchPage(tester);
+
+      await search.open();
+      await search.search(SuiteBQueries.brand);
+      expect(
+        (await search.collectRows()).keys.toSet(),
+        {for (final p in SuiteBQueries.brandFixtures) p.id},
+      );
+      await takeShot(tester, SuiteBShots.src17Brand);
+
+      for (final query in SuiteBQueries.nameAndBrand) {
+        await search.search(query);
+        expect(
+          search.builtNames,
+          [E2eProducts.noImage.nameHe],
+          reason: query,
+        );
+      }
+      await takeShot(tester, SuiteBShots.src17NameAndBrand);
+
+      await search.search(SuiteBQueries.latinBrandLower);
+      expect(
+        (await search.collectRows()).keys.toSet(),
+        {for (final p in SuiteBQueries.latinBrandFixtures) p.id},
+      );
+      await takeShot(tester, SuiteBShots.src17LowerCase);
+    });
+
+    testWidgets(
+        'SRC-18 a typed barcode finds its product, and an unknown one offers '
+        'to add it (#701)', (tester) async {
+      await E2eApp.launch(tester, persona: E2ePersona.peanutMilkShowAll);
+      final search = SearchPage(tester);
+
+      await search.open();
+      await search.search(E2eBarcodes.known);
+      expect(search.builtNames, [E2eProducts.containsPeanut.nameHe]);
+      search.expectRowStatus(E2eProducts.containsPeanut, AllergenStatus.avoid);
+      await takeShot(tester, SuiteBShots.src18Barcode);
+
+      await search.search(E2eBarcodes.unknown);
+      expect(search.barcodeNotFound, findsOneWidget);
+      expect(search.cards, findsNothing);
+      await takeShot(tester, SuiteBShots.src18Unknown);
+
+      // "הוספת המוצר": the wizard opens with the barcode filled in. Leaving
+      // it untouched writes nothing and returns to the search overlay.
+      await tester.tap(search.addProductAction);
+      final wizard = AddProductPage(tester);
+      await pumpUntilFound(tester, wizard.step(1));
+      await settle(tester);
+      expect(wizard.barcodeText, E2eBarcodes.unknown);
+
+      await tester.tap(wizard.closeButton);
+      await pumpUntilGone(tester, wizard.step(1));
+      await settle(tester);
+      expect(search.screen, findsOneWidget);
     });
   });
 

@@ -32,7 +32,7 @@ Canvas: 780 × 1768 px @2× (390 pt wide logical). Background: `#F8F9FA` (off-wh
 - Height: ~44 pt, border-radius ~12 pt.
 - Background: `#FFFFFF`, border: 1 pt solid `#E5E7EB` (token TBD — near `AppColors.outline`).
 - Leading icon (RTL right side): `search`, ~20 pt, `#9CA3AF`.
-- Placeholder text: "חפש מוצר או מותג..." — Inter Regular 14 pt, `#9CA3AF`.
+- Placeholder text: "חפש מוצר, מותג או ברקוד" (#701; ingredients are not searched) — Inter Regular 14 pt, `#9CA3AF`.
 - Tapping the field navigates to / overlays `ActiveSearchScreen`.
 
 ### Camera viewfinder (main body, below search bar)
@@ -89,7 +89,7 @@ Canvas: 780 × 1768 px @2× (390 pt wide logical). Background: `#F8F9FA` (off-wh
 | Element | Design-system token | Font | Icon name | Exact Hebrew copy | Notes |
 |---|---|---|---|---|---|
 | App bar | `AppColors.surface` / white bg | Inter Medium 16 pt | `menu`, `account_circle` | "בטוח לאכול" | see _components-glossary.md#app-bar |
-| Search bar | `AppColors.outline` border (TBD) | Inter Regular 14 pt | `search` | "חפש מוצר או מותג..." (placeholder) | Tap → ActiveSearchScreen overlay |
+| Search bar | `AppColors.outline` border (TBD) | Inter Regular 14 pt | `search` | "חפש מוצר, מותג או ברקוד" (placeholder, #701; ingredients are not searched) | Tap → ActiveSearchScreen overlay |
 | Scan-frame corners | `#1A8CF8` (token TBD) | — | — | — | Animated laser line via `_laserController` |
 | Instruction label | `rgba(0,0,0,0.55)` bg (token TBD) | Inter Regular 13 pt | — | "יש ליישר את הברקוד בתוך המסגרת" | Semi-transparent pill overlay |
 | Flash button | `rgba(255,255,255,0.20)` bg | — | `flash_on` | — | Toggles `ScannerService` torch |
@@ -138,7 +138,7 @@ Two side-by-side cards built with `Row` + two `Expanded` children (or fixed `(sc
 | State | Trigger | Visual change |
 |---|---|---|
 | **Default / camera active** | The Scan tab is shown (selected and not covered) | Viewfinder shows live camera feed; laser animates; recently-scanned row visible if cache non-empty |
-| **Camera permission denied** | OS denies camera access | `ScannerService` renders a permission-error widget (platform-defined); viewfinder placeholder shown |
+| **Camera permission denied** | OS denies camera access | `ScannerService` renders a permission-error widget (platform-defined); viewfinder placeholder shown. The card also says "אפשר גם להקליד את מספר הברקוד בשדה החיפוש." (#701) |
 | **Scan tab hidden** | Another tab selected, or a screen pushed over the Scan tab | Camera stopped; barcodes ignored; it restarts when the Scan tab is visible again (#681, §4.1) |
 | **Web / unsupported platform** | Running on web | `ScannerService` web-safe fallback — viewfinder shows static placeholder image (no live feed) |
 | **Barcode detected** | `mobile_scanner` fires `BarcodeCapture` | App navigates to product-detail screen (or shows a result card); scanner is paused |
@@ -242,9 +242,9 @@ so those are out of scope here.
 | SS5 | Full-bleed viewfinder ~320 pt, no heading above it | ✅ **FIXED 2026-12-21 (#470)** — full-bleed 320 dp viewfinder, no heading; the fixed height keeps "נסרק לאחרונה" in view on wide screens; with no camera it paints the dark `cameraSurfaceUnavailable` placeholder |
 | SS6 | Recently-scanned: single row from `SearchCache.lastScannedProduct`, `history` icon, 2-line, `chevron_left`, hidden when empty (§7.4) | ✅ **FIXED** — header "נסרק לאחרונה" with the `history` icon, real `ScanHistoryService` data (#322), §7.4 empty state instead of hiding; confirmed 2026-12-21 (#470) |
 | SS7 | Two info cards side-by-side: "טיפ בטיחות" + "סריקה מהירה", tappable → "בקרוב" toast (§7.3/§7.5) | ✅ **FIXED 2026-12-21 (#470)** — "טיפ בטיחות" (rotating tip) and "סריקה מהירה" ("החזק את הטלפון במרחק 15 ס״מ", `qr_code_scanner`) side by side, tappable per §7.3 |
-| SS8 | Search hint "חפש מוצר או מותג..."; passive tap-target → `ActiveSearchScreen` overlay (§7.6) | ✅ **FIXED 2026-06-09** — `SearchInput` now `readOnly: true` with `onTap` pushing `SearchScreenContent`; hint text diverges ("מרכיב" vs "מותג") — cosmetic only |
+| SS8 | Search hint "חפש מוצר או מותג..."; passive tap-target → `ActiveSearchScreen` overlay (§7.6) | ✅ **FIXED 2026-06-09** — `SearchInput` now `readOnly: true` with `onTap` pushing `SearchScreenContent`; the hint now matches (#701): "חפש מוצר, מותג או ברקוד" |
 
-**Remaining (re-verified against code + goldens 2026-12-21, #470):** none. SS8's hint copy ("מרכיב" vs "מותג") stays a cosmetic delta. `onDetect` barcode → product lookup wired 2026-06-09 (SS spec §5 "Barcode detected" path implemented).
+**Remaining (re-verified against code + goldens 2026-12-21, #470):** none. SS8's hint copy matches since #701. `onDetect` barcode → product lookup wired 2026-06-09 (SS spec §5 "Barcode detected" path implemented).
 
 ### 7.9 Barcode not found — add the product (#643)
 
@@ -256,6 +256,7 @@ When a completed lookup (camera, web manual entry or gallery image) finds no pro
 - A host that does not wire `SearchScanScreen.onAddProduct` shows only "סריקה נוספת".
 - No Stitch art and no golden exist for this state.
 - **Only real product barcodes (#679).** The camera and the gallery read only EAN-13, EAN-8, UPC-A and UPC-E and use the first valid code (`ScannerService.retailBarcodeOf`); QR codes and misread numbers are ignored. A UPC-A is looked up in its 13-digit form. On web, manual entry shows "מספר הברקוד לא תקין. בדקו את הספרות ונסו שוב." under the field instead of looking the number up, and never opens this sheet. A shop's in-store code (13 digits starting with 2, 02 or 04, or 8 digits starting with 0 or 2, #700) is not looked up: this sheet opens with the in-store explanation as its body and without "הוספת המוצר".
+- **Typed in the search field (#701).** A valid barcode typed in the search field is looked up the same way and, when no product has it, the search overlay offers "הוספת המוצר" with that barcode (no sheet; `active-search-results.md` §5.3).
 
 ### 7.10 Every scan asks the server (#678)
 
