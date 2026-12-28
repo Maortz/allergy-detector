@@ -199,6 +199,30 @@ $$;
 revoke execute on function public.canonical_barcode(text) from public, anon, authenticated;
 revoke execute on function public.is_in_store_barcode(text) from public, anon, authenticated;
 
+-- Catalog search (issue #701): the non-archived products whose name and brand
+-- name contain every word of p_query, ignoring case, in any order. strpos, not
+-- LIKE, so %, _ and \ are literal. SECURITY INVOKER; the client pages it.
+-- Migration: supabase/migrations/20261227100000_add_search_products.sql (issue #701).
+create or replace function public.search_products(p_query text)
+returns setof public.products
+language sql
+stable
+set search_path = ''
+as $$
+  select p.*
+  from public.products as p
+  left join public.brands as b on b.id = p.brand_id
+  where not p.is_archived
+    and not exists (
+      select 1
+      from regexp_split_to_table(lower(btrim(coalesce(p_query, ''))), '\s+') as w(word)
+      where w.word <> ''
+        and strpos(lower(p.name_he || ' ' || coalesce(b.name_he, '')), w.word) = 0
+    );
+$$;
+
+grant execute on function public.search_products(text) to anon, authenticated;
+
 -- Atomically insert a product and its allergen rows (issue #45).
 --
 -- A plpgsql function body runs inside a single implicit transaction, so the
