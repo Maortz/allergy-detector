@@ -55,7 +55,7 @@ class AddProductWizard extends StatefulWidget {
   /// Injected for tests; defaults to a Supabase-backed [ProductService].
   final ProductService? productService;
 
-  /// Uploads the step-2 photos on the step-4 submit (spec §7.3, #648). Null
+  /// Uploads the step-2 photos on the summary's submit (spec §7.3, #648). Null
   /// means a [ProductPhotoService] on `Supabase.instance`, built only when a
   /// photo is uploaded; tests inject a fake.
   final ProductPhotoUploader? photoUploader;
@@ -171,15 +171,15 @@ class AddProductWizardState extends State<AddProductWizard> {
   static const String uncheckedNote =
       'מוצר בלי ברקוד או בלי תמונה של התווית יישאר במצב "לא נבדק".';
 
-  /// Step-4 banner when a photo upload failed on submit (#648).
+  /// Summary banner when a photo upload failed on submit (#648).
   static const String photoUploadFailedMessage =
       'העלאת תמונה נכשלה, והמוצר עוד לא נשלח. אפשר לנסות שוב או לשלוח בלי התמונה שנכשלה.';
 
-  /// Step-4 banner when a picked photo is not a supported image (#648).
+  /// Summary banner when a picked photo is not a supported image (#648).
   static const String photoUnsupportedMessage =
       'סוג התמונה אינו נתמך, והמוצר עוד לא נשלח. אפשר לבחור תמונה אחרת בשלב 2 או לשלוח בלי התמונה.';
 
-  /// The step-4 photo banner's actions (#648).
+  /// The summary photo banner's actions (#648).
   static const String retryPhotosLabel = 'נסה שוב';
   static const String sendWithoutPhotoLabel = 'שליחה בלי התמונה';
 
@@ -259,7 +259,7 @@ class AddProductWizardState extends State<AddProductWizard> {
   bool _isSubmitting = false;
   String? _submitError;
 
-  /// Step-4 photo banner copy while a photo's last upload has failed (#648).
+  /// Summary photo banner copy while a photo's last upload has failed (#648).
   /// Derived from [_photos] rather than stored, so a photo retried, replaced
   /// or skipped on step 2 clears it (PR #697 review). Hidden while a submit
   /// is in flight. Exclusive with [_submitError]: a save is only attempted
@@ -492,7 +492,7 @@ class AddProductWizardState extends State<AddProductWizard> {
   /// `pushReplacement` replaces the topmost route, so while an overlay covers
   /// the wizard the redirect is deferred to [_deferredDuplicate] and retried
   /// once the wizard is current again. If the overlay ends the wizard (D-1
-  /// "צא") the redirect is dropped; the step-4 `23505` banner stays the
+  /// "צא") the redirect is dropped; the summary's `23505` banner stays the
   /// fallback.
   void _redirectToExistingProduct(Product product) {
     if (!mounted || _redirectedToExisting || _currentStep != 1) return;
@@ -704,7 +704,7 @@ class AddProductWizardState extends State<AddProductWizard> {
     return 'אירעה שגיאה בשמירת המוצר. נסה שוב.';
   }
 
-  /// "שליחה בלי התמונה" on the step-4 photo banner (#648): drops the photos
+  /// "שליחה בלי התמונה" on the summary photo banner (#648): drops the photos
   /// whose upload failed and submits again with the rest.
   Future<void> _sendWithoutFailedPhotos() async {
     setState(_photos.dropFailed);
@@ -1614,7 +1614,7 @@ class AddProductWizardState extends State<AddProductWizard> {
     );
   }
 
-  /// Step-4 banner after a failed photo upload on submit (#648): like the
+  /// Summary banner after a failed photo upload on submit (#648): like the
   /// submit error, plus "נסה שוב" (upload again, then save) and "שליחה בלי
   /// התמונה" (drop the failed photo, then save).
   Widget _buildPhotoError(String message) {
