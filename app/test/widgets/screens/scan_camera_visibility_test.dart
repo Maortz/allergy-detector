@@ -46,6 +46,9 @@ class _CountingProductService extends ProductService {
     calls++;
     return null;
   }
+
+  @override
+  Future<bool> isRemovedBarcode(String barcode) async => false;
 }
 
 void main() {

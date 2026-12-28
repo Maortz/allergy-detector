@@ -257,6 +257,7 @@ SizedBox(
 | Default / camera live | Screen loads | Camera preview active, scan line animating, barcode field empty |
 | Scanning active | Camera sees barcode | Auto-populates barcode field; may auto-advance if product found in DB |
 | Product already in DB | Barcode scan/entry matches existing product | Wizard is replaced (`pushReplacement`) by that product's `ProductDetailsScreen` with the §7.5 toast; typed barcodes are looked up after a 500 ms pause, scans at once, GTIN lengths (8/12/13/14) only (#507) |
+| Barcode of a removed product | Barcode scan/entry matches a removed (archived, not merged) product (#713) | Error below the barcode field, same style as §7 item 11: "המוצר עם הברקוד הזה הוסר מהמאגר, ולכן אי אפשר להוסיף אותו שוב." It shows as soon as the lookup answers (typed: after the 500 ms pause; scanned: at once), also while the field has focus; Continue stays disabled; editing the number clears it. If the answer arrives after step 1, step-4 submit shows the same text instead of saving. Lookup errors stay silent (the step-4 `23505` banner is the fallback) |
 | Barcode field — focused | User taps field | Border → `#00478D` + 1 pt focus ring; keyboard opens |
 | Barcode field — populated (auto) | Scanner detected barcode | Field text = detected barcode string; camera may pause/dim |
 | Product name — focused | User taps field | Border → `#00478D`, keyboard opens |

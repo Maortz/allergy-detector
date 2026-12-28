@@ -40,6 +40,9 @@ class _FakeProductService extends ProductService {
     if (fail) throw Exception('offline');
     return products[barcode];
   }
+
+  @override
+  Future<bool> isRemovedBarcode(String barcode) async => false;
 }
 
 class _ReplaceCounter extends NavigatorObserver {
