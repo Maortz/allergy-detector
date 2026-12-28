@@ -31,6 +31,7 @@ final List<_Case> _cases = <_Case>[
           allergens: const [],
           onProfileUpdated: (_) {},
           productService: UxFakeProductService(),
+          isRemovedBarcode: (_) async => false,
         ),
   ),
 ];

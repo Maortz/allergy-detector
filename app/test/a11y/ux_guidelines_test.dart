@@ -126,6 +126,7 @@ final List<UxScreen> _screens = <UxScreen>[
         allergens: UxFixtures.allergens,
         onProfileUpdated: (_) {},
         productService: UxFakeProductService(),
+        isRemovedBarcode: (_) async => false,
       ),
     ),
     setUp: UxFixtures.emptyPrefs,

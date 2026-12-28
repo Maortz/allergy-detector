@@ -201,6 +201,8 @@ Not shown in Stitch design. Suggested:
 
 **Barcode not found (#701).** When the field holds a valid product barcode (GTIN with a correct check digit) and no product has it, the list area shows instead: `search_off`, "מוצר לא נמצא במאגר", the #643 body "אפשר להוסיף את המוצר למאגר, והקהילה תבדוק אותו." and a primary "הוספת המוצר", which opens the add-product wizard with the canonical barcode filled in (the same entry as the scan's not-found sheet, `search-scan.md` §7.9); when the wizard closes, the query runs again. A shop's in-store code (13 digits starting with 2, 02 or 04, or 8 digits starting with 0 or 2, #700) shows the in-store explanation and no action. A product the filter level hides keeps the filter state ("אין מוצרים העונים על המסנן"), never "הוספת המוצר".
 
+**Removed product's barcode (#745).** Once the search found nothing for a typed valid product barcode (not an in-store code), the overlay asks whether a removed product holds it (`ProductService.isRemovedBarcode`, through the required `isRemovedBarcode` seam, as the Scan tab does, #713). The loading skeleton stays until the answer. Removed: `search_off`, "המוצר הוסר מהמאגר", "אי אפשר להוסיף שוב מוצר שהוסר מהמאגר." and no "הוספת המוצר". Not removed: the #701 state above. A check that fails or gives no answer within 5 s shows the §5.4 error state with "נסה שוב" (which searches and checks again), never "הוספת המוצר". An answer for a query that is no longer the latest is dropped (#512).
+
 ### 5.4 Error state
 Not shown in Stitch design. Suggested:
 - Icon: `wifi_off` or `error_outline`, 48 pt, `#9CA3AF`.

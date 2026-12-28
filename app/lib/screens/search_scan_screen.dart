@@ -266,7 +266,8 @@ class SearchScanScreenState extends State<SearchScanScreen>
 
   /// Opens the search overlay. It shares this screen's [ProductService] and
   /// `onAddProduct`: a typed unknown barcode opens the same wizard as the
-  /// scan's not-found sheet (#701).
+  /// scan's not-found sheet (#701). It also shares the removed check, so a
+  /// typed removed product's barcode is not offered for adding (#745).
   void _openSearch() {
     Navigator.push(
       context,
@@ -276,6 +277,8 @@ class SearchScanScreenState extends State<SearchScanScreen>
           allergens: widget.allergens,
           onProfileUpdated: widget.onProfileUpdated ?? (_) {},
           productService: widget.productService,
+          isRemovedBarcode: (code) =>
+              _resolvedProductService.isRemovedBarcode(code),
           onAddProduct: widget.onAddProduct,
         ),
       ),

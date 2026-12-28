@@ -11,6 +11,7 @@ import '../models/product.dart';
 import '../models/user_profile.dart';
 import '../services/feedback_service.dart';
 import '../services/product_service.dart';
+import '../services/removed_barcode_check.dart';
 import '../services/scan_history_service.dart';
 import '../services/search_cache.dart';
 import '../widgets/e2e_target.dart';
@@ -46,6 +47,11 @@ class SearchScreenContent extends StatefulWidget {
   /// the scan's #643 not-found sheet (#701). Null hides "הוספת המוצר".
   final Future<void> Function(String barcode)? onAddProduct;
 
+  /// Whether a typed barcode with no live product belongs to a removed
+  /// product (#745, as the Scan tab's `BarcodeLookup`, #713). Required, so a
+  /// host cannot forget it and offer to add a barcode that can never be saved.
+  final Future<bool> Function(String barcode) isRemovedBarcode;
+
   const SearchScreenContent({
     super.key,
     required this.userProfile,
@@ -54,6 +60,7 @@ class SearchScreenContent extends StatefulWidget {
     this.productService,
     this.feedbackService,
     this.onAddProduct,
+    required this.isRemovedBarcode,
   });
 
   @override
@@ -64,6 +71,14 @@ class _SearchScreenContentState extends State<SearchScreenContent> {
   final _searchController = TextEditingController();
   late final ProductService _productService =
       widget.productService ?? ProductService(Supabase.instance.client);
+
+  /// Asks whether a typed barcode with no live product was removed (#745).
+  late final _removedCheck =
+      RemovedBarcodeCheck(isRemoved: widget.isRemovedBarcode);
+
+  /// The shown barcode query belongs to a removed product: the barcode state
+  /// says so and offers no "הוספת המוצר" (#745).
+  bool _barcodeRemoved = false;
 
   /// Source of "now" for cache TTLs and scan-history timestamps (issue #430).
   late final AppClock _clock;
@@ -295,20 +310,15 @@ class _SearchScreenContentState extends State<SearchScreenContent> {
       _currentPage = 0;
       _hasMore = true;
       _firstPageFetchedAt = null;
+      _barcodeRemoved = false;
     });
 
+    final List<Product> results;
+    final DateTime fetchedAt;
     try {
-      final results = await _productService.searchProducts(query);
-      final fetchedAt = _clock.now();
+      results = await _productService.searchProducts(query);
+      fetchedAt = _clock.now();
       await SearchCache.save(query, results, now: fetchedAt);
-      if (!_isLatest(requestId)) return;
-      setState(() {
-        _firstPageFetchedAt = fetchedAt;
-        _results = results;
-        _isLoading = false;
-        _hasMore = results.length >= searchPageSize;
-      });
-      _scheduleFill();
     } catch (e) {
       final cached = await SearchCache.load(query, now: _clock.now());
       if (!_isLatest(requestId)) return;
@@ -327,7 +337,33 @@ class _SearchScreenContentState extends State<SearchScreenContent> {
         }
         _isLoading = false;
       });
+      return;
     }
+    // A superseded query is not worth a second request.
+    if (!_isLatest(requestId)) return;
+    // Outside the cache fallback: the server already said "no live product",
+    // so a failed or slow removed check is an error, never saved rows (#745).
+    final bool removed;
+    try {
+      removed = await _removedCheck.check(query, results);
+    } catch (e) {
+      if (!_isLatest(requestId)) return;
+      setState(() {
+        _results = [];
+        _error = _friendlyErrorMessage(e);
+        _isLoading = false;
+      });
+      return;
+    }
+    if (!_isLatest(requestId)) return;
+    setState(() {
+      _firstPageFetchedAt = fetchedAt;
+      _results = results;
+      _barcodeRemoved = removed;
+      _isLoading = false;
+      _hasMore = results.length >= searchPageSize;
+    });
+    _scheduleFill();
   }
 
   /// Explicit retry entry point for the error/stale StateViews. Calls [_search]
@@ -374,17 +410,24 @@ class _SearchScreenContentState extends State<SearchScreenContent> {
 
   /// A typed valid barcode with no product (#701, `active-search-results.md`
   /// §5.3): the scan's not-found copy and "הוספת המוצר"; an in-store code is
-  /// explained and offers no action.
+  /// explained and offers no action. A removed product's barcode shows the
+  /// scan's removed copy and offers no action either (#745).
   Widget _barcodeNotFound(BarcodeSearch search) {
-    final canAdd = !search.isInStore && widget.onAddProduct != null;
+    final canAdd = !search.isInStore &&
+        !_barcodeRemoved &&
+        widget.onAddProduct != null;
     return E2ETarget(
       id: AppKeys.searchBarcodeNotFound,
       child: StateView(
         icon: Icons.search_off,
-        title: BarcodeNotFoundSheet.title,
+        title: _barcodeRemoved
+            ? BarcodeNotFoundSheet.removedTitle
+            : BarcodeNotFoundSheet.title,
         message: search.isInStore
             ? BarcodeProblem.inStore.message
-            : BarcodeNotFoundSheet.body,
+            : _barcodeRemoved
+                ? BarcodeNotFoundSheet.removedBody
+                : BarcodeNotFoundSheet.body,
         actionLabel: canAdd ? BarcodeNotFoundSheet.addProductLabel : null,
         onAction: canAdd ? () => _addProduct(search.barcode) : null,
       ),

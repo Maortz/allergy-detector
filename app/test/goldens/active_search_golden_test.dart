@@ -28,6 +28,7 @@ void main() {
         allergens: GoldenFixtures.catalog,
         onProfileUpdated: (_) {},
         productService: service,
+        isRemovedBarcode: (_) async => false,
       );
 
   goldenCases('active_search', <GoldenCase>[
