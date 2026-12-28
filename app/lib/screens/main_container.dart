@@ -42,7 +42,7 @@ class MainContainer extends StatefulWidget {
   final ValueChanged<UserProfile> onProfileUpdated;
 
   /// The account behind Settings' account card and every logout entry point
-  /// (#647). Null → `AuthService(Supabase.instance.client)` when Supabase is
+  /// (#647). Null → [AuthService.tryLive]: the live account when Supabase is
   /// initialised, else none (widget tests without Supabase).
   final AccountAuth? account;
 
@@ -184,17 +184,7 @@ class MainContainerState extends State<MainContainer> {
   CommunityReviewController? _reviewController;
 
   /// The account for Settings and the shared logout (#647).
-  late final AccountAuth? _account = widget.account ?? _defaultAccount();
-
-  /// `Supabase.instance` asserts when uninitialised (debug/test builds), so
-  /// guard the access the same way as [_reviewController].
-  static AccountAuth? _defaultAccount() {
-    try {
-      return AuthService(Supabase.instance.client);
-    } catch (_) {
-      return null;
-    }
-  }
+  late final AccountAuth? _account = widget.account ?? AuthService.tryLive();
 
   /// Live community stat-card counts (issue #263). Null while the first load is
   /// in flight (drives the Community tab's loading `--`); [_communityStatsError]
@@ -230,10 +220,16 @@ class MainContainerState extends State<MainContainer> {
   /// one is open reaches it without a restart.
   late final ValueNotifier<List<Allergen>> _liveAllergens;
 
+  /// [MainContainer.userProfile]'s admin flag, republished for the pushed
+  /// Settings route (#673), like [_liveAllergens]: a sign-in or sign-out made
+  /// there shows or hides its "נהל מותגים" row without reopening it.
+  late final ValueNotifier<bool> _liveIsAdmin;
+
   @override
   void initState() {
     super.initState();
     _liveAllergens = ValueNotifier<List<Allergen>>(widget.allergens);
+    _liveIsAdmin = ValueNotifier<bool>(widget.userProfile.isAdmin);
     _loadAppVersion(); // needed for both admin drawer footer and user drawer footer (DU10)
     _loadThenRefreshScanHistory();
     _brandNames = _loadBrandNames();
@@ -377,11 +373,17 @@ class MainContainerState extends State<MainContainer> {
         if (mounted) _liveAllergens.value = widget.allergens;
       });
     }
+    if (oldWidget.userProfile.isAdmin != widget.userProfile.isAdmin) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _liveIsAdmin.value = widget.userProfile.isAdmin;
+      });
+    }
   }
 
   @override
   void dispose() {
     _liveAllergens.dispose();
+    _liveIsAdmin.dispose();
     super.dispose();
   }
 
@@ -427,19 +429,19 @@ class MainContainerState extends State<MainContainer> {
     final Widget screen;
     switch (destination) {
       case DrawerDestination.profile:
-        // Every argument but the catalog is read now, so a rebuild of the
-        // route keeps the values it was opened with; the catalog follows
-        // [_liveAllergens] (#692).
+        // Every argument but the catalog and the admin flag is read now, so a
+        // rebuild of the route keeps the values it was opened with; those two
+        // follow [_liveAllergens] (#692) and [_liveIsAdmin] (#673).
         final profile = widget.userProfile;
         final onProfileUpdated = widget.onProfileUpdated;
         final navIndex = _currentIndex;
         final themeMode = widget.themeMode;
         final onThemeModeChanged = widget.onThemeModeChanged;
-        screen = ValueListenableBuilder<List<Allergen>>(
-          valueListenable: _liveAllergens,
-          builder: (_, allergens, _) => SettingsScreen(
+        screen = ListenableBuilder(
+          listenable: Listenable.merge([_liveAllergens, _liveIsAdmin]),
+          builder: (_, _) => SettingsScreen(
             userProfile: profile,
-            allergens: allergens,
+            allergens: _liveAllergens.value,
             onProfileUpdated: onProfileUpdated,
             currentNavIndex: navIndex,
             onNavIndexChanged: _onNavIndexChanged,
@@ -448,6 +450,7 @@ class MainContainerState extends State<MainContainer> {
             themeMode: themeMode,
             onThemeModeChanged: onThemeModeChanged,
             account: _account,
+            isAdmin: _liveIsAdmin.value,
           ),
         );
       case DrawerDestination.scanHistory:

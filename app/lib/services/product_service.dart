@@ -319,6 +319,23 @@ class ProductService {
     );
   }
 
+  /// Whether [barcode] belongs to a removed product (#713): a `products` row
+  /// holds it and is archived. [searchProduct] returns null for such a
+  /// barcode (#656), yet `products.barcode` is unique and the removed row
+  /// keeps it, so the barcode can never be added again. Callers ask this only
+  /// after [searchProduct] found nothing. An invalid barcode sends no request
+  /// and is never removed.
+  Future<bool> isRemovedBarcode(String barcode) async {
+    final code = Gtin.canonical(barcode);
+    if (code == null) return false;
+    final row = await _client
+        .from('products')
+        .select('is_archived')
+        .eq('barcode', code)
+        .maybeSingle();
+    return row?['is_archived'] == true;
+  }
+
   /// How many `merged_into` links [getById] follows. The server repoints
   /// merges so there are no chains (#656); this only bounds a bad row.
   static const _maxMergeHops = 3;

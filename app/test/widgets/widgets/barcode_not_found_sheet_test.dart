@@ -9,6 +9,7 @@ Widget _host({
   required ValueChanged<BarcodeNotFoundAction> onResult,
   bool canAddProduct = true,
   String message = BarcodeNotFoundSheet.body,
+  String heading = BarcodeNotFoundSheet.title,
 }) =>
     MaterialApp(
       home: Builder(
@@ -20,6 +21,7 @@ Widget _host({
                 barcode: _barcode,
                 canAddProduct: canAddProduct,
                 message: message,
+                heading: heading,
               )),
               child: const Text('פתח'),
             ),
@@ -110,5 +112,23 @@ void main() {
     expect(find.text('הסבר'), findsOneWidget);
     expect(find.text(BarcodeNotFoundSheet.body), findsNothing);
     expect(find.text(BarcodeNotFoundSheet.addProductLabel), findsNothing);
+  });
+
+  testWidgets('a custom heading replaces the title (#713)', (tester) async {
+    await tester.pumpWidget(
+      _host(
+        onResult: (_) {},
+        heading: BarcodeNotFoundSheet.removedTitle,
+        message: BarcodeNotFoundSheet.removedBody,
+        canAddProduct: false,
+      ),
+    );
+    await _open(tester);
+
+    expect(find.text(BarcodeNotFoundSheet.removedTitle), findsOneWidget);
+    expect(find.text(BarcodeNotFoundSheet.title), findsNothing);
+    expect(find.text(BarcodeNotFoundSheet.removedBody), findsOneWidget);
+    expect(find.text(BarcodeNotFoundSheet.addProductLabel), findsNothing);
+    expect(find.text(BarcodeNotFoundSheet.scanAgainLabel), findsOneWidget);
   });
 }

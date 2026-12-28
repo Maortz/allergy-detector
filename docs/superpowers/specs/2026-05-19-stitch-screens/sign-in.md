@@ -178,6 +178,12 @@ Neither the code nor the address is ever logged, printed or shown in a toast.
   screens) goes through `performLogout`: a signed-in account signs out to a
   fresh guest session and keeps the local profile; a guest clears the local
   profile as before (settings-profile.md §5.6).
+- **Admin flag:** `AppShell` re-runs `ProfileService.fetchIsAdmin` each time
+  the signed-in account changes (`accountSwitches`, #673): a sign-in, a
+  sign-out or an account deletion. The admin UI (drawer, Settings' "נהל
+  מותגים" row) closes at once and opens again only when the check answers
+  admin; an answer for an earlier account is dropped. Token refreshes do not
+  re-run it. Server checks are unchanged (#504).
 
 ---
 
@@ -205,6 +211,3 @@ Neither the code nor the address is ever logged, printed or shown in a toast.
 ## 8. Open questions
 
 - The Hebrew copy is a draft for maintainer review.
-- The admin flag is read at startup only, so signing in to or out of an admin
-  account shows the admin UI after a restart (server checks are unaffected,
-  #504).

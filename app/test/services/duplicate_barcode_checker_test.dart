@@ -21,6 +21,8 @@ void main() {
         return _product(code);
       },
       onDuplicate: found.add,
+      isRemoved: (_) async => false,
+      onRemoved: (_) {},
     );
 
     checker.check(_known);
@@ -43,6 +45,8 @@ void main() {
         return null;
       },
       onDuplicate: found.add,
+      isRemoved: (_) async => false,
+      onRemoved: (_) {},
     );
 
     checker.check('952042800003');
@@ -64,6 +68,8 @@ void main() {
         return _product(code);
       },
       onDuplicate: found.add,
+      isRemoved: (_) async => false,
+      onRemoved: (_) {},
     );
 
     for (final value in const [
@@ -97,6 +103,8 @@ void main() {
         return null;
       },
       onDuplicate: found.add,
+      isRemoved: (_) async => false,
+      onRemoved: (_) {},
     );
 
     const codes = ['96385074', '042100005264', _known, '19520428000034'];
@@ -124,6 +132,8 @@ void main() {
         return null;
       },
       onDuplicate: (_) {},
+      isRemoved: (_) async => false,
+      onRemoved: (_) {},
     );
 
     checker.check('042100005264', immediate: true);
@@ -144,6 +154,8 @@ void main() {
         return _product(code);
       },
       onDuplicate: found.add,
+      isRemoved: (_) async => false,
+      onRemoved: (_) {},
     );
 
     checker.check(_known, immediate: true);
@@ -163,6 +175,8 @@ void main() {
         return null;
       },
       onDuplicate: found.add,
+      isRemoved: (_) async => false,
+      onRemoved: (_) {},
     );
 
     checker.check(_known, immediate: true);
@@ -184,6 +198,8 @@ void main() {
         return code == _known ? gate.future : Future.value(null);
       },
       onDuplicate: found.add,
+      isRemoved: (_) async => false,
+      onRemoved: (_) {},
     );
 
     checker.check(_known, immediate: true);
@@ -206,6 +222,8 @@ void main() {
         return _product(code);
       },
       onDuplicate: found.add,
+      isRemoved: (_) async => false,
+      onRemoved: (_) {},
     );
 
     checker.check(_known);
@@ -229,6 +247,8 @@ void main() {
       final checker = DuplicateBarcodeChecker(
         lookup: lookup,
         onDuplicate: found.add,
+        isRemoved: (_) async => false,
+        onRemoved: (_) {},
       );
 
       checker.check(_known, immediate: true);
@@ -248,6 +268,8 @@ void main() {
     final checker = DuplicateBarcodeChecker(
       lookup: (_) async => throw Exception('offline'),
       onDuplicate: (_) {},
+      isRemoved: (_) async => false,
+      onRemoved: (_) {},
     );
 
     checker.check(_known, immediate: true);
@@ -269,6 +291,8 @@ void main() {
         return _product(code);
       },
       onDuplicate: found.add,
+      isRemoved: (_) async => false,
+      onRemoved: (_) {},
     );
     pending.check(_known);
     pending.dispose();
@@ -284,6 +308,8 @@ void main() {
         return gate.future;
       },
       onDuplicate: found.add,
+      isRemoved: (_) async => false,
+      onRemoved: (_) {},
     );
     inFlight.check(_known, immediate: true);
     await tester.pump();
@@ -297,5 +323,99 @@ void main() {
     inFlight.check(_known, immediate: true);
     await tester.pump();
     expect(calls, [_known]);
+  });
+
+  testWidgets('reports a removed barcode through onRemoved (#713)',
+      (tester) async {
+    final found = <Product>[];
+    final removed = <String>[];
+    final checker = DuplicateBarcodeChecker(
+      lookup: (_) async => null,
+      isRemoved: (_) async => true,
+      onDuplicate: found.add,
+      onRemoved: removed.add,
+    );
+
+    checker.check(_known, immediate: true);
+    await tester.pump();
+
+    expect(removed, [_known]);
+    expect(found, isEmpty);
+    checker.dispose();
+  });
+
+  testWidgets('a live product never asks isRemoved (#713)', (tester) async {
+    var asked = 0;
+    final found = <Product>[];
+    final checker = DuplicateBarcodeChecker(
+      lookup: (code) async => _product(code),
+      isRemoved: (_) async {
+        asked++;
+        return true;
+      },
+      onDuplicate: found.add,
+      onRemoved: (_) {},
+    );
+
+    checker.check(_known, immediate: true);
+    await tester.pump();
+
+    expect(found.single.barcode, _known);
+    expect(asked, 0);
+    checker.dispose();
+  });
+
+  testWidgets('an unknown barcode that was not removed reports nothing (#713)',
+      (tester) async {
+    final removed = <String>[];
+    final checker = DuplicateBarcodeChecker(
+      lookup: (_) async => null,
+      isRemoved: (_) async => false,
+      onDuplicate: (_) {},
+      onRemoved: removed.add,
+    );
+
+    checker.check(_known, immediate: true);
+    await tester.pump();
+
+    expect(removed, isEmpty);
+    checker.dispose();
+  });
+
+  testWidgets('a failed removed check is silent (#713)', (tester) async {
+    final removed = <String>[];
+    final checker = DuplicateBarcodeChecker(
+      lookup: (_) async => null,
+      isRemoved: (_) async => throw Exception('offline'),
+      onDuplicate: (_) {},
+      onRemoved: removed.add,
+    );
+
+    checker.check(_known, immediate: true);
+    await tester.pump();
+
+    expect(removed, isEmpty);
+    expect(tester.takeException(), isNull);
+    checker.dispose();
+  });
+
+  testWidgets('a stale removed answer is ignored (#713)', (tester) async {
+    final gate = Completer<bool>();
+    final removed = <String>[];
+    final checker = DuplicateBarcodeChecker(
+      lookup: (_) async => null,
+      isRemoved: (_) => gate.future,
+      onDuplicate: (_) {},
+      onRemoved: removed.add,
+    );
+
+    checker.check(_known, immediate: true);
+    await tester.pump();
+    checker.check(''); // the user cleared the field
+    gate.complete(true);
+    await tester.pump();
+
+    expect(removed, isEmpty);
+    checker.dispose();
   });
 }

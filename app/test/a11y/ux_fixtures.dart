@@ -139,6 +139,9 @@ class UxFakeProductService extends ProductService {
 
   @override
   Future<Product?> searchProduct(String barcode) async => null;
+
+  @override
+  Future<bool> isRemovedBarcode(String barcode) async => false;
 }
 
 /// [BrandService] with two fixed brands (one verified).
