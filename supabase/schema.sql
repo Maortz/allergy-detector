@@ -42,6 +42,9 @@ create table allergens (
 create table products (
   id uuid primary key default uuid_generate_v4(),
   name_he text not null,
+  -- Stored in the canonical form (canonical_barcode, issue #679). Rows stored
+  -- before #679 are rewritten, and the ones that cannot be are reported, by
+  -- supabase/migrations/20261228000000_backfill_canonical_barcodes.sql (issue #714).
   barcode text unique,
   brand_id uuid references brands(id),
   category text,
