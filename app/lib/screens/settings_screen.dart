@@ -159,7 +159,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _updateProfile(
         (current) => current.copyWith(
           displayName: result.displayName,
-          email: result.email,
+          email: () => result.email,
           avatarData: result.avatarData,
         ),
       );
