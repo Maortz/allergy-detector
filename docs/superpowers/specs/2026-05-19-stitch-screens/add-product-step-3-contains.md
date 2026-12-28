@@ -172,7 +172,7 @@ bordered + `check_circle` badge (matches step-4 and onboarding).
 | State | Trigger | Visual change |
 |---|---|---|
 | No allergens selected | Default | All chips unselected (white bg, grey border, grey icon) |
-| Chip selected | User taps chip | Chip border → 2 pt `#00478D`; `check_circle` `#00478D` badge appears at top-start corner; icon and label colours unchanged. Toggleable (tap again to deselect). |
+| Chip selected | User taps chip | Chip border → 2 pt `#00478D`; `check_circle` `#00478D` badge appears at top-start corner; icon and label colours unchanged. Toggleable (tap again to deselect). Marking an allergen here removes its Step-4 "may contain" mark: an allergen is in one group only (#687). |
 | Multiple selected | Multiple taps | Multiple chips show selected state simultaneously |
 | Continue tapped | User taps "המשך" | Validates (can proceed with zero selections — no mandatory allergen), saves selected allergens to wizard state, navigates to step 4 |
 | Back tapped | User taps "חזרה" | Navigates to step 2, preserving current selections |
@@ -207,7 +207,7 @@ bordered + `check_circle` badge (matches step-4 and onboarding).
 3. **Icon mapping — resolved.** Lock a `const Map<String, IconData> kAllergenIcons` in `app/lib/widgets/allergen_icons.dart`. Single source of truth; per-screen chip widgets read from it. Mirrors the glossary `#allergen-chip` icon-mapping table.
 4. **שומשום (Sesame) — resolved.** Sesame is part of the catalog and renders under sub-section "אגוזים וזרעים" (after "צנובר"). Icon: `spa` (was TBD; conflicts with אגוז לוז `spa` — pick a distinct icon: `bubble_chart` for שומשום). Update glossary icon-mapping table accordingly.
 5. **Wizard navigation pattern — resolved.** `AddProductScreen` is a single `StatefulWidget` holding `_stepIndex` (0..3) and a `PageController`. Step transitions use `PageController.animateToPage(...)`. Wizard state (`barcode`, `productName`, `brandId`, `containsAllergenIds`, `mayContainAllergenIds`, photo files) lives in the state object and is read by each step's body widget.
-6. **Zero allergens valid — resolved.** Yes, the user may proceed from Step 3 with zero selections (some products genuinely contain no monitored allergens). No mandatory-selection validation; Continue is always enabled on Step 3.
+6. **Zero allergens — revised (#687).** The user may still continue from Step 3 with zero selections (some products contain none of the listed allergens); Continue stays enabled. Since #646 every allergen that is not marked is stored as `absent` with the submitter's confirmation, so zero selections must never be sent silently: Step 4 no longer sends, and the summary (`add-product-step-4-may-contain.md` §7.10) lists every allergen as "מכיל" / "עלול להכיל" / "לא מופיע בתווית", says plainly when nothing is marked, and sends only after the user confirms they compared the list with the label.
 7. **Step 4 dep — resolved.** `add-product-step-4-may-contain.md` is specced; navigate to step 4 on "המשך" via `_pageController.animateToPage(3)`.
 
 ### 7.8 Implementation deltas — verification pass 2026-05-24 <!-- DIVERGED -->
