@@ -5,6 +5,8 @@ import 'package:app/models/allergen.dart';
 import 'package:app/screens/product_details.dart';
 import 'package:app/screens/search_screen.dart';
 import 'package:app/theme/app_colors.dart';
+import 'package:app/utils/search_query.dart';
+import 'package:app/widgets/barcode_not_found_sheet.dart';
 import 'package:app/widgets/product_card.dart';
 import 'package:app/widgets/state_view.dart';
 import 'package:flutter/material.dart';
@@ -66,6 +68,19 @@ final class SearchPage {
       )
       .first;
 
+  /// The state shown for a typed valid barcode with no product (#701).
+  Finder get barcodeNotFound =>
+      find.byKey(const ValueKey<String>(AppKeys.searchBarcodeNotFound));
+
+  /// "הוספת המוצר" in [barcodeNotFound] (#701).
+  Finder get addProductAction => find.descendant(
+        of: screen,
+        matching: find.widgetWithText(
+          FilledButton,
+          BarcodeNotFoundSheet.addProductLabel,
+        ),
+      );
+
   Finder get retryButton => find.descendant(
         of: screen,
         matching: find.widgetWithText(FilledButton, retry),
@@ -110,14 +125,16 @@ final class SearchPage {
     await settle(tester);
   }
 
-  /// Types [query] and waits for its results. `enterText` does not pump a
-  /// frame, so the `pump()` after it builds the listener's `setState` (the
-  /// skeleton) before the wait. Without it, the wait would see the list from
-  /// before typing (#530; pinned by
-  /// `test/e2e_fixtures/search_page_wait_test.dart`).
+  /// Types [query] and waits for its results. The field waits
+  /// [searchDebounce] after the last keystroke before it asks the server
+  /// (#701), so the pumps let that timer fire and then build its `setState`
+  /// (the skeleton) before the wait. Without them, the wait would see the
+  /// list from before typing and the old rows would pass the check (#530;
+  /// pinned by `test/e2e_fixtures/search_page_wait_test.dart`).
   Future<void> search(String query) async {
     await tester.enterText(field, query);
-    await tester.pump();
+    await tester.pump(searchDebounce);
+    await tester.pump(const Duration(milliseconds: 100));
     await _waitForLoad('the results for "$query"');
   }
 

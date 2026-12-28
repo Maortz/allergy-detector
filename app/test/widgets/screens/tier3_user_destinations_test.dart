@@ -4,6 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:app/core/app_services.dart';
+import 'package:app/core/app_services_scope.dart';
+import 'package:app/e2e/e2e_app_services.dart';
 import 'package:app/models/product.dart';
 import 'package:app/models/product_verdict.dart';
 import 'package:app/screens/product_details.dart';
@@ -21,6 +24,19 @@ import 'package:app/screens/weekly_tip_screen.dart';
 import 'package:app/models/user_profile.dart';
 
 Widget _wrap(Widget child) => MaterialApp(home: child);
+
+class _NoAi extends E2EAppServices {
+  @override
+  bool get isIssueAiConfigured => false;
+}
+
+class _NoGitHub extends E2EAppServices {
+  @override
+  bool get isGitHubIssueConfigured => false;
+}
+
+Widget _scoped(AppServices s, Widget child) =>
+    AppServicesScope(services: s, child: MaterialApp(home: child));
 
 void main() {
   group('ScanHistoryScreen', () {
@@ -175,6 +191,33 @@ void main() {
       await tester.tap(find.text('פנה אלינו'));
       expect(tapped, isTrue);
     });
+
+    testWidgets('the AI entry shows and works when the assistant is configured',
+        (tester) async {
+      var tapped = false;
+      await tester.pumpWidget(_scoped(
+        E2EAppServices(),
+        HelpCenterScreen(onReportIssueTap: () => tapped = true),
+      ));
+      expect(find.text('דווח על תקלה או הצעה'), findsOneWidget);
+      await tester.tap(find.text('דווח על תקלה או הצעה'));
+      expect(tapped, isTrue);
+    });
+
+    for (final (name, services) in [
+      ('Gemini key', _NoAi()),
+      ('GitHub token', _NoGitHub()),
+    ]) {
+      testWidgets('the AI entry is hidden without the $name (#707)',
+          (tester) async {
+        await tester.pumpWidget(_scoped(
+          services,
+          HelpCenterScreen(onReportIssueTap: () {}, onContactTap: () {}),
+        ));
+        expect(find.text('דווח על תקלה או הצעה'), findsNothing);
+        expect(find.text('פנה אלינו'), findsOneWidget);
+      });
+    }
   });
 
   group('AboutScreen', () {
