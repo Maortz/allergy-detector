@@ -324,6 +324,13 @@ class AddProductWizardState extends State<AddProductWizard> {
   bool _isSubmitting = false;
   String? _submitError;
 
+  /// Whether the summary's send actions are enabled: "סיום ושליחה" and the
+  /// photo banner's "נסה שוב" / "שליחה בלי התמונה" (#687). A failed photo
+  /// keeps its banner after the user steps back and returns, but the step
+  /// change cleared the label confirmation, so the actions wait for it again
+  /// (PR #740 review).
+  bool get _canSubmit => !_isSubmitting && _labelConfirmed;
+
   /// Summary photo banner copy while a photo's last upload has failed (#648).
   /// Derived from [_photos] rather than stored, so a photo retried, replaced
   /// or skipped on step 2 clears it (PR #697 review). Hidden while a submit
@@ -809,8 +816,11 @@ class AddProductWizardState extends State<AddProductWizard> {
   }
 
   /// "שליחה בלי התמונה" on the summary photo banner (#648): drops the photos
-  /// whose upload failed and submits again with the rest.
+  /// whose upload failed and submits again with the rest. Without the label
+  /// confirmation it does nothing, so no photo is dropped by a send that
+  /// [_submit] would refuse (#687).
   Future<void> _sendWithoutFailedPhotos() async {
+    if (!_labelConfirmed) return;
     setState(_photos.dropFailed);
     await _submit();
   }
@@ -1657,8 +1667,7 @@ class AddProductWizardState extends State<AddProductWizard> {
                   // navigates to the success screen; shows a spinner while in
                   // flight. Disabled until the label comparison is confirmed
                   // (#687).
-                  onPressed:
-                      _isSubmitting || !_labelConfirmed ? null : _submit,
+                  onPressed: _canSubmit ? _submit : null,
                   style: ElevatedButton.styleFrom(
                     minimumSize: const Size.fromHeight(48),
                     backgroundColor: colorScheme.primary,
@@ -1791,7 +1800,7 @@ class AddProductWizardState extends State<AddProductWizard> {
               E2ETarget(
                 id: AppKeys.wizardRetryPhotos,
                 child: TextButton(
-                  onPressed: _isSubmitting ? null : _submit,
+                  onPressed: _canSubmit ? _submit : null,
                   style: buttonStyle,
                   child: const Text(retryPhotosLabel),
                 ),
@@ -1799,7 +1808,7 @@ class AddProductWizardState extends State<AddProductWizard> {
               E2ETarget(
                 id: AppKeys.wizardSendWithoutPhoto,
                 child: TextButton(
-                  onPressed: _isSubmitting ? null : _sendWithoutFailedPhotos,
+                  onPressed: _canSubmit ? _sendWithoutFailedPhotos : null,
                   style: buttonStyle,
                   child: const Text(sendWithoutPhotoLabel),
                 ),
