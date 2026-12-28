@@ -29,7 +29,7 @@ import '../utils/app_dialogs.dart';
 import '../utils/app_toast.dart';
 import '../utils/grid_layout.dart';
 import '../utils/gtin.dart';
-import '../utils/photo_source_picker.dart';
+import '../utils/photo_pick.dart';
 import '../utils/text_scale.dart';
 import 'add_product_success_screen.dart';
 import 'product_details.dart';
@@ -677,13 +677,12 @@ class AddProductWizardState extends State<AddProductWizard> {
   /// Picks a photo for [slot] from the camera or the gallery (spec §7.6: the
   /// source sheet; gallery only on web), downscaled to the slot's size (#648).
   /// Nothing uploads until submit.
+  /// A failed pick (a refused camera, #698) is told by `pickPhoto` and changes nothing.
   Future<void> _pickPhoto(ProductPhotoSlot slot) async {
-    final source = await showPhotoSourcePicker(context);
-    if (source == null || !mounted) return;
-    final file = await _imagePicker.pickImage(
-      source: source,
-      maxWidth: slot.maxDimension,
-      maxHeight: slot.maxDimension,
+    final file = await pickPhoto(
+      context,
+      picker: _imagePicker,
+      maxDimension: slot.maxDimension,
       imageQuality: ProductPhotoSlot.imageQuality,
     );
     if (file == null || !mounted) return;

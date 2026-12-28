@@ -11,7 +11,7 @@ import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_typography.dart';
 import '../utils/app_toast.dart';
-import '../utils/photo_source_picker.dart';
+import '../utils/photo_pick.dart';
 import '../widgets/e2e_target.dart';
 import 'feedback_success_screen.dart';
 
@@ -140,19 +140,15 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
   // ── Image pick ─────────────────────────────────────────────────────────────
 
   Future<void> _pickImage() async {
-    final source = await showPhotoSourcePicker(context);
-    if (source == null) return;
     // Downscaled at pick time so the upload stays far below the report-images
     // bucket's 5 MB limit while label text stays readable (#582).
-    final file = await _picker.pickImage(
-      source: source,
-      maxWidth: _imageMaxDimension,
-      maxHeight: _imageMaxDimension,
+    final file = await pickPhoto(
+      context,
+      picker: _picker,
+      maxDimension: _imageMaxDimension,
       imageQuality: _imageQuality,
     );
-    if (file != null && mounted) {
-      setState(() => _selectedImage = file);
-    }
+    if (file != null && mounted) setState(() => _selectedImage = file);
   }
 
   void _clearImage() => setState(() => _selectedImage = null);
