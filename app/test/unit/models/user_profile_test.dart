@@ -78,8 +78,8 @@ void main() {
         isAdmin: true,
       );
 
-      test('copyWith(email: null) clears the email', () {
-        expect(withEmail.copyWith(email: null).email, isNull);
+      test('copyWith(email: () => null) clears the email', () {
+        expect(withEmail.copyWith(email: () => null).email, isNull);
       });
 
       test('copyWith without email keeps it', () {
@@ -89,13 +89,17 @@ void main() {
             'dana@example.com');
       });
 
-      test('copyWith(email: value) replaces it', () {
-        expect(withEmail.copyWith(email: 'noa@example.com').email,
+      test('email: null keeps it (no wrapper means not passed)', () {
+        expect(withEmail.copyWith(email: null).email, 'dana@example.com');
+      });
+
+      test('copyWith(email: () => value) replaces it', () {
+        expect(withEmail.copyWith(email: () => 'noa@example.com').email,
             'noa@example.com');
       });
 
-      test('copyWith(email: null) keeps every other field', () {
-        final cleared = withEmail.copyWith(email: null);
+      test('copyWith(email: () => null) keeps every other field', () {
+        final cleared = withEmail.copyWith(email: () => null);
         expect(cleared.selectedAllergenIds, {'1'});
         expect(cleared.hasCompletedOnboarding, isTrue);
         expect(cleared.displayName, 'דנה');

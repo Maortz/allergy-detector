@@ -111,7 +111,7 @@ void main() {
     );
 
     testWidgets('displays user email with Hebrew text', (tester) async {
-      testProfile = testProfile.copyWith(email: 'user@example.com');
+      testProfile = testProfile.copyWith(email: () => 'user@example.com');
       await tester.pumpWidget(createWidgetUnderTest());
 
       expect(find.text('user@example.com'), findsOneWidget);
@@ -133,7 +133,7 @@ void main() {
     testWidgets('an empty-string email is treated as no email (#478)', (
       tester,
     ) async {
-      testProfile = testProfile.copyWith(email: '');
+      testProfile = testProfile.copyWith(email: () => '');
       await tester.pumpWidget(createWidgetUnderTest());
 
       final name = tester.getRect(find.text('משתמש'));
@@ -144,7 +144,7 @@ void main() {
     testWidgets('with an email: name, email, edit button at 4 / 8 pt (#478)', (
       tester,
     ) async {
-      testProfile = testProfile.copyWith(email: 'user@example.com');
+      testProfile = testProfile.copyWith(email: () => 'user@example.com');
       await tester.pumpWidget(createWidgetUnderTest());
 
       final name = tester.getRect(find.text('משתמש'));
