@@ -16,7 +16,8 @@ class FeedbackService {
   final String? Function() _currentUserId;
 
   /// Makes sure a session exists before an upload that needs the user id
-  /// (#175); the guest session may still be on its way at start-up (#702).
+  /// (#175); the guest session may still be on its way at start-up (#702),
+  /// or gone because the server refused the saved sign-in (#710).
   /// Defaults to [AuthService.ensureSession] on the client; tests inject one.
   final Future<void> Function() _ensureSession;
 
