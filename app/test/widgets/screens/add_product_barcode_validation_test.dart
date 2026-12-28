@@ -34,6 +34,9 @@ class _FakeProductService extends ProductService {
   }
 
   @override
+  Future<bool> isRemovedBarcode(String barcode) async => false;
+
+  @override
   Future<Product> addProduct({
     required String nameHe,
     String? brandName,

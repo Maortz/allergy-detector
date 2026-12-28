@@ -1,6 +1,9 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:image_picker_platform_interface/image_picker_platform_interface.dart';
 import 'package:app/screens/feedback_screen.dart';
 import 'package:app/services/report_image_bytes.dart';
 import 'package:app/theme/app_theme.dart';
@@ -32,6 +35,16 @@ FeedbackScreen _defaultScreen({
       onSubmit: onSubmit ??
           (type, message, image) async {},
     );
+
+/// Answers every pick with an empty `label.jpg`.
+class _FakeImagePicker extends ImagePickerPlatform {
+  @override
+  Future<XFile?> getImageFromSource({
+    required ImageSource source,
+    ImagePickerOptions options = const ImagePickerOptions(),
+  }) async =>
+      XFile.fromData(Uint8List(0), name: 'label.jpg', path: 'label.jpg');
+}
 
 void main() {
   // ── Layout / rendering ───────────────────────────────────────────────────
@@ -330,6 +343,62 @@ void main() {
     expect(find.text('שגיאה בשליחת המשוב. נסה שנית.'), findsNothing);
     // The form stays open so the user can remove or replace the photo.
     expect(find.text('שלח דיווח לבדיקה'), findsOneWidget);
+  });
+
+  testWidgets(
+      'after a failed send the form keeps the text and the photo, and the '
+      'next try sends both (#710)', (tester) async {
+    final previousPicker = ImagePickerPlatform.instance;
+    ImagePickerPlatform.instance = _FakeImagePicker();
+    addTearDown(() => ImagePickerPlatform.instance = previousPicker);
+
+    const details = 'האלרגן חסר ברשימה';
+    final sent = <(String, XFile?)>[];
+    await tester.pumpWidget(_wrap(FeedbackScreen(
+      productId: 'p1',
+      productName: 'חטיף',
+      productBarcode: null,
+      productImageUrl: null,
+      onSubmit: (type, message, image) async {
+        sent.add((message, image));
+        if (sent.length == 1) throw Exception('no sign-in');
+      },
+    )));
+
+    await tester.enterText(find.byType(TextField), details);
+    await tester.ensureVisible(find.text('צלם תמונה של תווית המוצר'));
+    await tester.tap(find.text('צלם תמונה של תווית המוצר'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500)); // sheet opens
+    await tester.tap(find.text('גלריה'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500)); // sheet closes
+    expect(find.byIcon(Icons.close), findsOneWidget); // thumbnail shown
+
+    await tester.ensureVisible(find.text('שלח דיווח לבדיקה'));
+    await tester.tap(find.text('שלח דיווח לבדיקה'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+
+    expect(find.text('שגיאה בשליחת המשוב. נסה שנית.'), findsOneWidget);
+    expect(find.text(details), findsOneWidget);
+    expect(find.byIcon(Icons.close), findsOneWidget);
+    expect(find.text('צלם תמונה של תווית המוצר'), findsNothing);
+
+    // The floating toast may cover the button: remove it before the retry.
+    tester
+        .state<ScaffoldMessengerState>(find.byType(ScaffoldMessenger))
+        .removeCurrentSnackBar();
+    await tester.pump();
+    await tester.ensureVisible(find.text('שלח דיווח לבדיקה'));
+    await tester.tap(find.text('שלח דיווח לבדיקה'));
+    await tester.pump();
+
+    expect(sent, hasLength(2));
+    expect(sent[1].$1, details);
+    expect(sent[1].$2, isNotNull);
+    expect(sent[1].$2!.name, 'label.jpg');
+    expect(identical(sent[1].$2, sent[0].$2), isTrue);
   });
 
   // ── Dark mode (#290) ─────────────────────────────────────────────────────

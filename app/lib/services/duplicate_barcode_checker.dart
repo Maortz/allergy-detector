@@ -23,13 +23,20 @@ typedef BarcodeLookup = Future<Product?> Function(String barcode);
 ///   the checker disposed) is ignored, through a generation counter.
 /// * Lookup errors are silent (logged only): the summary's submit-time `23505`
 ///   banner remains the fallback, so a failed lookup must not block the user.
+/// * A barcode of a removed product (no product, but an archived row holds
+///   it, #713) is reported through onRemoved, so the wizard can explain why
+///   it cannot be added; a failed check is as silent as a failed lookup.
 class DuplicateBarcodeChecker {
   DuplicateBarcodeChecker({
     required BarcodeLookup lookup,
     required void Function(Product product) onDuplicate,
+    required Future<bool> Function(String barcode) isRemoved,
+    required void Function(String barcode) onRemoved,
     Duration debounce = defaultDebounce,
   })  : _lookup = lookup,
         _onDuplicate = onDuplicate,
+        _isRemoved = isRemoved,
+        _onRemoved = onRemoved,
         _debounce = debounce;
 
   /// Pause after the last keystroke before a typed barcode is looked up.
@@ -37,6 +44,12 @@ class DuplicateBarcodeChecker {
 
   final BarcodeLookup _lookup;
   final void Function(Product product) _onDuplicate;
+
+  /// Whether a barcode with no product belongs to a removed product (#713).
+  final Future<bool> Function(String barcode) _isRemoved;
+
+  /// Receives the canonical barcode of a removed product (#713).
+  final void Function(String barcode) _onRemoved;
   final Duration _debounce;
 
   Timer? _timer;
@@ -64,8 +77,13 @@ class DuplicateBarcodeChecker {
 
   Future<void> _run(String barcode, int generation) async {
     Product? product;
+    var removed = false;
     try {
       product = await _lookup(barcode);
+      // A superseded barcode is not worth a second request.
+      if (product == null && !_disposed && generation == _generation) {
+        removed = await _isRemoved(barcode);
+      }
     } catch (e, st) {
       // No barcode in the message: user input stays out of release logs.
       debugPrint('duplicate-barcode lookup failed: $e\n$st');
@@ -73,8 +91,12 @@ class DuplicateBarcodeChecker {
     }
     // Outside the try: a bug in the callback must surface, not be swallowed
     // as a lookup error.
-    if (_disposed || generation != _generation || product == null) return;
-    _onDuplicate(product);
+    if (_disposed || generation != _generation) return;
+    if (product != null) {
+      _onDuplicate(product);
+    } else if (removed) {
+      _onRemoved(barcode);
+    }
   }
 
   /// Cancels any pending lookup and ignores in-flight responses.

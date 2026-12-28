@@ -14,12 +14,14 @@ enum BarcodeNotFoundAction { addProduct, scanAgain }
 /// Dismissing the sheet (barrier tap, swipe down, system back) counts as
 /// [BarcodeNotFoundAction.scanAgain]. [canAddProduct] false hides the
 /// "הוספת המוצר" action for hosts that cannot open the wizard. [message]
-/// replaces the body, e.g. to explain an in-store code (#679).
+/// replaces the body, e.g. to explain an in-store code (#679). [heading]
+/// replaces the title, e.g. for a removed product's barcode (#713).
 Future<BarcodeNotFoundAction> showBarcodeNotFoundSheet(
   BuildContext context, {
   required String barcode,
   bool canAddProduct = true,
   String message = BarcodeNotFoundSheet.body,
+  String heading = BarcodeNotFoundSheet.title,
 }) async {
   final action = await showModalBottomSheet<BarcodeNotFoundAction>(
     context: context,
@@ -31,6 +33,7 @@ Future<BarcodeNotFoundAction> showBarcodeNotFoundSheet(
       barcode: barcode,
       canAddProduct: canAddProduct,
       message: message,
+      heading: heading,
     ),
   );
   return action ?? BarcodeNotFoundAction.scanAgain;
@@ -44,6 +47,7 @@ class BarcodeNotFoundSheet extends StatelessWidget {
     required this.barcode,
     this.canAddProduct = true,
     this.message = body,
+    this.heading = title,
   });
 
   static const String title = 'מוצר לא נמצא במאגר';
@@ -51,6 +55,12 @@ class BarcodeNotFoundSheet extends StatelessWidget {
   static const String barcodeLabel = 'ברקוד';
   static const String addProductLabel = 'הוספת המוצר';
   static const String scanAgainLabel = 'סריקה נוספת';
+
+  /// A removed product's barcode (#713).
+  static const String removedTitle = 'המוצר הוסר מהמאגר';
+
+  /// A removed product's barcode (#713).
+  static const String removedBody = 'אי אפשר להוסיף שוב מוצר שהוסר מהמאגר.';
 
   /// The barcode the catalog lacks.
   final String barcode;
@@ -61,6 +71,10 @@ class BarcodeNotFoundSheet extends StatelessWidget {
   /// The explanation under the barcode; [body] unless the host has a more
   /// specific one (an in-store code, #679).
   final String message;
+
+  /// The sheet's title; [title] unless the barcode belongs to a removed
+  /// product (#713).
+  final String heading;
 
   @override
   Widget build(BuildContext context) {
@@ -89,7 +103,7 @@ class BarcodeNotFoundSheet extends StatelessWidget {
                 ),
                 const SizedBox(height: AppSpacing.md),
                 Text(
-                  title,
+                  heading,
                   textAlign: TextAlign.center,
                   style: AppTypography.h3.copyWith(
                     color: colorScheme.onSurface,

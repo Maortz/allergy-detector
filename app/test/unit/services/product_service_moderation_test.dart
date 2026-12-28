@@ -184,5 +184,54 @@ void main() {
       await _serviceWith(plain).getByIds([tgt]);
       expect(plain.productRequests, hasLength(1));
     });
+
+    test('isRemovedBarcode: a removed product\'s barcode is removed (#713)',
+        () async {
+      expect(
+        await _serviceWith(_RowsHttpClient(_rows()))
+            .isRemovedBarcode('7290000066325'),
+        isTrue,
+      );
+    });
+
+    test('isRemovedBarcode: a barcode merged into a removed product is '
+        'removed (#713)', () async {
+      final rows = _rows();
+      rows[hop] = {...rows[hop]!, 'barcode': '7290000066332'};
+      expect(
+        await _serviceWith(_RowsHttpClient(rows))
+            .isRemovedBarcode('7290000066332'),
+        isTrue,
+      );
+    });
+
+    test('isRemovedBarcode: a live product\'s barcode or an unknown one is '
+        'not removed (#713)', () async {
+      final rows = _rows();
+      rows[tgt] = {...rows[tgt]!, 'barcode': '7290000000091'};
+      final service = _serviceWith(_RowsHttpClient(rows));
+      expect(await service.isRemovedBarcode('7290000000091'), isFalse);
+      expect(await service.isRemovedBarcode('7290000066349'), isFalse);
+    });
+
+    test('isRemovedBarcode: a UPC-A is checked in its 13-digit form and only '
+        'is_archived is selected (#713)', () async {
+      final rows = _rows();
+      rows[gone] = {...rows[gone]!, 'barcode': '0042100005264'};
+      final client = _RowsHttpClient(rows);
+      expect(await _serviceWith(client).isRemovedBarcode('042100005264'),
+          isTrue);
+      final query = client.productRequests.single.url.queryParameters;
+      expect(query['barcode'], 'eq.0042100005264');
+      expect(query['select'], 'is_archived');
+    });
+
+    test('isRemovedBarcode: an invalid barcode sends no request (#713)',
+        () async {
+      final client = _RowsHttpClient(_rows());
+      expect(await _serviceWith(client).isRemovedBarcode('7290000066319'),
+          isFalse);
+      expect(client.requests, isEmpty);
+    });
   });
 }
