@@ -73,6 +73,25 @@ UxArrange _wizardStep(int step) => (tester) async {
       .goToStepForTest(step);
 };
 
+/// The summary (#687) with milk "contains" and eggs "may contain", so the
+/// red and amber pills are checked too.
+UxArrange _wizardSummaryMarked() => (tester) async {
+  final state = tester.state<AddProductWizardState>(find.byType(AddProductWizard));
+  state.goToStepForTest(3);
+  await tester.pump();
+  final milk = find.byKey(ValueKey<String>(AppKeys.wizardContainsAllergen('2')));
+  await tester.ensureVisible(milk);
+  await tester.pump();
+  await tester.tap(milk);
+  state.goToStepForTest(4);
+  await tester.pump();
+  final eggs = find.byKey(ValueKey<String>(AppKeys.wizardMayContainAllergen('3')));
+  await tester.ensureVisible(eggs);
+  await tester.pump();
+  await tester.tap(eggs);
+  state.goToStepForTest(AddProductWizardState.summaryStep);
+};
+
 Widget _overlayHost() => const Scaffold(body: SizedBox.expand());
 
 Widget _wizard() => AddProductWizard(
@@ -181,6 +200,16 @@ final List<UxScreen> _screens = <UxScreen>[
     'add-product-step-4-may-contain',
     _wizard,
     arrange: _wizardStep(4),
+  ),
+  UxScreen(
+    'add-product-summary',
+    _wizard,
+    arrange: _wizardSummaryMarked(),
+  ),
+  UxScreen(
+    'add-product-summary-empty',
+    _wizard,
+    arrange: _wizardStep(AddProductWizardState.summaryStep),
   ),
   UxScreen(
     'add-product-success',
