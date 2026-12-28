@@ -170,7 +170,8 @@ When a photo is captured/selected the tile transitions to display the thumbnail:
 | Continue tapped (no photos) | "המשך" tapped with both tiles empty | Wizard advances to step 3 — photos are optional; no validation error |
 | Continue tapped (1+ photos) | "המשך" tapped with ≥1 photo | Uploads present photos, then advances to step 3 |
 | Close tapped | User taps `✕` / `arrow_back` in app bar | Confirmation dialog ("לצאת מהוספת מוצר?") then dismisses wizard |
-| Camera permission denied | OS denies camera/gallery access | OS permission dialog; on permanent denial show app-level error toast (TBD) |
+| Camera permission denied | "מצלמה" chosen while the camera permission is off (the picker fails with `camera_access_denied`) | Error toast "גישה למצלמה נדחתה. אפשר לאשר אותה בהגדרות המכשיר או לבחור תמונה מהגלריה." with the action "פתח הגדרות" (opens the app's settings page); the tile and everything entered stay as they were; "גלריה" still works (§7.11, #698) |
+| Pick failed | Any other picker error (camera or gallery) | Error toast "אירעה שגיאה בבחירת התמונה. אפשר לנסות שוב."; the tile and everything entered stay as they were (§7.11, #698) |
 
 ## 6. Data & controller contract  (wizard state carried across steps)
 
@@ -254,6 +255,14 @@ Aligned: two photo-upload slots exist using `PhotoUploadCard` widgets; `_pickFro
 - **Size and metadata.** The front photo is picked at up to 1600 px and the label photo at up to 2400 px (so small ingredient print stays readable), JPEG quality 85. Metadata (EXIF/GPS) is stripped with `report_image_bytes.dart` before upload; the type and extension come from the bytes.
 - **Copy.** The label slot reads "רשימת רכיבים ותיבת אלרגנים" with the hint "צלמו מקרוב ובחדות את רשימת הרכיבים יחד עם תיבת האלרגנים"; the front slot's hint is "ודאו שהלוגו והשם ברורים". Under the tiles a grey note says "מוצר בלי ברקוד או בלי תמונה של התווית יישאר במצב "לא נבדק"."
 - **Stitch art.** None of these have Stitch art. They use existing components (`PhotoUploadCard`, the submit-error banner) and tokens (`uncheckedBackground` / `uncheckedText` for the note).
+
+### 7.11 Failed picks (#698)
+
+- **Refused camera.** When the camera permission is off, the picker fails with `camera_access_denied` (Android asks at most twice, then refuses silently). The wizard shows the error toast "גישה למצלמה נדחתה. אפשר לאשר אותה בהגדרות המכשיר או לבחור תמונה מהגלריה." with the action "פתח הגדרות", which opens the app's settings page (`openAppSettings`, the same package the scanner's denied card uses). The gallery keeps working.
+- **Other errors.** Any other picker error shows "אירעה שגיאה בבחירת התמונה. אפשר לנסות שוב.".
+- **Nothing is lost.** A failed pick leaves the slot, the other photo and the typed fields unchanged.
+- **One place.** Both photo screens (this step and the report form, `report-issue.md` §7.8) pick through `pickPhoto` in `app/lib/utils/photo_pick.dart`; the failure is classified by `PhotoPickFailure` in `app/lib/services/photo_pick_failure.dart`.
+- **Stitch art.** None; the toast is the app's existing `AppToast.error`.
 
 ---
 
