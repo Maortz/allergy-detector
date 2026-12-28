@@ -263,6 +263,8 @@ grant execute on function public.search_products(text) to anon, authenticated;
 -- Migration: supabase/migrations/20261225140000_add_verification_functions.sql (issue #646).
 -- Barcode validation (issue #679): the barcode is stored canonical; an invalid one is refused with BC001 and an in-store code with BC002.
 -- Migration: supabase/migrations/20261225150000_validate_product_barcodes.sql (issue #679).
+-- Request ids (issue #703): p_request_id is claimed in product_submissions in the same transaction; a later attempt with the same id returns the saved product instead of saving it again (22023 when another account claimed it).
+-- Migration: supabase/migrations/20261228200000_add_product_request_ids.sql (issue #703).
 create or replace function public.add_product_with_allergens(
   p_name_he text,
   p_barcode text default null,
@@ -276,7 +278,8 @@ create or replace function public.add_product_with_allergens(
   p_label_photo_path text default null,
   p_country_of_manufacture text default null,
   p_manufacturer_name text default null,
-  p_importer_name text default null
+  p_importer_name text default null,
+  p_request_id uuid default null
 )
 returns table (
   id uuid,
@@ -308,85 +311,114 @@ begin
             hint = 'Sign in (anonymously) before adding a product.';
   end if;
 
-  -- Only a real product barcode is stored, in its canonical form (#679): a
-  -- UPC-A and the same number with a leading zero are one product. A blank
-  -- barcode is no barcode. A shop's in-store code names no product: another
-  -- shop can use the same number for a different one.
-  if v_barcode is not null then
-    v_barcode := public.canonical_barcode(v_barcode);
-    if v_barcode is null then
-      raise exception 'the barcode is not a valid product barcode'
-        using errcode = 'BC001',
-              hint = '8, 12, 13 or 14 digits with a correct GS1 check digit.';
-    end if;
-    if public.is_in_store_barcode(v_barcode) then
-      raise exception 'the barcode is an in-store code'
-        using errcode = 'BC002',
-              hint = 'Shops print these on weighed goods; another shop can use the same number.';
+  -- A retry after a lost answer (#703): the first attempt with this request
+  -- id claims it here and links its product below, in this transaction. A
+  -- later attempt finds the claim and returns that product instead of saving
+  -- it again; a concurrent one waits on the primary key until the first
+  -- commits or rolls back.
+  if p_request_id is not null then
+    insert into public.product_submissions (request_id, contributor_id)
+    values (p_request_id, caller_id)
+    on conflict on constraint product_submissions_pkey do nothing;
+    if not found then
+      select s.product_id into new_product_id
+      from public.product_submissions s
+      where s.request_id = p_request_id and s.contributor_id = caller_id;
+      if new_product_id is null then
+        raise exception 'the request id belongs to another save'
+          using errcode = '22023';
+      end if;
     end if;
   end if;
 
-  insert into public.products (
-    name_he, barcode, brand_id, category, ingredients, is_kosher, image_url,
-    label_photo_path, country_of_manufacture, manufacturer_name, importer_name
-  )
-  values (
-    p_name_he, v_barcode, p_brand_id, p_category, p_ingredients, p_is_kosher, p_image_url,
-    p_label_photo_path, p_country_of_manufacture, p_manufacturer_name, p_importer_name
-  )
-  returning products.id into new_product_id;
+  if new_product_id is null then
+    -- Only a real product barcode is stored, in its canonical form (#679): a
+    -- UPC-A and the same number with a leading zero are one product. A blank
+    -- barcode is no barcode. A shop's in-store code names no product: another
+    -- shop can use the same number for a different one.
+    if v_barcode is not null then
+      v_barcode := public.canonical_barcode(v_barcode);
+      if v_barcode is null then
+        raise exception 'the barcode is not a valid product barcode'
+          using errcode = 'BC001',
+                hint = '8, 12, 13 or 14 digits with a correct GS1 check digit.';
+      end if;
+      if public.is_in_store_barcode(v_barcode) then
+        raise exception 'the barcode is an in-store code'
+          using errcode = 'BC002',
+                hint = 'Shops print these on weighed goods; another shop can use the same number.';
+      end if;
+    end if;
 
-  insert into public.product_allergens (product_id, allergen_id, severity)
-  select new_product_id, allergen_id, 'contains'
-  from unnest(contain_ids) as allergen_id
-  union all
-  select new_product_id, allergen_id, 'may_contain'
-  from unnest(may_contain_ids) as allergen_id;
+    insert into public.products (
+      name_he, barcode, brand_id, category, ingredients, is_kosher, image_url,
+      label_photo_path, country_of_manufacture, manufacturer_name, importer_name
+    )
+    values (
+      p_name_he, v_barcode, p_brand_id, p_category, p_ingredients, p_is_kosher, p_image_url,
+      p_label_photo_path, p_country_of_manufacture, p_manufacturer_name, p_importer_name
+    )
+    returning products.id into new_product_id;
 
-  -- The pending 'create' revision (#646): every submitted field, and every
-  -- catalog allergen as contains, may_contain or absent. The submitter's
-  -- confirmation is recorded with it, so a trusted submitter counts as the
-  -- first of the two trusted confirmations.
-  insert into public.product_revisions (product_id, kind, changes, proposer_id)
-  values (
-    new_product_id,
-    'create',
-    jsonb_strip_nulls(jsonb_build_object(
-      'name_he', p_name_he,
-      'barcode', v_barcode,
-      'brand_id', p_brand_id,
-      'category', p_category,
-      'ingredients', p_ingredients,
-      'is_kosher', p_is_kosher,
-      'image_url', p_image_url,
-      'label_photo_path', p_label_photo_path,
-      'country_of_manufacture', p_country_of_manufacture,
-      'manufacturer_name', p_manufacturer_name,
-      'importer_name', p_importer_name
-    )) || jsonb_build_object('allergens', public.product_allergen_map(new_product_id)),
-    caller_id
-  )
-  returning product_revisions.id into new_revision_id;
+    insert into public.product_allergens (product_id, allergen_id, severity)
+    select new_product_id, allergen_id, 'contains'
+    from unnest(contain_ids) as allergen_id
+    union all
+    select new_product_id, allergen_id, 'may_contain'
+    from unnest(may_contain_ids) as allergen_id;
 
-  insert into public.revision_votes (revision_id, voter_id, vote)
-  values (new_revision_id, caller_id, 'confirm');
+    -- The pending 'create' revision (#646): every submitted field, and every
+    -- catalog allergen as contains, may_contain or absent. The submitter's
+    -- confirmation is recorded with it, so a trusted submitter counts as the
+    -- first of the two trusted confirmations.
+    insert into public.product_revisions (product_id, kind, changes, proposer_id)
+    values (
+      new_product_id,
+      'create',
+      jsonb_strip_nulls(jsonb_build_object(
+        'name_he', p_name_he,
+        'barcode', v_barcode,
+        'brand_id', p_brand_id,
+        'category', p_category,
+        'ingredients', p_ingredients,
+        'is_kosher', p_is_kosher,
+        'image_url', p_image_url,
+        'label_photo_path', p_label_photo_path,
+        'country_of_manufacture', p_country_of_manufacture,
+        'manufacturer_name', p_manufacturer_name,
+        'importer_name', p_importer_name
+      )) || jsonb_build_object('allergens', public.product_allergen_map(new_product_id)),
+      caller_id
+    )
+    returning product_revisions.id into new_revision_id;
 
-  -- Queue the submission for community review (#506): one `pending` row,
-  -- authored by the calling session, whose allergen_reports are the
-  -- contributor's contains / may-contain picks.
-  insert into public.pending_reviews (product_id, contributor_id, allergen_reports)
-  values (
-    new_product_id,
-    caller_id,
-    coalesce((
-      select jsonb_agg(jsonb_build_object('allergen_id', allergen_id, 'status', 'contains'))
-      from unnest(contain_ids) as allergen_id
-    ), '[]'::jsonb)
-    || coalesce((
-      select jsonb_agg(jsonb_build_object('allergen_id', allergen_id, 'status', 'may_contain'))
-      from unnest(may_contain_ids) as allergen_id
-    ), '[]'::jsonb)
-  );
+    insert into public.revision_votes (revision_id, voter_id, vote)
+    values (new_revision_id, caller_id, 'confirm');
+
+    -- Queue the submission for community review (#506): one `pending` row,
+    -- authored by the calling session, whose allergen_reports are the
+    -- contributor's contains / may-contain picks.
+    insert into public.pending_reviews (product_id, contributor_id, allergen_reports)
+    values (
+      new_product_id,
+      caller_id,
+      coalesce((
+        select jsonb_agg(jsonb_build_object('allergen_id', allergen_id, 'status', 'contains'))
+        from unnest(contain_ids) as allergen_id
+      ), '[]'::jsonb)
+      || coalesce((
+        select jsonb_agg(jsonb_build_object('allergen_id', allergen_id, 'status', 'may_contain'))
+        from unnest(may_contain_ids) as allergen_id
+      ), '[]'::jsonb)
+    );
+
+    -- Link the claim to the product (#703), so a retry returns it.
+    if p_request_id is not null then
+      update public.product_submissions s
+      set product_id = new_product_id
+      where s.request_id = p_request_id;
+    end if;
+  end if;
 
   return query
   select
@@ -403,8 +435,26 @@ $$;
 -- default to EXECUTE for PUBLIC, but grant explicitly so a future
 -- `REVOKE ... FROM PUBLIC` hardening pass doesn't silently 403 this RPC (#331).
 grant execute on function public.add_product_with_allergens(
-  text, text, uuid, text, text, boolean, text, uuid[], uuid[], text, text, text, text
+  text, text, uuid, text, text, boolean, text, uuid[], uuid[], text, text, text, text, uuid
 ) to anon, authenticated;
+
+-- Add-product request ids (issue #703): one row per claimed request id; written and read only by add_product_with_allergens. RLS on, no policies, no client privileges.
+-- Migration: supabase/migrations/20261228200000_add_product_request_ids.sql (issue #703).
+create table if not exists public.product_submissions (
+  request_id uuid primary key,
+  contributor_id uuid not null references auth.users(id) on delete cascade,
+  product_id uuid references public.products(id) on delete cascade,
+  created_at timestamptz not null default now()
+);
+
+-- Both foreign keys cascade (account delete #654, product delete) and the table only grows: index each (PR #741 review).
+create index if not exists idx_product_submissions_contributor
+  on public.product_submissions (contributor_id);
+create index if not exists idx_product_submissions_product
+  on public.product_submissions (product_id);
+
+alter table public.product_submissions enable row level security;
+revoke all on table public.product_submissions from anon, authenticated;
 
 -- Community peer-review queue (issue #54 / CR11).
 --

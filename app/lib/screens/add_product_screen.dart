@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -11,6 +13,7 @@ import '../models/add_product_origin.dart';
 import '../models/allergen.dart';
 import '../models/product.dart';
 import '../models/user_profile.dart';
+import '../services/add_product_save_controller.dart';
 import '../services/duplicate_barcode_checker.dart';
 import '../services/feedback_service.dart';
 import '../services/product_photo_service.dart';
@@ -18,6 +21,7 @@ import '../services/product_photo_uploads.dart';
 import '../services/product_service.dart';
 import '../services/report_image_bytes.dart';
 import '../services/scanner_service.dart';
+import '../widgets/add_product_save_status.dart';
 import '../widgets/allergen_card.dart';
 import '../widgets/allergen_categories.dart';
 import '../widgets/e2e_target.dart';
@@ -167,6 +171,40 @@ class AddProductWizardState extends State<AddProductWizard> {
   static const String retryPhotosLabel = 'נסה שוב';
   static const String sendWithoutPhotoLabel = 'שליחה בלי התמונה';
 
+  /// Step-4 banner when a save request passed its time limit (#703). The
+  /// save may have committed, and a retry sends the same request id, so it
+  /// says that a change made now does not reach an already saved product.
+  static const String weakConnectionMessage =
+      'החיבור חלש ולא התקבלה תשובה מהשרת. ייתכן שהמוצר כבר נשמר: ניסיון חוזר לא ישמור אותו פעמיים, וגם לא יעדכן אותו בשינויים שתעשה עכשיו. הפרטים והתמונות נשארו כאן.';
+
+  /// Step-4 photo banner when a photo upload passed its time limit (#703).
+  static const String photoTimeoutMessage =
+      'החיבור חלש והעלאת התמונה לא הסתיימה בזמן, והמוצר עוד לא נשלח. אפשר לנסות שוב או לשלוח בלי התמונה.';
+
+  /// Step-4 banner after the user stopped waiting for the save (#703). Like
+  /// [weakConnectionMessage], it says that a change made now does not reach
+  /// an already saved product.
+  static const String stoppedWaitingMessage =
+      'הפסקנו לחכות לתשובה. ייתכן שהמוצר כבר נשמר: ניסיון חוזר לא ישמור אותו פעמיים, וגם לא יעדכן אותו בשינויים שתעשה עכשיו. הפרטים והתמונות נשארו כאן.';
+
+  /// Step-4 banner after the user stopped waiting while the photos were
+  /// still uploading (PR #741 review). No save request was sent in that
+  /// phase, so unlike [stoppedWaitingMessage] it says the product was not
+  /// sent, in the style of [photoTimeoutMessage].
+  static const String stoppedWaitingForPhotosMessage =
+      'הפסקנו לחכות להעלאת התמונות, והמוצר עוד לא נשלח. הפרטים והתמונות נשארו כאן, ואפשר לנסות שוב.';
+
+  /// Step-4 banner when a request before the save (the brand lookup or
+  /// insert) passed its time limit (PR #741 review). The product was not
+  /// sent, so unlike [weakConnectionMessage] a retry applies any change.
+  static const String notSentTimeoutMessage =
+      'החיבור חלש ולא התקבלה תשובה מהשרת, והמוצר עוד לא נשלח. הפרטים והתמונות נשארו כאן, ואפשר לנסות שוב.';
+
+  /// Step-4 banner after the user stopped waiting before the save request
+  /// was sent (the brand lookup was still running, PR #741 review).
+  static const String stoppedWaitingNotSentMessage =
+      'הפסקנו לחכות לתשובה, והמוצר עוד לא נשלח. הפרטים והתמונות נשארו כאן, ואפשר לנסות שוב.';
+
   /// The picked photos, their uploaded paths and upload errors (#648).
   final ProductPhotoUploads _photos = ProductPhotoUploads();
   final ImagePicker _imagePicker = ImagePicker();
@@ -174,6 +212,9 @@ class AddProductWizardState extends State<AddProductWizard> {
       widget.photoUploader ?? ProductPhotoService(Supabase.instance.client);
   late final ProductService _productService =
       widget.productService ?? ProductService(Supabase.instance.client);
+
+  /// The save's phase, its stop-waiting offer and the request id every attempt of this wizard sends (#703).
+  final AddProductSaveController _save = AddProductSaveController();
 
   /// Looks the step-1 barcode up so a known product redirects to its details
   /// instead of being added twice (spec §5 / §7.5, #507).
@@ -261,11 +302,12 @@ class AddProductWizardState extends State<AddProductWizard> {
     if (_isSubmitting) return null;
     final failed = _photos.failedSlots;
     if (failed.isEmpty) return null;
-    return failed.any(
-      (slot) => _photos.error(slot) is UnsupportedReportImageException,
-    )
-        ? photoUnsupportedMessage
-        : photoUploadFailedMessage;
+    bool anyFailedWith<T>() => failed.any((slot) => _photos.error(slot) is T);
+    if (anyFailedWith<UnsupportedReportImageException>()) {
+      return photoUnsupportedMessage;
+    }
+    if (anyFailedWith<TimeoutException>()) return photoTimeoutMessage;
+    return photoUploadFailedMessage;
   }
 
   /// Barcode scanner. Null until [initState] completes; after initialisation
@@ -374,6 +416,7 @@ class AddProductWizardState extends State<AddProductWizard> {
   @override
   void dispose() {
     _nameController.dispose();
+    _save.dispose();
     _duplicateChecker.dispose();
     _barcodeController.dispose();
     _barcodeFocus
@@ -624,13 +667,17 @@ class AddProductWizardState extends State<AddProductWizard> {
     // upload it again. A failure keeps all input and saves nothing. Checked
     // with hasPhotos so a submit without photos never builds the uploader.
     if (_photos.hasPhotos) {
-      final failed = await _photos.uploadPending(_photoUploader);
+      final failed = await _save.run(
+        AddProductSavePhase.uploadingPhotos,
+        _photos.uploadPending(_photoUploader),
+      );
       if (!mounted) return;
       if (failed.isNotEmpty) {
         for (final slot in failed) {
           debugPrint('${slot.name} photo upload failed: ${_photos.error(slot)}');
         }
         // The banner copy is derived from the failed slots ([_photoError]).
+        _save.end();
         setState(() => _isSubmitting = false);
         return;
       }
@@ -638,7 +685,7 @@ class AddProductWizardState extends State<AddProductWizard> {
 
     try {
       final service = _productService;
-      await service.addProduct(
+      final pendingSave = service.addProduct(
         nameHe: name,
         brandName: _selectedBrand,
         // Canonical (#679): a UPC-A is sent in its 13-digit form; an empty
@@ -648,9 +695,15 @@ class AddProductWizardState extends State<AddProductWizard> {
         mayContainAllergenIds: _selectedMayContain.toList(),
         imageUrl: _photos.uploadedPath(ProductPhotoSlot.front),
         labelPhotoPath: _photos.uploadedPath(ProductPhotoSlot.label),
+        // Same id on every attempt of this wizard (#703): a retry after a lost answer returns the product the first attempt saved.
+        requestId: _save.requestId,
+        // Tells "הפסקת המתנה" whether the save may have reached the server.
+        onSaveSent: _save.saveSentReporter(),
       );
+      await _save.run(AddProductSavePhase.saving, pendingSave);
 
       if (!mounted) return;
+      _save.end();
       Navigator.of(context).pushReplacement(
         MaterialPageRoute(
           builder: (ctx) => AddProductSuccessScreen(
@@ -664,6 +717,7 @@ class AddProductWizardState extends State<AddProductWizard> {
     } catch (e, st) {
       debugPrint('addProduct failed: $e\n$st');
       if (!mounted) return;
+      _save.end();
       setState(() {
         _isSubmitting = false;
         _submitError = _friendlySubmitError(e);
@@ -675,6 +729,12 @@ class AddProductWizardState extends State<AddProductWizard> {
   /// frequent once the live `products` table is wired (duplicate barcode,
   /// connectivity drops). Falls back to a generic retry copy otherwise.
   String _friendlySubmitError(Object error) {
+    // The save was sent and passed its time limit (#703): it may have
+    // committed, and the request id makes a retry safe.
+    if (error is AddProductNoAnswerException) return weakConnectionMessage;
+    // A request before the save (brand lookup/insert) passed its time limit:
+    // nothing was saved (PR #741 review).
+    if (error is TimeoutException) return notSentTimeoutMessage;
     // The server refused the barcode (#679): BC001 invalid, BC002 in-store.
     if (error is PostgrestException) {
       final problem = BarcodeProblem.fromServerCode(error.code);
@@ -704,6 +764,31 @@ class AddProductWizardState extends State<AddProductWizard> {
   Future<void> _sendWithoutFailedPhotos() async {
     setState(_photos.dropFailed);
     await _submit();
+  }
+
+  /// "הפסקת המתנה" (#703): the save may still finish on the server, so its
+  /// late answer is dropped ([AddProductSaveController.stopWaiting]) and the
+  /// wizard unlocks with every input and photo; a retry sends the same
+  /// request id and cannot save the product twice (nor change one the first
+  /// attempt saved, which [stoppedWaitingMessage] says). Stopped before the
+  /// save request was sent (while the photos upload, or during the brand
+  /// lookup), the banner says the product was not sent
+  /// ([stoppedWaitingForPhotosMessage], [stoppedWaitingNotSentMessage]).
+  void _stopWaiting() {
+    // Read before stopWaiting(), which resets the phase and saveSent.
+    final message = switch (_save.phase) {
+      AddProductSavePhase.uploadingPhotos => stoppedWaitingForPhotosMessage,
+      AddProductSavePhase.saving when !_save.saveSent =>
+        stoppedWaitingNotSentMessage,
+      AddProductSavePhase.saving ||
+      AddProductSavePhase.idle =>
+        stoppedWaitingMessage,
+    };
+    _save.stopWaiting();
+    setState(() {
+      _isSubmitting = false;
+      _submitError = message;
+    });
   }
 
   /// Picks a photo for [slot] from the camera or the gallery (spec §7.6: the
@@ -1376,6 +1461,16 @@ class AddProductWizardState extends State<AddProductWizard> {
           const SizedBox(height: AppSpacing.md),
         ] else if (_submitError != null) ...[
           _buildSubmitError(_submitError!),
+          const SizedBox(height: AppSpacing.md),
+        ] else if (_isSubmitting) ...[
+          // What the save is doing, and after a while "הפסקת המתנה" (#703).
+          ListenableBuilder(
+            listenable: _save,
+            builder: (context, _) => AddProductSaveStatus(
+              phase: _save.phase,
+              onStopWaiting: _save.canStopWaiting ? _stopWaiting : null,
+            ),
+          ),
           const SizedBox(height: AppSpacing.md),
         ],
 

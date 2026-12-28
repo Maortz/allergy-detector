@@ -223,12 +223,20 @@ void main() {
     });
 
     test('add_product_with_allergens keeps EXECUTE for the app roles', () {
-      const grant =
-          'grant execute on function public.add_product_with_allergens( '
-          'text, text, uuid, text, text, boolean, text, uuid[], uuid[], '
-          'text, text, text, text ) to anon, authenticated;';
-      expect(_code(schema), contains(grant));
-      expect(_code(migration), contains(grant));
+      // #646 granted the 13-argument function; #703 added p_request_id, so
+      // schema.sql grants the 14-argument one.
+      const args = 'text, text, uuid, text, text, boolean, text, uuid[], '
+          'uuid[], text, text, text, text';
+      expect(
+        _code(schema),
+        contains('grant execute on function public.add_product_with_allergens( '
+            '$args, uuid ) to anon, authenticated;'),
+      );
+      expect(
+        _code(migration),
+        contains('grant execute on function public.add_product_with_allergens( '
+            '$args ) to anon, authenticated;'),
+      );
     });
 
     test('the migration drops the 9-argument overload first', () {

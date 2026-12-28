@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -5,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:app/models/product.dart';
 import 'package:app/services/product_service.dart';
+import 'package:app/services/save_timeouts.dart';
 
 /// Captures every PostgREST request and answers with a canned JSON body, so
 /// the tests exercise the real `.from().select().order()` chain.
@@ -354,6 +356,91 @@ void main() {
       expect(body, containsPair('p_image_url', null));
     });
   });
+
+  group('ProductService.addProduct time limits and request id (#703)', () {
+    ProductService service(_AuthAwareHttpClient httpClient) => ProductService(
+          SupabaseClient(
+            'http://localhost',
+            'anon-key',
+            httpClient: httpClient,
+            authOptions: const AuthClientOptions(autoRefreshToken: false),
+          ),
+          timeouts: const SaveTimeouts(request: Duration(milliseconds: 50)),
+        );
+
+    test('sends the request id as p_request_id', () async {
+      final httpClient = _AuthAwareHttpClient();
+      await service(httpClient).addProduct(
+        nameHe: 'מוצר חדש',
+        requestId: '0b5f4d4e-6b8a-4f7e-9c1d-2a3b4c5d6e7f',
+      );
+      final body =
+          jsonDecode(httpClient.requests.last.body) as Map<String, dynamic>;
+      expect(body['p_request_id'], '0b5f4d4e-6b8a-4f7e-9c1d-2a3b4c5d6e7f');
+    });
+
+    test('without a request id p_request_id is null', () async {
+      final httpClient = _AuthAwareHttpClient();
+      await _addProductWith(httpClient);
+      final body =
+          jsonDecode(httpClient.requests.last.body) as Map<String, dynamic>;
+      expect(body, containsPair('p_request_id', null));
+    });
+
+    test(
+        'an RPC that never answers fails with an AddProductNoAnswerException, '
+        'after onSaveSent', () async {
+      final httpClient = _AuthAwareHttpClient(hangingPaths: {_rpcPath});
+      final sentAt = <int>[];
+      await expectLater(
+        service(httpClient).addProduct(
+          nameHe: 'מוצר חדש',
+          onSaveSent: () => sentAt.add(httpClient.requests.length),
+        ),
+        throwsA(isA<AddProductNoAnswerException>()),
+      );
+      expect(sentAt, hasLength(1));
+      expect(httpClient.paths.sublist(sentAt.single), [_rpcPath],
+          reason: 'onSaveSent runs right before the RPC is sent');
+    });
+
+    test(
+        'a brand lookup that never answers fails with a plain '
+        'TimeoutException, without onSaveSent (PR #741 review)', () async {
+      final httpClient = _AuthAwareHttpClient(hangingPaths: {_brandsPath});
+      var sent = false;
+      await expectLater(
+        service(httpClient).addProduct(
+          nameHe: 'מוצר חדש',
+          brandName: 'תנובה',
+          onSaveSent: () => sent = true,
+        ),
+        throwsA(
+          isA<TimeoutException>()
+              .having((e) => e, 'error', isNot(isA<AddProductNoAnswerException>())),
+        ),
+      );
+      expect(httpClient.paths, isNot(contains(_rpcPath)));
+      expect(sent, isFalse);
+    });
+
+    test('an injected session pre-flight replaces the anonymous sign-in',
+        () async {
+      final httpClient = _AuthAwareHttpClient();
+      var ensured = 0;
+      await ProductService(
+        SupabaseClient(
+          'http://localhost',
+          'anon-key',
+          httpClient: httpClient,
+          authOptions: const AuthClientOptions(autoRefreshToken: false),
+        ),
+        ensureSession: () async => ensured++,
+      ).addProduct(nameHe: 'מוצר חדש');
+      expect(ensured, 1);
+      expect(httpClient.paths, isNot(contains(_signUpPath)));
+    });
+  });
 }
 
 const _signUpPath = '/auth/v1/signup';
@@ -377,9 +464,13 @@ Future<Product> _addProductWith(_AuthAwareHttpClient httpClient) =>
 /// Answers the anonymous sign-up (or fails it like an offline device), the
 /// brand lookup and the add-product RPC, recording every request in order.
 class _AuthAwareHttpClient extends http.BaseClient {
-  _AuthAwareHttpClient({this.signInFails = false});
+  _AuthAwareHttpClient({
+    this.signInFails = false,
+    this.hangingPaths = const <String>{},
+  });
 
   final bool signInFails;
+  final Set<String> hangingPaths;
   final List<http.Request> requests = [];
 
   List<String> get paths => [for (final r in requests) r.url.path];
@@ -404,6 +495,9 @@ class _AuthAwareHttpClient extends http.BaseClient {
   Future<http.StreamedResponse> send(http.BaseRequest request) async {
     requests.add(request as http.Request);
     final path = request.url.path;
+    if (hangingPaths.contains(path)) {
+      return Completer<http.StreamedResponse>().future;
+    }
     if (path == _signUpPath) {
       if (signInFails) throw http.ClientException('offline', request.url);
       return _json(request, {

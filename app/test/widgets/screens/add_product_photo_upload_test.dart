@@ -66,6 +66,8 @@ class _RecordingProductService extends ProductService {
     List<String> mayContainAllergenIds = const [],
     String? imageUrl,
     String? labelPhotoPath,
+    String? requestId,
+    void Function()? onSaveSent,
   }) async {
     calls++;
     lastImageUrl = imageUrl;
