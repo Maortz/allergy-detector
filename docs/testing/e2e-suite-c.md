@@ -45,14 +45,14 @@ Reserved for Suite C: barcodes `95204287xxxxx` and brand names `E2E-C …`. `app
 
 | ID | Asserted | Status |
 |---|---|---|
-| ADD-01 | Full wizard → success screen (`ממתין לאישור`); the `products` row has the trusted brand id and `product_allergens` = {peanut contains, milk may_contain} with catalog UUIDs | runs |
+| ADD-01 | Full wizard → success screen (`ממתין לאישור`); the `products` row has the trusted brand id and `product_allergens` = {peanut contains, milk may_contain} with catalog UUIDs; the summary lists peanut under מכיל, milk under עלול להכיל and sesame under לא מופיע בתווית, and the submit stays disabled until the label confirmation (#687) | runs |
 | ADD-01 (review queue) | The submission creates one `pending_reviews` row: `pending`, `allergen_reports` = exactly {peanut contains, milk may_contain} with catalog UUIDs (#42); written by `add_product_with_allergens` (#506) | runs (unskipped by #506; first run against a live stack pending) |
 | ADD-01 (brand list) | Step 1's brand menu lists the catalog brands (spec §6); `MainContainer` loads them and passes them to the wizard (#505) | runs |
 | ADD-01 (new brand) | A contributor can add a brand that is not in the catalog; the row is stored with `is_verified = false` (#505) | runs |
 | ADD-02 | Continue disabled until name + brand are valid; §7.6 error copy; barcode takes digits only | runs |
 | ADD-03 | Back ×3 and forward keeps barcode, name, brand, contains and may-contain picks | runs |
-| ADD-04 | Backend down at submit: offline error, still step 4, no row; retry inserts exactly one row | runs |
-| ADD-05 | Backend down while the known barcode is typed in step 1 (the #507 lookup fails silently, wizard stays), backend back: the submit shows the duplicate error, still exactly one product, total count unchanged | runs |
+| ADD-04 | Backend down at submit: offline error, still on the summary, no row; retry inserts exactly one row | runs |
+| ADD-05 | Backend down while the known barcode is typed in step 1 (the #507 lookup fails silently, wizard stays), backend back: the submit shows the duplicate error, still exactly one product, total count unchanged; the error shows on the summary (#687) | runs |
 | ADD-05 (redirect) | Known barcode in step 1 opens its details with the §7.5 toast; the wizard is gone | runs (unskipped by #507; first run against a live stack pending) |
 | ADD-06 | Both photos picked through the source sheet (gallery) at 1600 / 2400 px, the step-2 "לא נבדק" note shown; after submit `image_url` and `label_photo_path` are `<random folder uuid>/<micros>.jpeg` (no user id), each public link answers 200 and its bytes carry no `Exif`/`GPS` (#648) | runs (first run against a live stack pending) |
 | CMR-01 | Stat cards match the database (checked / active products, #650) and the pending count | runs |

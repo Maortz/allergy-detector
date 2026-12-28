@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:app/core/app_keys.dart';
+import 'package:app/models/allergen_declaration.dart';
 import 'package:app/screens/add_product_screen.dart';
 import 'package:app/screens/add_product_success_screen.dart';
 import 'package:app/screens/community_screen.dart';
@@ -16,8 +17,8 @@ import 'main_shell_page.dart';
 
 /// The add-product wizard (`add-product-step-1-barcode.md`,
 /// `add-product-step-2-photos.md`, `add-product-step-3-contains.md`,
-/// `add-product-step-4-may-contain.md`) and its success screen
-/// (`add-product-success.md`).
+/// `add-product-step-4-may-contain.md`, with the summary before sending in
+/// its §7.10, #687) and its success screen (`add-product-success.md`).
 final class AddProductPage {
   AddProductPage(this.tester);
 
@@ -36,6 +37,9 @@ final class AddProductPage {
   Finder _key(String id) => find.byKey(ValueKey<String>(id));
 
   Finder step(int n) => _key(AppKeys.wizardStep(n));
+
+  /// The summary before sending (#687).
+  Finder get summary => step(AddProductWizardState.summaryStep);
 
   /// The app-bar ✕ that exits the wizard (#473).
   Finder get closeButton =>
@@ -214,8 +218,32 @@ final class AddProductPage {
     await settle(tester);
   }
 
-  /// Taps "סיום ושליחה". Never settles: the in-flight spinner animates.
+  /// Step 4 "המשך" → the summary before sending (#687).
+  Future<void> openSummary() => continueTo(AddProductWizardState.summaryStep);
+
+  /// Ticks the summary's label-comparison checkbox (#687).
+  Future<void> confirmLabel() => tapKey(AppKeys.wizardConfirmLabel);
+
+  /// Whether the summary lists [nameHe] under [mark] (#687).
+  bool summaryLists(AllergenMark mark, String nameHe) => find
+      .descendant(
+        of: _key(AppKeys.wizardSummaryGroup(mark.name)),
+        matching: find.text(nameHe),
+      )
+      .evaluate()
+      .isNotEmpty;
+
+  /// On the summary, taps "סיום ושליחה". Never settles: the in-flight
+  /// spinner animates.
   Future<void> submit() => tapKey(AppKeys.wizardSubmit);
+
+  /// From step 4: opens the summary, confirms the label comparison and
+  /// submits (#687).
+  Future<void> confirmAndSubmit() async {
+    await openSummary();
+    await confirmLabel();
+    await submit();
+  }
 
   Future<void> waitForSuccess() async {
     await pumpUntilFound(tester, find.byType(AddProductSuccessScreen));
