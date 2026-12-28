@@ -387,22 +387,41 @@ void main() {
       expect(body, containsPair('p_request_id', null));
     });
 
-    test('an RPC that never answers fails with a TimeoutException', () async {
+    test(
+        'an RPC that never answers fails with an AddProductNoAnswerException, '
+        'after onSaveSent', () async {
       final httpClient = _AuthAwareHttpClient(hangingPaths: {_rpcPath});
+      final sentAt = <int>[];
       await expectLater(
-        service(httpClient).addProduct(nameHe: 'מוצר חדש'),
-        throwsA(isA<TimeoutException>()),
+        service(httpClient).addProduct(
+          nameHe: 'מוצר חדש',
+          onSaveSent: () => sentAt.add(httpClient.requests.length),
+        ),
+        throwsA(isA<AddProductNoAnswerException>()),
       );
+      expect(sentAt, hasLength(1));
+      expect(httpClient.paths.sublist(sentAt.single), [_rpcPath],
+          reason: 'onSaveSent runs right before the RPC is sent');
     });
 
-    test('a brand lookup that never answers fails with a TimeoutException',
-        () async {
+    test(
+        'a brand lookup that never answers fails with a plain '
+        'TimeoutException, without onSaveSent (PR #741 review)', () async {
       final httpClient = _AuthAwareHttpClient(hangingPaths: {_brandsPath});
+      var sent = false;
       await expectLater(
-        service(httpClient).addProduct(nameHe: 'מוצר חדש', brandName: 'תנובה'),
-        throwsA(isA<TimeoutException>()),
+        service(httpClient).addProduct(
+          nameHe: 'מוצר חדש',
+          brandName: 'תנובה',
+          onSaveSent: () => sent = true,
+        ),
+        throwsA(
+          isA<TimeoutException>()
+              .having((e) => e, 'error', isNot(isA<AddProductNoAnswerException>())),
+        ),
       );
       expect(httpClient.paths, isNot(contains(_rpcPath)));
+      expect(sent, isFalse);
     });
 
     test('an injected session pre-flight replaces the anonymous sign-in',

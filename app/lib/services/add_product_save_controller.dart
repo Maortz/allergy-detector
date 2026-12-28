@@ -64,6 +64,7 @@ class AddProductSaveController extends ChangeNotifier {
 
   AddProductSavePhase _phase = AddProductSavePhase.idle;
   bool _canStopWaiting = false;
+  bool _saveSent = false;
   int _attempt = 0;
   Timer? _timer;
   bool _disposed = false;
@@ -73,6 +74,24 @@ class AddProductSaveController extends ChangeNotifier {
 
   /// Whether the current attempt has run for [stopWaitingAfter].
   bool get canStopWaiting => _canStopWaiting;
+
+  /// Whether the current attempt has sent `add_product_with_allergens`, so
+  /// the product may be saved even without an answer (PR #741 review). The
+  /// [AddProductSavePhase.saving] phase starts with the brand lookup, which
+  /// saves no product, so the phase alone cannot tell.
+  bool get saveSent => _saveSent;
+
+  /// A callback that sets [saveSent] for the current attempt, for
+  /// `ProductService.addProduct`'s `onSaveSent`. Called after the attempt was
+  /// dropped ([stopWaiting]) or the controller disposed, it does nothing, so
+  /// a late call cannot mark a retry as sent.
+  void Function() saveSentReporter() {
+    final attempt = _attempt;
+    return () {
+      if (_disposed || attempt != _attempt) return;
+      _saveSent = true;
+    };
+  }
 
   /// Runs [work] as [phase] of the current attempt, starting an attempt (and
   /// its stop-waiting timer) when none is running. The returned future
@@ -110,11 +129,12 @@ class AddProductSaveController extends ChangeNotifier {
     return result.future;
   }
 
-  /// The attempt is over: no phase, no stop-waiting offer.
+  /// The attempt is over: no phase, no stop-waiting offer, not sent.
   void end() {
     if (_disposed) return;
     _timer?.cancel();
     _timer = null;
+    _saveSent = false;
     final changed = _phase != AddProductSavePhase.idle || _canStopWaiting;
     _phase = AddProductSavePhase.idle;
     _canStopWaiting = false;

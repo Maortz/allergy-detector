@@ -189,6 +189,17 @@ class AddProductWizardState extends State<AddProductWizard> {
   static const String stoppedWaitingForPhotosMessage =
       'הפסקנו לחכות להעלאת התמונות, והמוצר עוד לא נשלח. הפרטים והתמונות נשארו כאן, ואפשר לנסות שוב.';
 
+  /// Step-4 banner when a request before the save (the brand lookup or
+  /// insert) passed its time limit (PR #741 review). The product was not
+  /// sent, so unlike [weakConnectionMessage] a retry applies any change.
+  static const String notSentTimeoutMessage =
+      'החיבור חלש ולא התקבלה תשובה מהשרת, והמוצר עוד לא נשלח. הפרטים והתמונות נשארו כאן, ואפשר לנסות שוב.';
+
+  /// Step-4 banner after the user stopped waiting before the save request
+  /// was sent (the brand lookup was still running, PR #741 review).
+  static const String stoppedWaitingNotSentMessage =
+      'הפסקנו לחכות לתשובה, והמוצר עוד לא נשלח. הפרטים והתמונות נשארו כאן, ואפשר לנסות שוב.';
+
   /// The picked photos, their uploaded paths and upload errors (#648).
   final ProductPhotoUploads _photos = ProductPhotoUploads();
   final ImagePicker _imagePicker = ImagePicker();
@@ -654,6 +665,8 @@ class AddProductWizardState extends State<AddProductWizard> {
         labelPhotoPath: _photos.uploadedPath(ProductPhotoSlot.label),
         // Same id on every attempt of this wizard (#703): a retry after a lost answer returns the product the first attempt saved.
         requestId: _save.requestId,
+        // Tells "הפסקת המתנה" whether the save may have reached the server.
+        onSaveSent: _save.saveSentReporter(),
       );
       await _save.run(AddProductSavePhase.saving, pendingSave);
 
@@ -684,8 +697,12 @@ class AddProductWizardState extends State<AddProductWizard> {
   /// frequent once the live `products` table is wired (duplicate barcode,
   /// connectivity drops). Falls back to a generic retry copy otherwise.
   String _friendlySubmitError(Object error) {
-    // A request passed its time limit (#703); the request id makes a retry safe.
-    if (error is TimeoutException) return weakConnectionMessage;
+    // The save was sent and passed its time limit (#703): it may have
+    // committed, and the request id makes a retry safe.
+    if (error is AddProductNoAnswerException) return weakConnectionMessage;
+    // A request before the save (brand lookup/insert) passed its time limit:
+    // nothing was saved (PR #741 review).
+    if (error is TimeoutException) return notSentTimeoutMessage;
     // The server refused the barcode (#679): BC001 invalid, BC002 in-store.
     if (error is PostgrestException) {
       final problem = BarcodeProblem.fromServerCode(error.code);
@@ -721,13 +738,16 @@ class AddProductWizardState extends State<AddProductWizard> {
   /// late answer is dropped ([AddProductSaveController.stopWaiting]) and the
   /// wizard unlocks with every input and photo; a retry sends the same
   /// request id and cannot save the product twice (nor change one the first
-  /// attempt saved, which [stoppedWaitingMessage] says). Stopped while the
-  /// photos upload, no save request was sent yet, so the banner says the
-  /// product was not sent ([stoppedWaitingForPhotosMessage]).
+  /// attempt saved, which [stoppedWaitingMessage] says). Stopped before the
+  /// save request was sent (while the photos upload, or during the brand
+  /// lookup), the banner says the product was not sent
+  /// ([stoppedWaitingForPhotosMessage], [stoppedWaitingNotSentMessage]).
   void _stopWaiting() {
-    // Read before stopWaiting(), which resets the phase to idle.
+    // Read before stopWaiting(), which resets the phase and saveSent.
     final message = switch (_save.phase) {
       AddProductSavePhase.uploadingPhotos => stoppedWaitingForPhotosMessage,
+      AddProductSavePhase.saving when !_save.saveSent =>
+        stoppedWaitingNotSentMessage,
       AddProductSavePhase.saving ||
       AddProductSavePhase.idle =>
         stoppedWaitingMessage,

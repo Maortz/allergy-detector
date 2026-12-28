@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../models/product.dart';
 import '../utils/gtin.dart';
@@ -21,6 +23,16 @@ class AddProductSessionException implements Exception {
 
   @override
   String toString() => 'AddProductSessionException: no session ($cause)';
+}
+
+/// Thrown by [ProductService.addProduct] when `add_product_with_allergens`
+/// was sent but did not answer within its time limit (#703, PR #741
+/// review): the product may have been saved. A plain [TimeoutException]
+/// from [ProductService.addProduct] comes from the brand lookup or insert,
+/// before the save was sent, so nothing was saved.
+class AddProductNoAnswerException extends TimeoutException {
+  AddProductNoAnswerException(Duration? duration)
+      : super('add_product_with_allergens sent, no answer in time', duration);
 }
 
 /// The key `brands_name_he_unique_idx` compares brand names by: `btrim`
@@ -121,9 +133,14 @@ class ProductService {
     String? imageUrl,
     String? labelPhotoPath,
     String? requestId,
+    void Function()? onSaveSent,
   }) async {
     // Every request below has a time limit (#703): a request past it throws
-    // a TimeoutException, and the request id makes a retry safe.
+    // a TimeoutException, and the request id makes a retry safe. Only the
+    // RPC's own timeout is an [AddProductNoAnswerException] (the product may
+    // be saved); [onSaveSent] runs right before the RPC is sent, so a caller
+    // that stops waiting knows whether the save may have reached the server
+    // (PR #741 review).
     //
     // Pre-flight the session (issue #175) before any write: the RPC below
     // attributes the queued review row to auth.uid() (#506), and the startup
@@ -159,7 +176,8 @@ class ProductService {
     // `pending_reviews` row whose contributor_id is the session's auth.uid()
     // and whose allergen_reports are these picks (#506). The RPC rejects a
     // call without a session (42501), hence the pre-flight above.
-    final rows = await _client.rpc(
+    onSaveSent?.call();
+    final Future<dynamic> pendingRows = _client.rpc(
       'add_product_with_allergens',
       params: {
         'p_name_he': nameHe,
@@ -176,7 +194,13 @@ class ProductService {
         // The wizard's request id (#703): a retry after a lost answer returns the product the first attempt saved.
         'p_request_id': requestId,
       },
-    ).timeout(_timeouts.request) as List<dynamic>;
+    );
+    final List<dynamic> rows;
+    try {
+      rows = await pendingRows.timeout(_timeouts.request) as List<dynamic>;
+    } on TimeoutException catch (e, st) {
+      Error.throwWithStackTrace(AddProductNoAnswerException(e.duration), st);
+    }
 
     final product = rows.first as Map<String, dynamic>;
 

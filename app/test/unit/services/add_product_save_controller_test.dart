@@ -84,6 +84,28 @@ void main() {
     save.end();
   });
 
+  test('saveSent is set by the current attempt only and cleared by end',
+      () {
+    final save = AddProductSaveController();
+    addTearDown(save.dispose);
+    final firstSent = save.saveSentReporter();
+    save.run(AddProductSavePhase.saving, Completer<void>().future).ignore();
+    expect(save.saveSent, isFalse, reason: 'the brand lookup comes first');
+
+    // Stopped during the brand lookup: the dropped attempt's late report does
+    // not mark the retry as sent (PR #741 review).
+    save.stopWaiting();
+    final retrySent = save.saveSentReporter();
+    save.run(AddProductSavePhase.saving, Completer<void>().future).ignore();
+    firstSent();
+    expect(save.saveSent, isFalse);
+
+    retrySent();
+    expect(save.saveSent, isTrue);
+    save.end();
+    expect(save.saveSent, isFalse);
+  });
+
   testWidgets('end cancels the stop offer; a result after dispose is dropped',
       (tester) async {
     final save = AddProductSaveController();

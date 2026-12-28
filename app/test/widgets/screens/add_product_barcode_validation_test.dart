@@ -44,6 +44,7 @@ class _FakeProductService extends ProductService {
     String? imageUrl,
     String? labelPhotoPath,
     String? requestId,
+    void Function()? onSaveSent,
   }) async {
     calls++;
     lastBarcode = barcode;

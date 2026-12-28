@@ -67,6 +67,7 @@ class _RecordingProductService extends ProductService {
     String? imageUrl,
     String? labelPhotoPath,
     String? requestId,
+    void Function()? onSaveSent,
   }) async {
     calls++;
     lastImageUrl = imageUrl;
