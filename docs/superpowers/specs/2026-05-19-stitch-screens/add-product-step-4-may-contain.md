@@ -193,6 +193,18 @@ The Stitch render shows only the submit button and a non-canonical nav bar — s
 | Back tapped | User taps "חזרה" | Navigates to step 3, preserving current step-4 selections |
 | Close tapped | User taps `✕` | Confirmation dialog ("לצאת מהוספת מוצר?") then dismisses wizard, discards all wizard state |
 | Scroll | Grid taller than viewport | Full page scroll; submit button/nav row remain at bottom (sticky, above system bar) |
+| Saving | "סיום ושליחה" tapped, the save runs | Spinner in the button; ✕, "חזרה" and system back disabled (#554); a blue status line (`AddProductSaveStatus`) under the grid: "מעלים את התמונות…" while the step-2 photos upload, then "שומרים את המוצר…" (#703) |
+| Saving takes long | 8 s after the save started | The status line adds "זה לוקח יותר זמן מהרגיל. אפשר להפסיק לחכות, והפרטים והתמונות יישארו כאן." and the "הפסקת המתנה" button (#703) |
+| Stopped waiting | User taps "הפסקת המתנה" | Wizard unlocked on step 4 with every input and photo; banner "הפסקנו לחכות לתשובה. ייתכן שהמוצר כבר נשמר, וניסיון חוזר לא ישמור אותו פעמיים. הפרטים והתמונות נשארו כאן."; a later answer is ignored (#703) |
+| No answer in time | A request passes its time limit | Banner "החיבור חלש ולא התקבלה תשובה מהשרת. הפרטים והתמונות נשארו כאן, ואפשר לנסות שוב בלי שהמוצר יישמר פעמיים."; a photo upload: the photo banner "החיבור חלש והעלאת התמונה לא הסתיימה בזמן, והמוצר עוד לא נשלח. אפשר לנסות שוב או לשלוח בלי התמונה." with "נסה שוב" / "שליחה בלי התמונה" (#703) |
+| Retry after a lost answer | "סיום ושליחה" again after a failed or stopped save | Same request id; if the first try was saved, the success screen opens and no second product is saved. Someone else's barcode still shows "מוצר עם הברקוד הזה כבר קיים" (#703) |
+
+#### Saving on a weak connection (#703)
+
+- **Time limits:** every request of the save has one: 15 s per request (brand lookup/insert, `add_product_with_allergens`, `product_photo_folder`; the session pre-flight keeps its own 15 s), and a photo upload 15 s + its size at 16 KiB/s, so a ~2 MB label photo still has about 2 minutes on a weak uplink (`SaveTimeouts`).
+- **Stop waiting:** after 8 s the user can stop waiting (`AddProductSaveController`). The request is not recalled; its answer is dropped, so it never opens the success screen over what the user is doing, also after the wizard closed.
+- **No second product:** the wizard makes one random request id and sends it with every attempt (`p_request_id`). The server claims it in `product_submissions` in the same transaction as the product; a later attempt with the same id returns that product. If the user changed the form between a saved-but-lost attempt and the retry, the first saved content is kept (the community check corrects it).
+- **Photos:** an uploaded photo keeps its path, so a retry uploads only what did not finish; a photo whose answer was lost is uploaded again (one unused object may stay in storage).
 
 ## 6. Data & controller contract
 
