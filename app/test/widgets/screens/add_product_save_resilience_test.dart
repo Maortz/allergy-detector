@@ -182,15 +182,20 @@ void main() {
     await tester.pump();
   }
 
-  /// Goes to the submit step. When #740 lands this goes to the summary
-  /// stage and ticks the confirmation instead.
+  /// Goes to the summary before sending (#687) and ticks the label
+  /// confirmation, so "סיום ושליחה" is enabled.
   Future<void> openSubmit(
     WidgetTester tester,
     AddProductWizardState state,
   ) async {
-    state.goToStepForTest(4);
+    state.goToStepForTest(AddProductWizardState.summaryStep);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
+    final confirm =
+        find.byKey(const ValueKey<String>(AppKeys.wizardConfirmLabel));
+    await tester.ensureVisible(confirm);
+    await tester.tap(confirm);
+    await tester.pump();
   }
 
   Future<void> tapSubmit(WidgetTester tester) async {
@@ -236,7 +241,7 @@ void main() {
         findsOneWidget,
       );
       expect(closeButton(tester).onPressed, isNotNull);
-      expect(find.text('שלב 4 מתוך 4'), findsOneWidget);
+      expect(find.text(AddProductWizardState.summarySubtitle), findsOneWidget);
 
       // The first attempt's answer arrives late: it opens nothing.
       service.held.single.complete(service.saved.values.single);
@@ -317,7 +322,7 @@ void main() {
         findsOneWidget,
       );
       expect(closeButton(tester).onPressed, isNotNull);
-      expect(find.text('שלב 4 מתוך 4'), findsOneWidget);
+      expect(find.text(AddProductWizardState.summarySubtitle), findsOneWidget);
 
       state.goToStepForTest(1);
       await tester.pump();
