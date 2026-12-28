@@ -1,3 +1,4 @@
+import 'package:app/core/app_keys.dart';
 import 'package:app/models/allergen.dart';
 import 'package:app/models/product.dart';
 import 'package:app/screens/add_product_screen.dart';
@@ -110,14 +111,21 @@ void main() {
     await tester.pump();
   }
 
-  Future<void> continueToStep4(WidgetTester tester) async {
-    for (var i = 0; i < 3; i++) {
+  // Step 1 → the summary (#687) with the label comparison confirmed.
+  Future<void> continueToSummary(WidgetTester tester) async {
+    for (var i = 0; i < 4; i++) {
       final next = find.widgetWithText(ElevatedButton, 'המשך');
       await tester.ensureVisible(next);
       await tester.pumpAndSettle();
       await tester.tap(next);
       await tester.pumpAndSettle();
     }
+    final confirm =
+        find.byKey(const ValueKey<String>(AppKeys.wizardConfirmLabel));
+    await tester.ensureVisible(confirm);
+    await tester.pumpAndSettle();
+    await tester.tap(confirm);
+    await tester.pumpAndSettle();
   }
 
   Future<void> tapSubmit(WidgetTester tester) async {
@@ -231,7 +239,7 @@ void main() {
     await tester.enterText(barcodeField, '042100005264');
     await tester.pump(const Duration(milliseconds: 600));
 
-    await continueToStep4(tester);
+    await continueToSummary(tester);
     await tapSubmit(tester);
     await tester.pumpAndSettle();
 
@@ -243,7 +251,7 @@ void main() {
     await tester.pumpWidget(host(service));
     await fillNameAndBrand(tester);
 
-    await continueToStep4(tester);
+    await continueToSummary(tester);
     await tapSubmit(tester);
     await tester.pumpAndSettle();
 
@@ -263,13 +271,13 @@ void main() {
       await tester.enterText(barcodeField, '7290000066318');
       await tester.pump(const Duration(milliseconds: 600));
 
-      await continueToStep4(tester);
+      await continueToSummary(tester);
       await tapSubmit(tester);
       await tester.pump();
       await tester.pump();
 
       expect(find.text(problem.message), findsOneWidget);
-      expect(find.text('שלב 4 מתוך 4'), findsOneWidget);
+      expect(find.text(AddProductWizardState.summarySubtitle), findsOneWidget);
     });
   }
 }

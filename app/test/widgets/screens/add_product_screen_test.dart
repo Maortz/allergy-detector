@@ -315,17 +315,25 @@ void main() {
       expect(state.mayContainAllergenIds, isNot(contains('id-milk')));
     });
 
-    testWidgets('S4-8 step 4 primary CTA is "סיום ושליחה" with a send icon',
-        (tester) async {
+    testWidgets('S4-8 step 4 continues with "המשך" + chevron_right (#687)', (tester) async {
       await tester.pumpWidget(wrapWizard(allergens: catalog));
       await advanceToStep4(tester);
+      final cta = find.widgetWithText(ElevatedButton, 'המשך');
+      expect(cta, findsOneWidget);
+      expect(find.descendant(of: cta, matching: find.byIcon(Icons.chevron_right)), findsOneWidget);
+      expect(find.text('סיום ושליחה'), findsNothing);
+    });
 
+    testWidgets('the summary submit is "סיום ושליחה" with a send icon (#687)', (tester) async {
+      await tester.pumpWidget(wrapWizard(allergens: catalog));
+      await advanceToStep4(tester);
+      final next = find.widgetWithText(ElevatedButton, 'המשך');
+      await tester.ensureVisible(next);
+      await tester.tap(next);
+      await tester.pump();
       final cta = find.widgetWithText(ElevatedButton, 'סיום ושליחה');
       expect(cta, findsOneWidget);
-      expect(
-        find.descendant(of: cta, matching: find.byIcon(Icons.send)),
-        findsOneWidget,
-      );
+      expect(find.descendant(of: cta, matching: find.byIcon(Icons.send)), findsOneWidget);
     });
 
     testWidgets('S4-9 step 4 footer has a "חזרה" button that returns to step 3',

@@ -9,6 +9,7 @@ import '../core/app_services.dart';
 import '../core/app_services_scope.dart';
 import '../models/add_product_origin.dart';
 import '../models/allergen.dart';
+import '../models/allergen_declaration.dart';
 import '../models/product.dart';
 import '../models/user_profile.dart';
 import '../services/duplicate_barcode_checker.dart';
@@ -19,6 +20,7 @@ import '../services/product_service.dart';
 import '../services/report_image_bytes.dart';
 import '../services/scanner_service.dart';
 import '../widgets/allergen_card.dart';
+import '../widgets/allergen_declaration_summary.dart';
 import '../widgets/allergen_categories.dart';
 import '../widgets/e2e_target.dart';
 import '../widgets/photo_upload_card.dart';
@@ -122,6 +124,25 @@ class AddProductWizard extends StatefulWidget {
 class AddProductWizardState extends State<AddProductWizard> {
   static const int _totalSteps = 4;
 
+  /// The summary before sending, after step 4 (#687). Not a numbered step:
+  /// the app-bar subtitle reads [summarySubtitle] and the progress bar stays
+  /// full.
+  static const int summaryStep = 5;
+
+  /// App-bar subtitle on the summary, instead of "שלב N מתוך 4" (#687).
+  static const String summarySubtitle = 'סיכום ואישור';
+
+  /// The summary's heading (#687).
+  static const String summaryHeading = 'האם הרשימה תואמת לתווית?';
+
+  /// The summary's intro under the heading (#687).
+  static const String summaryIntro =
+      'כך יישמר המוצר. השוו כל אלרגן לרשימת הרכיבים ולתיבת האלרגנים שעל האריזה.';
+
+  /// The summary's required label-comparison checkbox (#687).
+  static const String summaryConfirmLabel =
+      'השוויתי את הרשימה לתווית שעל האריזה, והיא נכונה';
+
   /// Tooltip / semantics label of the app-bar ✕ that exits the wizard (#473).
   static const String wizardCloseTooltip = 'יציאה מהוספת מוצר';
 
@@ -201,8 +222,13 @@ class AddProductWizardState extends State<AddProductWizard> {
   final _imageUrlController = TextEditingController();
   final _ingredientsUrlController = TextEditingController();
   String? _selectedBrand;
-  final Set<String> _selectedContains = {};
-  final Set<String> _selectedMayContain = {};
+  /// The step-3 / step-4 allergen marks, one per allergen (#687).
+  AllergenDeclaration _declaration = const AllergenDeclaration.empty();
+
+  /// The summary's "compared with the label" checkbox (#687). Cleared on
+  /// every step change, so a confirmation always belongs to the list on
+  /// screen.
+  bool _labelConfirmed = false;
 
   /// True once the user has tried to leave step 1 with invalid input. Inline
   /// validation errors (spec §7.6) stay hidden until then, so a pristine form
@@ -273,7 +299,7 @@ class AddProductWizardState extends State<AddProductWizard> {
 
   /// Jumps the wizard to [step] without walking the form (tests only).
   @visibleForTesting
-  void goToStepForTest(int step) => setState(() => _currentStep = step);
+  void goToStepForTest(int step) => _goToStep(step);
 
   /// Puts [photo] in [slot] as a pick would, without the platform picker
   /// (tests only). Nothing uploads until submit.
@@ -286,10 +312,10 @@ class AddProductWizardState extends State<AddProductWizard> {
   ProductPhotoUploads get photosForTest => _photos;
 
   @visibleForTesting
-  Set<String> get containsAllergenIds => Set.unmodifiable(_selectedContains);
+  Set<String> get containsAllergenIds => _declaration.contains;
 
   @visibleForTesting
-  Set<String> get mayContainAllergenIds => Set.unmodifiable(_selectedMayContain);
+  Set<String> get mayContainAllergenIds => _declaration.mayContain;
 
   @override
   void initState() {
@@ -502,9 +528,18 @@ class AddProductWizardState extends State<AddProductWizard> {
     );
   }
 
+  /// Moves to [step] (1..4 or [summaryStep]) and clears the summary's label
+  /// confirmation (#687), so it is always given for the list on screen.
+  void _goToStep(int step) {
+    setState(() {
+      _currentStep = step;
+      _labelConfirmed = false;
+    });
+  }
+
   void _nextStep() {
-    if (_currentStep < _totalSteps) {
-      setState(() => _currentStep++);
+    if (_currentStep < summaryStep) {
+      _goToStep(_currentStep + 1);
     }
   }
 
@@ -524,7 +559,7 @@ class AddProductWizardState extends State<AddProductWizard> {
 
   void _prevStep() {
     if (_currentStep > 1) {
-      setState(() => _currentStep--);
+      _goToStep(_currentStep - 1);
     }
   }
 
@@ -535,8 +570,7 @@ class AddProductWizardState extends State<AddProductWizard> {
       // An untouched pre-filled barcode (#643) is not the user's input.
       _barcodeController.text.trim() != (widget.initialBarcode ?? '').trim() ||
       _selectedBrand != null ||
-      _selectedContains.isNotEmpty ||
-      _selectedMayContain.isNotEmpty ||
+      !_declaration.isEmpty ||
       _photos.hasPhotos;
 
   /// Handles the system back gesture (issue #328; the app bar has no back
@@ -545,9 +579,9 @@ class AddProductWizardState extends State<AddProductWizard> {
   /// rather than tearing down the whole wizard route; on step 1 it exits the
   /// wizard, prompting for confirmation first if data would be lost.
   ///
-  /// Ignored while a step-4 submit is in flight (#554), like the disabled
-  /// footer "חזרה" and app-bar ✕: stepping back can't cancel the write, and
-  /// a failure's error banner is only built on step 4.
+  /// Ignored while a submit is in flight (#554), like the disabled footer
+  /// "חזרה" and app-bar ✕: stepping back can't cancel the write, and a
+  /// failure's error banner is only built on the summary (#687).
   Future<void> _onBackPressed() async {
     if (_isSubmitting) return;
     if (_currentStep > 1) {
@@ -571,6 +605,9 @@ class AddProductWizardState extends State<AddProductWizard> {
   }
 
   Future<void> _submit() async {
+    // Nothing is sent before the label comparison is confirmed; the button
+    // is disabled too (#687).
+    if (!_labelConfirmed) return;
     final name = _nameController.text.trim();
     if (name.isEmpty) {
       setState(() => _submitError = 'יש להזין שם מוצר (שלב 1)');
@@ -612,8 +649,8 @@ class AddProductWizardState extends State<AddProductWizard> {
         // Canonical (#679): a UPC-A is sent in its 13-digit form; an empty
         // barcode is null.
         barcode: Gtin.canonical(_barcodeController.text),
-        containAllergenIds: _selectedContains.toList(),
-        mayContainAllergenIds: _selectedMayContain.toList(),
+        containAllergenIds: _declaration.contains.toList(),
+        mayContainAllergenIds: _declaration.mayContain.toList(),
         imageUrl: _photos.uploadedPath(ProductPhotoSlot.front),
         labelPhotoPath: _photos.uploadedPath(ProductPhotoSlot.label),
       );
@@ -733,7 +770,9 @@ class AddProductWizardState extends State<AddProductWizard> {
                       .copyWith(color: colorScheme.onSurface),
                 ),
                 Text(
-                  'שלב $_currentStep מתוך $_totalSteps',
+                  _currentStep == summaryStep
+                      ? summarySubtitle
+                      : 'שלב $_currentStep מתוך $_totalSteps',
                   // Glossary #6B7280 grey: `outline` is the closest token.
                   style: AppTypography.labelSmRegular
                       .copyWith(color: colorScheme.outline),
@@ -757,7 +796,9 @@ class AddProductWizardState extends State<AddProductWizard> {
           child: Column(
             children: [
               _WizardProgress(
-                currentStep: _currentStep,
+                // The summary (#687) shows the full bar, like step 4.
+                currentStep:
+                    _currentStep > _totalSteps ? _totalSteps : _currentStep,
                 totalSteps: _totalSteps,
               ),
               Expanded(
@@ -787,6 +828,8 @@ class AddProductWizardState extends State<AddProductWizard> {
         return _buildStep3();
       case 4:
         return _buildStep4();
+      case summaryStep:
+        return _buildSummary();
       default:
         return _buildStep1();
     }
@@ -1270,7 +1313,7 @@ class AddProductWizardState extends State<AddProductWizard> {
         crossAxisSpacing: AppSpacing.sm,
         childAspectRatio: allergenTileAspectRatio(1.6, textScaleOf(context)),
         children: allergens.map((allergen) {
-          final isSelected = _selectedContains.contains(allergen.id);
+          final isSelected = _declaration.contains.contains(allergen.id);
           return E2ETarget(
             id: AppKeys.wizardContainsAllergen(allergen.id),
             child: AllergenCard(
@@ -1278,11 +1321,9 @@ class AddProductWizardState extends State<AddProductWizard> {
               isSelected: isSelected,
               onTap: () {
                 setState(() {
-                  if (isSelected) {
-                    _selectedContains.remove(allergen.id);
-                  } else {
-                    _selectedContains.add(allergen.id);
-                  }
+                  // Marking "contains" clears a step-4 "may contain" mark:
+                  // one group per allergen (#687).
+                  _declaration = _declaration.toggleContains(allergen.id);
                   _submitError = null;
                 });
               },
@@ -1294,9 +1335,8 @@ class AddProductWizardState extends State<AddProductWizard> {
   }
 
   // Step 4 — "May Contain". Spec: add-product-step-4-may-contain.md §7.9
-  // (covers S4-1..S4-6, S4-8, S4-9). S4-7/S4-10/S4-11 (amber note + submit
-  // wiring + loading state) are tracked separately in #13; this step's submit
-  // is intentionally a no-op until that PR lands.
+  // (covers S4-1..S4-6, S4-9). Step 4 does not send: "המשך" continues to the
+  // summary before sending (§7.10, #687), which holds the submit.
   Widget _buildStep4() {
     final colorScheme = Theme.of(context).colorScheme;
     if (widget.allergens.isEmpty) {
@@ -1339,6 +1379,107 @@ class AddProductWizardState extends State<AddProductWizard> {
             const SizedBox(height: AppSpacing.lg),
           ],
 
+        // S4-9 — two-button footer: "חזרה" outlined + "המשך" primary, which
+        // opens the summary before sending (#687).
+        Row(
+          children: [
+            Expanded(
+              child: E2ETarget(
+                id: AppKeys.wizardBack,
+                child: OutlinedButton(
+                  onPressed: _prevStep,
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size.fromHeight(48),
+                    side: BorderSide(color: colorScheme.primary, width: 1.5),
+                    foregroundColor: colorScheme.primary,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                  child: const Text('חזרה'),
+                ),
+              ),
+            ),
+            const SizedBox(width: AppSpacing.md),
+            Expanded(
+              child: E2ETarget(
+                id: AppKeys.wizardContinue,
+                child: ElevatedButton.icon(
+                  onPressed: _nextStep,
+                  style: ElevatedButton.styleFrom(
+                    minimumSize: const Size.fromHeight(48),
+                    backgroundColor: colorScheme.primary,
+                    foregroundColor: colorScheme.onPrimary,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                  icon: const Icon(Icons.chevron_right, size: 18),
+                  label: const Text('המשך'),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  /// The summary before sending (spec step-4 §7.10, #687): every catalog
+  /// allergen under "מכיל" / "עלול להכיל" / "לא מופיע בתווית", a required
+  /// label confirmation, and the submit with its loading / error / photo
+  /// banners. An empty catalog shows the catalog error and no submit, never
+  /// "contains none".
+  Widget _buildSummary() {
+    final colorScheme = Theme.of(context).colorScheme;
+    if (widget.allergens.isEmpty) return _buildEmptyCatalog();
+    final groups = groupAllergensByCategory(widget.allergens);
+    final ordered = [
+      for (final category in kAllergenCategoryOrder) ...?groups[category],
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          summaryHeading,
+          textAlign: TextAlign.right,
+          style: AppTypography.titleStrong.copyWith(
+            color: colorScheme.onSurface,
+          ),
+        ),
+        const SizedBox(height: AppSpacing.xs),
+        Text(
+          summaryIntro,
+          textAlign: TextAlign.right,
+          style: AppTypography.bodyXs.copyWith(
+            color: colorScheme.onSurfaceVariant,
+          ),
+        ),
+        const SizedBox(height: AppSpacing.lg),
+        AllergenDeclarationSummary(
+          declaration: _declaration,
+          catalog: ordered,
+          onEditContains: _isSubmitting ? null : () => _goToStep(3),
+          onEditMayContain: _isSubmitting ? null : () => _goToStep(4),
+        ),
+        const SizedBox(height: AppSpacing.md),
+        E2ETarget(
+          id: AppKeys.wizardConfirmLabel,
+          child: CheckboxListTile(
+            value: _labelConfirmed,
+            onChanged: _isSubmitting
+                ? null
+                : (value) => setState(() => _labelConfirmed = value ?? false),
+            controlAffinity: ListTileControlAffinity.leading,
+            contentPadding: EdgeInsets.zero,
+            title: Text(
+              summaryConfirmLabel,
+              style: AppTypography.bodyMd.copyWith(color: colorScheme.onSurface),
+            ),
+          ),
+        ),
+        const SizedBox(height: AppSpacing.md),
+
         if (_photoError case final photoError?) ...[
           _buildPhotoError(photoError),
           const SizedBox(height: AppSpacing.md),
@@ -1347,8 +1488,8 @@ class AddProductWizardState extends State<AddProductWizard> {
           const SizedBox(height: AppSpacing.md),
         ],
 
-        // S4-9 — two-button footer: "חזרה" outlined + "סיום ושליחה" primary.
-        // S4-8 — primary CTA "סיום ושליחה" + send icon. S4-11 — loading state.
+        // Footer: "חזרה" outlined (to step 4) + "סיום ושליחה" primary (S4-8)
+        // with the S4-11 loading state.
         Row(
           children: [
             Expanded(
@@ -1375,8 +1516,10 @@ class AddProductWizardState extends State<AddProductWizard> {
                 child: ElevatedButton.icon(
                   // S4-10/S4-11 — submit wiring (#13): persists the product and
                   // navigates to the success screen; shows a spinner while in
-                  // flight.
-                  onPressed: _isSubmitting ? null : _submit,
+                  // flight. Disabled until the label comparison is confirmed
+                  // (#687).
+                  onPressed:
+                      _isSubmitting || !_labelConfirmed ? null : _submit,
                   style: ElevatedButton.styleFrom(
                     minimumSize: const Size.fromHeight(48),
                     backgroundColor: colorScheme.primary,
@@ -1543,8 +1686,8 @@ class AddProductWizardState extends State<AddProductWizard> {
         crossAxisSpacing: AppSpacing.sm,
         childAspectRatio: allergenTileAspectRatio(1.6, textScaleOf(context)),
         children: allergens.map((allergen) {
-          final isLocked = _selectedContains.contains(allergen.id);
-          final isSelected = _selectedMayContain.contains(allergen.id);
+          final isLocked = _declaration.contains.contains(allergen.id);
+          final isSelected = _declaration.mayContain.contains(allergen.id);
           return E2ETarget(
             id: AppKeys.wizardMayContainAllergen(allergen.id),
             child: AllergenCard(
@@ -1555,11 +1698,8 @@ class AddProductWizardState extends State<AddProductWizard> {
                   ? null
                   : () {
                       setState(() {
-                        if (isSelected) {
-                          _selectedMayContain.remove(allergen.id);
-                        } else {
-                          _selectedMayContain.add(allergen.id);
-                        }
+                        _declaration =
+                            _declaration.toggleMayContain(allergen.id);
                       });
                     },
             ),
@@ -1573,7 +1713,8 @@ class AddProductWizardState extends State<AddProductWizard> {
 
 /// S4-1 / S4-2 — canonical wizard chrome: linear progress bar with the
 /// right-aligned "X% הושלם" label ("שלב N מתוך 4" is the app-bar subtitle since
-/// #473). Step 4 uses "הושלם" (singular) per spec.
+/// #473). Step 4 uses "הושלם" (singular) per spec; the summary before sending
+/// (#687) shows the full bar with "הושלם" too.
 class _WizardProgress extends StatelessWidget {
   final int currentStep;
   final int totalSteps;
