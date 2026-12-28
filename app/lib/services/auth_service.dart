@@ -70,8 +70,9 @@ enum AuthSessionState { authenticated, anonymous, signedOut }
 /// }
 /// ```
 ///
-/// [ensureSession] is idempotent (a no-op when a session exists) and clears its
-/// shared in-flight sign-in on failure, so this pre-flight naturally recovers
+/// [ensureSession] is idempotent (a no-op when a live session exists; an
+/// expired one is renewed first, #738) and clears its shared in-flight sign-in
+/// on failure, so this pre-flight naturally recovers
 /// from a failed startup bootstrap. If it still cannot establish a session it
 /// throws — let that propagate so the write is aborted and the caller can keep
 /// the item for retry rather than silently writing without a session.
@@ -211,8 +212,13 @@ class AuthService implements AccountAuth {
 
   /// Idempotently guarantees a session exists, signing in anonymously if not.
   ///
-  /// Safe to call unconditionally on startup: if a session is already restored
-  /// from local storage this is a no-op that resolves to the existing user.
+  /// Safe to call unconditionally on startup: a live session restored from
+  /// local storage resolves to its user with no request. An **expired** one
+  /// is renewed first, and when the server refuses the renewal
+  /// (`refresh_token_not_found`, e.g. a guest deleted by the daily clean-up,
+  /// #710) a new guest is signed in, so the first write after start-up does
+  /// not fail (#738). A renewal that fails without dropping the session
+  /// (offline) throws.
   ///
   /// On a fresh sign-in it resolves to the new (anonymous) user, or **throws**:
   /// a gotrue error when the provider/network fails, or [AuthSessionException]
@@ -233,11 +239,33 @@ class AuthService implements AccountAuth {
   /// after a failure, or after [signInAbandonAfter] if it never answers.
   Future<User> ensureSession() {
     final existing = _auth.currentSession;
-    if (existing != null) return Future.value(existing.user);
+    if (existing == null) return _joinSharedSignIn();
+    if (!existing.isExpired) return Future.value(existing.user);
+    return _renewOrSignIn();
+  }
 
+  /// Joins the shared anonymous sign-in on this auth client, or starts it,
+  /// and waits for it at most [signInTimeout] (#702).
+  Future<User> _joinSharedSignIn() {
     final auth = _auth;
     final signIn = _signInsInFlight[auth] ?? _startSharedSignIn(auth);
     return signIn.timeout(signInTimeout);
+  }
+
+  /// Renews the expired saved session (#738) through gotrue's shared refresh,
+  /// waiting at most [signInTimeout]. When the server refuses the renewal
+  /// gotrue drops the session, and this signs in the shared new guest, which
+  /// the next write did before #738 anyway. A failure that keeps the session
+  /// (offline, server error) is rethrown: the write fails and the account is
+  /// kept for the next try.
+  Future<User> _renewOrSignIn() async {
+    try {
+      final session = await _auth.getSession().timeout(signInTimeout);
+      if (session != null) return session.user;
+    } on AuthException {
+      if (_auth.currentSession != null) rethrow;
+    }
+    return _joinSharedSignIn();
   }
 
   /// Starts the anonymous sign-in on [auth] and shares it in
