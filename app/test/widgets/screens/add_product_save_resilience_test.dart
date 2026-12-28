@@ -296,6 +296,15 @@ void main() {
         expect(message, contains('ייתכן שהמוצר כבר נשמר'));
         expect(message, contains('לא יעדכן אותו בשינויים שתעשה עכשיו'));
       }
+      // Stopped during the photo upload, nothing was sent (PR #741 review).
+      expect(
+        AddProductWizardState.stoppedWaitingForPhotosMessage,
+        contains('המוצר עוד לא נשלח'),
+      );
+      expect(
+        AddProductWizardState.stoppedWaitingForPhotosMessage,
+        isNot(contains('ייתכן שהמוצר כבר נשמר')),
+      );
 
       final service = _ServerProductService([_Answer.timeout, _Answer.normal]);
       final state = await pumpWizard(tester, service);
@@ -381,9 +390,15 @@ void main() {
         await tester.pump(AddProductSaveController.defaultStopWaitingAfter);
         await tapStop(tester);
 
+        // No save request was sent yet, so the banner says the product was
+        // not sent, never that it may already be saved (PR #741 review).
+        expect(
+          find.text(AddProductWizardState.stoppedWaitingForPhotosMessage),
+          findsOneWidget,
+        );
         expect(
           find.text(AddProductWizardState.stoppedWaitingMessage),
-          findsOneWidget,
+          findsNothing,
         );
         expect(state.photosForTest.photo(ProductPhotoSlot.front), isNotNull);
         expect(state.photosForTest.photo(ProductPhotoSlot.label), isNotNull);

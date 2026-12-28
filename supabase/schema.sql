@@ -440,6 +440,12 @@ create table if not exists public.product_submissions (
   created_at timestamptz not null default now()
 );
 
+-- Both foreign keys cascade (account delete #654, product delete) and the table only grows: index each (PR #741 review).
+create index if not exists idx_product_submissions_contributor
+  on public.product_submissions (contributor_id);
+create index if not exists idx_product_submissions_product
+  on public.product_submissions (product_id);
+
 alter table public.product_submissions enable row level security;
 revoke all on table public.product_submissions from anon, authenticated;
 

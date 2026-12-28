@@ -182,6 +182,13 @@ class AddProductWizardState extends State<AddProductWizard> {
   static const String stoppedWaitingMessage =
       'הפסקנו לחכות לתשובה. ייתכן שהמוצר כבר נשמר: ניסיון חוזר לא ישמור אותו פעמיים, וגם לא יעדכן אותו בשינויים שתעשה עכשיו. הפרטים והתמונות נשארו כאן.';
 
+  /// Step-4 banner after the user stopped waiting while the photos were
+  /// still uploading (PR #741 review). No save request was sent in that
+  /// phase, so unlike [stoppedWaitingMessage] it says the product was not
+  /// sent, in the style of [photoTimeoutMessage].
+  static const String stoppedWaitingForPhotosMessage =
+      'הפסקנו לחכות להעלאת התמונות, והמוצר עוד לא נשלח. הפרטים והתמונות נשארו כאן, ואפשר לנסות שוב.';
+
   /// The picked photos, their uploaded paths and upload errors (#648).
   final ProductPhotoUploads _photos = ProductPhotoUploads();
   final ImagePicker _imagePicker = ImagePicker();
@@ -714,12 +721,21 @@ class AddProductWizardState extends State<AddProductWizard> {
   /// late answer is dropped ([AddProductSaveController.stopWaiting]) and the
   /// wizard unlocks with every input and photo; a retry sends the same
   /// request id and cannot save the product twice (nor change one the first
-  /// attempt saved, which [stoppedWaitingMessage] says).
+  /// attempt saved, which [stoppedWaitingMessage] says). Stopped while the
+  /// photos upload, no save request was sent yet, so the banner says the
+  /// product was not sent ([stoppedWaitingForPhotosMessage]).
   void _stopWaiting() {
+    // Read before stopWaiting(), which resets the phase to idle.
+    final message = switch (_save.phase) {
+      AddProductSavePhase.uploadingPhotos => stoppedWaitingForPhotosMessage,
+      AddProductSavePhase.saving ||
+      AddProductSavePhase.idle =>
+        stoppedWaitingMessage,
+    };
     _save.stopWaiting();
     setState(() {
       _isSubmitting = false;
-      _submitError = stoppedWaitingMessage;
+      _submitError = message;
     });
   }
 
