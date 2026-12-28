@@ -38,6 +38,11 @@ ProductService _serviceWith(_RecordingHttpClient httpClient) => ProductService(
 bool _isProducts(http.BaseRequest r) =>
     r.url.path.endsWith('/rest/v1/products');
 
+/// The catalog text search RPC (#701).
+const _searchRpcPath = '/rest/v1/rpc/search_products';
+
+bool _isSearch(http.BaseRequest r) => r.url.path.endsWith(_searchRpcPath);
+
 /// Paging needs a total order: `name_he` has ties, `id` is the primary key (#522).
 const _searchOrder = 'name_he.asc.nullslast,id.asc.nullslast';
 
@@ -128,45 +133,60 @@ void main() {
     });
   });
 
-  group('ProductService.searchProducts ordering (#514, #522)', () {
-    test('an empty query orders by name_he ascending, then id', () async {
+  group('ProductService.searchProducts (#514, #522, #701)', () {
+    test('an empty query asks the search function for every product, ordered '
+        'by name_he then id', () async {
       final httpClient = _RecordingHttpClient((_) => '[]');
 
       await _serviceWith(httpClient).searchProducts('');
 
-      final uri = httpClient.requests.single.url;
-      expect(uri.path, endsWith('/rest/v1/products'));
+      final request = httpClient.requests.single;
+      final uri = request.url;
+      expect(uri.path, endsWith(_searchRpcPath));
+      expect(request.method, 'POST');
+      expect(jsonDecode(request.body), {'p_query': ''});
       expect(uri.queryParameters['order'], _searchOrder);
-      expect(uri.queryParameters['is_archived'], 'eq.false');
+      expect(uri.queryParameters['select'], contains('brands(name_he)'));
+      // The function hides archived rows and does the matching.
+      expect(uri.queryParameters.containsKey('is_archived'), isFalse);
       expect(uri.queryParameters.containsKey('name_he'), isFalse);
     });
 
-    test('a whitespace-only query is treated as empty', () async {
+    test('a whitespace-only query is sent as empty', () async {
       final httpClient = _RecordingHttpClient((_) => '[]');
 
       await _serviceWith(httpClient).searchProducts('   ');
 
-      final uri = httpClient.requests.single.url;
-      expect(uri.queryParameters['order'], _searchOrder);
-      expect(uri.queryParameters.containsKey('name_he'), isFalse);
+      expect(jsonDecode(httpClient.requests.single.body), {'p_query': ''});
     });
 
-    test('a typed query orders by name_he ascending, then id, on every page',
+    test('a typed query sends the trimmed text and pages with a total order',
         () async {
       final httpClient = _RecordingHttpClient((_) => '[]');
 
-      await _serviceWith(httpClient).searchProducts('חלב', page: 1);
+      await _serviceWith(httpClient).searchProducts('  במבה אסם ', page: 1);
 
-      final uri = httpClient.requests.single.url;
+      final request = httpClient.requests.single;
+      final uri = request.url;
+      expect(jsonDecode(request.body), {'p_query': 'במבה אסם'});
       expect(uri.queryParameters['order'], _searchOrder);
-      expect(uri.queryParameters['is_archived'], 'eq.false');
-      expect(uri.queryParameters['name_he'], 'like.%חלב%');
       expect(uri.queryParameters['offset'], '20');
       expect(uri.queryParameters['limit'], '20');
     });
 
+    test('sends %, _ and \\ verbatim', () async {
+      final httpClient = _RecordingHttpClient((_) => '[]');
+
+      await _serviceWith(httpClient).searchProducts(r'50%_a\b');
+
+      expect(
+        jsonDecode(httpClient.requests.single.body),
+        {'p_query': r'50%_a\b'},
+      );
+    });
+
     test('keeps the server row order when attaching allergens', () async {
-      final httpClient = _RecordingHttpClient((req) => _isProducts(req)
+      final httpClient = _RecordingHttpClient((req) => _isSearch(req)
           ? jsonEncode([
               {'id': 'p1', 'name_he': 'סדרת בדיקה 01', 'brands': null},
               {'id': 'p2', 'name_he': 'סדרת בדיקה 02', 'brands': null},
@@ -193,6 +213,75 @@ void main() {
           ['סדרת בדיקה 01', 'סדרת בדיקה 02', 'סדרת בדיקה 12']);
       expect(results.first.allergens.single.allergenId, 'gluten');
       expect(results.last.allergens.single.allergenId, 'milk');
+    });
+  });
+
+  group('a typed barcode is looked up like a scan (#701)', () {
+    test('a known barcode returns its product without calling the search '
+        'function', () async {
+      final httpClient = _RecordingHttpClient((req) => _isProducts(req)
+          ? jsonEncode([
+              {
+                'id': 'p1',
+                'name_he': 'במבה',
+                'barcode': '7290000066318',
+                'is_archived': false,
+                'brands': null,
+              },
+            ])
+          : '[]');
+
+      final results =
+          await _serviceWith(httpClient).searchProducts('7290000066318');
+
+      expect(results.map((p) => p.id), ['p1']);
+      final first = httpClient.requests.first.url;
+      expect(first.path, endsWith('/rest/v1/products'));
+      expect(first.queryParameters['barcode'], 'eq.7290000066318');
+      expect(
+        httpClient.requests.where((r) => r.url.path.endsWith(_searchRpcPath)),
+        isEmpty,
+      );
+    });
+
+    test('a UPC-A is looked up in its 13-digit form', () async {
+      final httpClient = _RecordingHttpClient((_) => '[]');
+
+      await _serviceWith(httpClient).searchProducts('036000291452');
+
+      expect(
+        httpClient.requests.first.url.queryParameters['barcode'],
+        'eq.0036000291452',
+      );
+    });
+
+    test('an unknown barcode returns an empty list', () async {
+      final httpClient = _RecordingHttpClient((_) => '[]');
+
+      final results =
+          await _serviceWith(httpClient).searchProducts('7290000066318');
+
+      expect(results, isEmpty);
+    });
+
+    test('an in-store code sends no request', () async {
+      final httpClient = _RecordingHttpClient((_) => '[]');
+
+      final results =
+          await _serviceWith(httpClient).searchProducts('2000000000008');
+
+      expect(results, isEmpty);
+      expect(httpClient.requests, isEmpty);
+    });
+
+    test('later pages of a barcode are empty and send no request', () async {
+      final httpClient = _RecordingHttpClient((_) => '[]');
+
+      final results = await _serviceWith(httpClient)
+          .searchProducts('7290000066318', page: 1);
+
+      expect(results, isEmpty);
+      expect(httpClient.requests, isEmpty);
     });
   });
 

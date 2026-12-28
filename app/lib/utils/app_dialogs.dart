@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../core/app_keys.dart';
 import '../theme/app_colors.dart';
+import '../theme/app_spacing.dart';
 import '../theme/app_typography.dart';
 
 // `_dialogs.md` "Visual conventions (all dialogs)".
@@ -78,6 +80,108 @@ Future<bool> showBrandDeleteDialog(BuildContext context) async {
     ),
   );
   return result ?? false;
+}
+
+/// D-4 body: what account deletion deletes and what stays (#654).
+const deleteAccountBody =
+    'החשבון, כתובת המייל, הפרופיל בשרת, המועדפים והביקורות האישיות יימחקו '
+    'לצמיתות. מוצרים, תיקונים ותמונות ששלחת יישארו במאגר בלי קישור אליך. '
+    'פרופיל האלרגיות במכשיר נשמר, אלא אם מסמנים למטה.';
+
+/// D-4 checkbox label: also clear the allergen profile on this device.
+const deleteAccountClearProfileLabel = 'למחוק גם את פרופיל האלרגיות מהמכשיר';
+
+/// What the user chose in D-4: null when cancelled.
+typedef DeleteAccountChoice = ({bool clearLocalProfile});
+
+/// D-4 · account deletion confirmation (#654, settings-profile §4.6).
+/// Resolves to the choice on "מחיקת החשבון", or null when cancelled. The
+/// checkbox starts unchecked: the device's allergen profile stays unless the
+/// user ticks it.
+Future<DeleteAccountChoice?> showDeleteAccountDialog(BuildContext context) =>
+    showDialog<DeleteAccountChoice>(
+      context: context,
+      barrierDismissible: true,
+      builder: (_) => const _DeleteAccountDialog(),
+    );
+
+/// D-4 layout: the shared conventions of [_ConfirmDialog] plus the
+/// "clear the profile on this device" checkbox.
+class _DeleteAccountDialog extends StatefulWidget {
+  const _DeleteAccountDialog();
+
+  @override
+  State<_DeleteAccountDialog> createState() => _DeleteAccountDialogState();
+}
+
+class _DeleteAccountDialogState extends State<_DeleteAccountDialog> {
+  bool _clearLocalProfile = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: AlertDialog(
+        shape: _shape,
+        backgroundColor: _ConfirmDialog._surfaceOf(scheme),
+        titlePadding: _titlePadding,
+        contentPadding: _contentPadding,
+        actionsPadding: _actionsPadding,
+        actionsAlignment: MainAxisAlignment.start,
+        title: Text(
+          'למחוק את החשבון?',
+          style: AppTypography.titleSm.copyWith(color: scheme.onSurface),
+        ),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                deleteAccountBody,
+                style: AppTypography.bodySm.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              CheckboxListTile(
+                key: const ValueKey<String>(AppKeys.deleteAccountClearProfile),
+                value: _clearLocalProfile,
+                onChanged: (v) => setState(() => _clearLocalProfile = v ?? false),
+                controlAffinity: ListTileControlAffinity.leading,
+                contentPadding: EdgeInsets.zero,
+                title: Text(
+                  deleteAccountClearProfileLabel,
+                  style: AppTypography.bodySm.copyWith(color: scheme.onSurface),
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            style: TextButton.styleFrom(
+              foregroundColor: scheme.onSurfaceVariant,
+            ),
+            onPressed: () => Navigator.pop(context),
+            child: const Text('ביטול'),
+          ),
+          TextButton(
+            key: const ValueKey<String>(AppKeys.deleteAccountConfirm),
+            style: TextButton.styleFrom(
+              foregroundColor: context.colors.avoidText,
+            ),
+            onPressed: () => Navigator.pop<DeleteAccountChoice>(
+              context,
+              (clearLocalProfile: _clearLocalProfile),
+            ),
+            child: const Text('מחיקת החשבון'),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 /// The shared D-1/D-2/D-3 layout (`_dialogs.md`, #482): `titleSm` title in

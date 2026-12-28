@@ -133,6 +133,31 @@ abstract final class SuiteBShots {
     screen: 'product-details-safe',
     description: 'Unverified product: grey "לא נבדק", no checked allergens',
   );
+  static const src17Brand = E2eShot(
+    id: 'SRC-17-brand',
+    screen: 'active-search-results',
+    description: 'Brand name lists its products (#701)',
+  );
+  static const src17NameAndBrand = E2eShot(
+    id: 'SRC-17-name-and-brand',
+    screen: 'active-search-results',
+    description: 'Name word + brand word, any order (#701)',
+  );
+  static const src17LowerCase = E2eShot(
+    id: 'SRC-17-lower-case',
+    screen: 'active-search-results',
+    description: 'Lower-case Latin brand (#701)',
+  );
+  static const src18Barcode = E2eShot(
+    id: 'SRC-18-barcode',
+    screen: 'active-search-results',
+    description: 'Typed barcode lists its product (#701)',
+  );
+  static const src18Unknown = E2eShot(
+    id: 'SRC-18-unknown-barcode',
+    screen: 'active-search-results',
+    description: 'Typed unknown barcode offers to add it (#701)',
+  );
   static const scn01Recent = E2eShot(
     id: 'SCN-01-recent',
     screen: 'search-scan',
@@ -202,6 +227,11 @@ abstract final class SuiteBShots {
     src15Error,
     src15Recovered,
     src16Unchecked,
+    src17Brand,
+    src17NameAndBrand,
+    src17LowerCase,
+    src18Barcode,
+    src18Unknown,
     scn01Recent,
     scn01DetailsAvoid,
     scn01RecentAvoid,

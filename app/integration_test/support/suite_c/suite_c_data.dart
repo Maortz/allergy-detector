@@ -12,6 +12,13 @@ abstract final class SuiteCData {
 
   static const String add01Barcode = '9520428700012';
   static const String add02Barcode = '9520428700029';
+
+  /// What ADD-02 types into the step-1 barcode field: [add02Barcode] with
+  /// letters and a dash mixed in. The field keeps digits only, so it must
+  /// show exactly [add02Barcode]. The manifest test pins this, so changing
+  /// [add02Barcode] without this fails on the host (#729).
+  static const String add02TypedBarcode = '95a204b28-7c00029';
+
   static const String add03Barcode = '9520428700036';
   static const String add04Barcode = '9520428700043';
   static const String myr01Barcode = '9520428700050';

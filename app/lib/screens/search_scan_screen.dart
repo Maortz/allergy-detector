@@ -94,6 +94,11 @@ class SearchScanScreen extends StatefulWidget {
   static const String savedDataNotice =
       'מצב לא מקוון - מוצג מידע שמור שייתכן שאינו עדכני';
 
+  /// Extra line on the camera-denied card: the barcode can still be typed in
+  /// the search field (#701, search-scan.md §5).
+  static const String typeBarcodeHint =
+      'אפשר גם להקליד את מספר הברקוד בשדה החיפוש.';
+
   const SearchScanScreen({
     super.key,
     required this.userProfile,
@@ -259,6 +264,9 @@ class SearchScanScreenState extends State<SearchScanScreen>
     });
   }
 
+  /// Opens the search overlay. It shares this screen's [ProductService] and
+  /// `onAddProduct`: a typed unknown barcode opens the same wizard as the
+  /// scan's not-found sheet (#701).
   void _openSearch() {
     Navigator.push(
       context,
@@ -267,6 +275,8 @@ class SearchScanScreenState extends State<SearchScanScreen>
           userProfile: widget.userProfile,
           allergens: widget.allergens,
           onProfileUpdated: widget.onProfileUpdated ?? (_) {},
+          productService: widget.productService,
+          onAddProduct: widget.onAddProduct,
         ),
       ),
     );
@@ -422,7 +432,7 @@ class SearchScanScreenState extends State<SearchScanScreen>
     return E2ETarget(
       id: AppKeys.scanSearchEntry,
       child: SearchInput(
-        hintText: 'חפש מוצר או מרכיב...',
+        hintText: SearchInput.productSearchHint,
         readOnly: true,
         onTap: _openSearch,
       ),
@@ -686,6 +696,14 @@ class SearchScanScreenState extends State<SearchScanScreen>
           const SizedBox(height: AppSpacing.sm),
           Text(
             'כדי לסרוק ברקודים יש לאפשר גישה למצלמה בהגדרות המכשיר.',
+            style: AppTypography.bodyMd.copyWith(
+              color: colorScheme.onSurfaceVariant,
+            ),
+            textAlign: TextAlign.center,
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          Text(
+            SearchScanScreen.typeBarcodeHint,
             style: AppTypography.bodyMd.copyWith(
               color: colorScheme.onSurfaceVariant,
             ),

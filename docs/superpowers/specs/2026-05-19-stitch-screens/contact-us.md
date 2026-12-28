@@ -6,11 +6,13 @@ Maps to: app/lib/screens/contact_screen.dart
 
 ## 1. Purpose & context
 
-The Contact Us screen gives users a single destination to reach the SafeScan support team — by email, phone, or an in-app message form. It is reached from the **navigation drawer** (`nav-drawer-user`), not from the bottom nav bar. There is no authentication requirement; any visitor can send a message.
+The Contact Us screen gives users one working way to reach the team: their own mail app. It is opened as a bottom sheet from the help center's "פנה אלינו" entry and from Settings. There is no authentication requirement. The app has no server that receives messages (#707), so the form only prepares a mail: the user sends it from the mail app, and the app never says that a message was sent.
 
 Goals:
-- Surface direct contact details (email, phone, operating hours) without requiring the user to open a form.
-- Provide an in-app message form as a low-friction alternative to composing an external email.
+- Show the one support address, `kContactEmail` in `app/lib/services/contact_mail.dart` (a placeholder until the maintainer gives the real address on #634).
+- Let the user choose a subject and write a message, then open their mail app with the address, subject and message filled in.
+- When no mail app opens, say so in Hebrew and let the user copy the address; keep what they typed.
+- Send product mistakes to "דווח על טעות" on the product page, which stores the report (#509).
 - Maintain the app's Medical-Blue Clinical Clarity RTL aesthetic and Hebrew-first copy.
 
 Screen height is taller than a single viewport (Stitch canvas: 2954 px @ 780 px wide), so the body scrolls.
@@ -26,18 +28,16 @@ Scaffold
 ├── AppBar (Detail bar variant)           — see _components-glossary.md#app-bar
 ├── Scrollable body (SingleChildScrollView)
 │   ├── Hero intro card
+│   ├── Product-mistake note (§4.5)
 │   ├── Contact methods section
-│   │     ├── Contact method row — Email
-│   │     ├── Contact method row — Phone
-│   │     └── Contact method row — Hours
+│   │     └── Contact method row — Email
 │   ├── Divider / vertical gap
 │   └── Message form section
-│         ├── Section heading
-│         ├── TextField — Full name
-│         ├── TextField — Email
 │         ├── DropdownButtonFormField — Subject
 │         ├── TextField (multiline) — Message
-│         └── PrimaryButton — "שלח הודעה"
+│         ├── Mail-app note (§4.4)
+│         ├── PrimaryButton — "פתח באפליקציית הדוא"ל"
+│         └── Mail-unavailable card (§5.6, only after a failed open)
 └── NavigationBar                         — see _components-glossary.md#bottom-nav
 ```
 
@@ -54,7 +54,7 @@ Full-width card below the app bar.
 
 ### 2.2 Contact methods section
 
-Heading "פרטי יצירת קשר" (or implied by grouping) above three rows. Each row is a horizontal card:
+Heading "פרטי יצירת קשר" (or implied by grouping) above one row. Each row is a horizontal card:
 - Background: `#FFFFFF`, corner radius 12 pt, padding 14 pt horizontal / 12 pt vertical.
 - `BoxShadow`: `0 1 3 0 rgba(0,0,0,0.08)` (subtle elevation).
 - Rows are separated by an 8 pt gap (not a full divider).
@@ -75,12 +75,12 @@ Section heading above a white card containing all fields:
 | 1 | AppBar | Detail bar — screen title "צור קשר", no back arrow (accessed from drawer, not a push route); hamburger `menu` icon on RTL-left | see _components-glossary.md#app-bar |
 | 2 | NavigationBar | Canonical 4-tab bar; no tab is "active" in drawer-origin context (or "בית" may stay active as default) | see _components-glossary.md#bottom-nav |
 | 3 | Hero intro card | Screen-specific card (§4.1) | — |
-| 4 | ContactMethodRow × 3 | Email / Phone / Hours (§4.2) | — |
-| 5 | TextField — Full name | Single-line, Hebrew placeholder | §4.3 |
-| 6 | TextField — Email | Single-line, keyboard type email | §4.3 |
+| 4 | ContactMethodRow × 1 | Email only (§4.2); the phone and hours rows were removed (#707) | — |
 | 7 | DropdownButtonFormField — Subject | 4 options (§4.3) | §4.3 |
 | 8 | TextField — Message | Multiline (minLines 4), Hebrew placeholder | §4.3 |
-| 9 | PrimaryButton — Send | Standard `#00478D` fill, label "שלח הודעה" | see _components-glossary.md#primary-button |
+| 9 | PrimaryButton — Send | Standard `#00478D` fill, label "פתח באפליקציית הדוא"ל" | see _components-glossary.md#primary-button |
+| 10 | Product-mistake note | §4.5 | — |
+| 11 | Mail-unavailable card | §5.6 | — |
 
 No `status-pill`, `allergen-chip`, or `wizard-chrome` appear on this screen.
 
@@ -106,7 +106,7 @@ No `status-pill`, `allergen-chip`, or `wizard-chrome` appear on this screen.
 
 ### 4.2 ContactMethodRow
 
-Three rows, same structure, different icon/label/value:
+One row:
 
 ```
 ╔══════════════════════════════════════════╗
@@ -123,11 +123,9 @@ Alternatively the label sits above the value in a Column, with the icon to the r
 
 | Row | Icon | Label | Value |
 |---|---|---|---|
-| Email | `email` | **"דואר אלקטרוני"** | `support@allergycare.co.il` |
-| Phone | `phone` | **"מוקד טלפוני"** | `03-1234567` |
-| Hours | `schedule` | **"שעות פעילות"** | **"א'-ה' | 09:00-17:00"** |
+| Email | `email` | **"דואר אלקטרוני"** | `kContactEmail` (currently the placeholder `support@allergycare.co.il`, #634) |
 
-The email value should be a `mailto:` tappable link (`InkWell` → `url_launcher`). The phone value should be a `tel:` tappable link. Hours row is read-only.
+The email row opens the mail app with a bare `mailto:` link (§5.7). The phone and opening-hours rows of the Stitch art are not shown: the number and hours were placeholders (#707).
 
 Tappable rows get `InkWell` with `borderRadius: BorderRadius.circular(12)` and a subtle highlight on tap.
 
@@ -141,10 +139,8 @@ All text fields use the shared `InputDecoration` style:
 
 | Field | Type | Placeholder (Hebrew) | Validation |
 |---|---|---|---|
-| שם מלא | `TextFormField` single-line | **"שם מלא"** | Required; non-empty |
-| דואר אלקטרוני | `TextFormField` `keyboardType: email` | **"דואר אלקטרוני"** | Required; valid email format |
 | נושא | `DropdownButtonFormField` | **"בחר נושא"** | Required; one of four options |
-| הודעה | `TextFormField` `minLines: 4, maxLines: 8` | **"הודעה"** | Required; non-empty |
+| הודעה | `TextFormField` `minLines: 4, maxLines: 8` | **"הודעה"** | Required; not only spaces |
 
 **Subject dropdown options** (exact Hebrew, in display order):
 1. "תמיכה טכנית"
@@ -158,12 +154,17 @@ The dropdown uses the same `OutlineInputBorder` decoration as the text fields.
 
 see _components-glossary.md#primary-button (Standard variant).
 
-- Label: **"שלח הודעה"**
+- Label: **"פתח באפליקציית הדוא"ל"**
 - Width: full-width within 16 pt horizontal margins.
 - Height: 48 pt, `BorderRadius.circular(12)`.
 - Leading icon: `send` (optional, mirrored for RTL), or no icon.
-- Disabled state: when any required field is empty or the form has not been touched.
-- Loading state: `CircularProgressIndicator(color: Colors.white, strokeWidth: 2)` replaces label text while the submit request is in flight.
+- Disabled while the platform answers the open request; no spinner.
+
+Above the button, the note **"ההודעה תיפתח באפליקציית הדוא"ל שלכם, ותישלח רק כשתלחצו שם על שליחה."** (Inter Regular 12-13 pt, `onSurfaceVariant`).
+
+### 4.5 Product-mistake note
+
+Between the hero card and the contact methods: a card (`surfaceContainerLowest`, radius 12, `outlineVariant` border, padding 16 pt) with an `info_outline` icon (24 pt, primary) and the copy **"טעות בפרטי מוצר? דווחו עליה בדף המוצר, בכפתור "דווח על טעות". כך הדיווח נשמר אצלנו יחד עם פרטי המוצר."**
 
 ---
 
@@ -182,44 +183,28 @@ Tapping a `TextFormField` raises the keyboard (mobile) or activates caret (web).
 
 ### 5.3 Inline validation (on submit or on-leave)
 
-If a required field is empty or email is malformed:
+If a required field is empty (or the message is only spaces):
 - Border: `#DC2626` (1 pt).
 - Error text below field: Inter Regular 12 pt, `#DC2626`.
 - Copy examples:
-  - שם מלא: **"נא למלא שם מלא"**
-  - דואר אלקטרוני: **"נא להזין כתובת דוא"ל תקינה"**
   - נושא: **"נא לבחור נושא"**
   - הודעה: **"נא לכתוב הודעה"**
 
-### 5.4 Loading / submitting
+### 5.4 Opening the mail app
 
-After the user taps "שלח הודעה" with all fields valid:
-- Button enters Loading state (spinner replaces label, button remains full-width, non-tappable).
-- Form fields become `enabled: false` (visually dimmed, `#F3F4F6` background).
-- A `CircularProgressIndicator` or loading overlay is optional — the button state alone is sufficient for perceived responsiveness.
+With valid fields, the app builds `mailto:<address>?subject=<subject>&body=<message>` (percent-encoded, spaces as `%20`, message trimmed) and asks the platform to open it directly, without first asking whether it can (on Android 11+ that check needs a `<queries>` manifest entry and answered false, #707). The form and the typed text stay; nothing says the message was sent.
 
-### 5.5 Success state
+### 5.5 Success state — removed (#707)
 
-On successful submission the screen shows a **success message** replacing or overlaying the form:
-- A centered `Icon(Icons.check_circle, size: 64, color: #16A34A)`.
-- Heading: Inter SemiBold 18 pt, `#1F2937` — **"ההודעה נשלחה בהצלחה!"**
-- Body: Inter Regular 14 pt, `#6B7280` — **"נחזור אליכם בהקדם האפשרי."**
-- A "חזרה לדף הבית" text button or `PrimaryButton` navigating back (pop to home).
+The app cannot know whether the user sent the mail, so there is no success state. The Stitch success art (`e2e5fe4d593948bf8083412afe865a2c`) is not followed, on purpose.
 
-Implementation choice: replace form `Column` with success `Column` in place (no push navigation), or use a `showDialog`/`SnackBar`. The in-place replacement is the Stitch intent.
+### 5.6 Mail app unavailable
 
-### 5.6 Error / network failure state
+When the platform reports that nothing opened (it answers false or throws), a card (`errorContainer` / `onErrorContainer`, radius 12) appears below the button and scrolls into view: title **"לא הצלחנו לפתוח אפליקציית דוא"ל"**, body **"אפשר להעתיק את הכתובת ולשלוח לנו את ההודעה מכל תיבת דוא"ל. מה שכתבתם נשאר בטופס."**, the address as selectable LTR text, and a **"העתק כתובת"** button that copies it and shows the success toast **"הכתובת הועתקה"** (on a clipboard error, the error toast **"לא הצלחנו להעתיק. אפשר לסמן את הכתובת ולהעתיק אותה."**). The subject and message stay. The card goes away after a later open succeeds. On the web the browser always reports success, so the card does not appear there.
 
-If the backend returns an error:
-- Button exits Loading state, label restored.
-- `SnackBar` (bottom): **"שליחת ההודעה נכשלה. אנא נסה שנית."** with a "נסה שנית" action.
-- Form fields re-enabled; values preserved.
+### 5.7 Email row tap (ContactMethodRow)
 
-### 5.7 Email / phone taps (ContactMethodRow)
-
-- Email row tap → `url_launcher` opens `mailto:support@allergycare.co.il`.
-- Phone row tap → `url_launcher` opens `tel:03-1234567`.
-- Hours row: no tap action; `InkWell` not applied.
+Email row tap → opens a bare `mailto:<address>` the same way (§5.4); on failure the §5.6 card appears. There are no phone or hours rows.
 
 ---
 
@@ -231,13 +216,11 @@ If the backend returns an error:
 class ContactScreenState extends State<ContactScreen> {
   final _formKey = GlobalKey<FormState>();
 
-  final _nameController    = TextEditingController();
-  final _emailController   = TextEditingController();
   final _messageController = TextEditingController();
 
-  String? _selectedSubject;   // one of the four Hebrew option strings
-  bool _isSubmitting = false;
-  bool _submitted    = false; // true → show success state
+  String? _selectedSubject;      // one of the four Hebrew option strings
+  bool _opening = false;         // the platform is answering an open request
+  bool _mailUnavailable = false; // true → show the §5.6 card
 }
 ```
 
@@ -254,61 +237,15 @@ const List<String> kContactSubjects = [
 
 ### 6.3 Submit handler
 
-```dart
-Future<void> _submit() async {
-  if (!_formKey.currentState!.validate()) return;
-  setState(() => _isSubmitting = true);
-  try {
-    // POST to Supabase edge function or direct email service
-    await ContactService.send(
-      name:    _nameController.text.trim(),
-      email:   _emailController.text.trim(),
-      subject: _selectedSubject!,
-      message: _messageController.text.trim(),
-    );
-    setState(() { _isSubmitting = false; _submitted = true; });
-  } catch (e) {
-    setState(() => _isSubmitting = false);
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('שליחת ההודעה נכשלה. אנא נסה שנית.')),
-    );
-  }
-}
-```
+Validate, then `openContactMail(buildContactMailUri(subject: _selectedSubject!, body: _messageController.text.trim()))`; `_mailUnavailable = !opened`; nothing is logged.
 
-### 6.4 ContactService
+### 6.4 Mail helpers
 
-A new thin service class, `app/lib/services/contact_service.dart`, following the existing pattern (receives no `SupabaseClient` if contacting an external email relay, or receives one if posting to a Supabase function).
-
-```dart
-class ContactService {
-  static Future<void> send({
-    required String name,
-    required String email,
-    required String subject,
-    required String message,
-  }) async {
-    // Implementation TBD: Supabase Edge Function, EmailJS, or similar.
-    // Throws on network/server error.
-  }
-}
-```
+No `ContactService`. `app/lib/services/contact_mail.dart` holds `kContactEmail`, `buildContactMailUri({String? subject, String? body})` and `openContactMail(Uri) → Future<bool>` (false when the platform answers false, throws `PlatformException` or has no plugin).
 
 ### 6.5 External URL launching
 
-Uses `url_launcher` package (already a dependency in the Flutter app):
-
-```dart
-Future<void> _launchEmail() async {
-  final uri = Uri(scheme: 'mailto', path: 'support@allergycare.co.il');
-  if (await canLaunchUrl(uri)) launchUrl(uri);
-}
-
-Future<void> _launchPhone() async {
-  final uri = Uri(scheme: 'tel', path: '031234567');
-  if (await canLaunchUrl(uri)) launchUrl(uri);
-}
-```
+Both the row and the form use `openContactMail`; `canLaunchUrl` is never called (a host test greps `lib/` for it).
 
 ### 6.6 Navigation
 
@@ -328,17 +265,11 @@ on the RTL-trailing side. Drop the hamburger; use `AppBar` with
 **Delta:** The bottom nav is present in the Stitch HTML (canonical 4-tab set, consistent with DD-2/DD-4). When Contact Us is reached from the drawer, no bottom tab strictly "owns" this screen. The app should leave the previously active tab highlighted (e.g. "בית" if launched from home).
 **No new decision needed** — this is an implementation detail consistent with the canonical bottom nav (see _components-glossary.md#bottom-nav).
 
-### 7.3 Submit endpoint — resolved (defer; UI-only MVP)
-No backend wiring in MVP. The "שלח הודעה" button validates the form locally
-and on success shows a `SnackBar`: "בקרוב — שליחת הודעות תתאפשר בעדכון הבא".
-Form state remains so the user can edit and re-submit. The success state in
-§5.5 is not implemented in MVP; the form stays visible after the toast.
-Direct contact via the email/phone `mailto:`/`tel:` rows remains functional.
+### 7.3 Submit endpoint — resolved by #707
+No backend; the form opens the user's mail app (§5.4). This replaces both the
+earlier "בקרוב" toast and the §5.5 success state, which contradicted each other.
 
-### 7.4 Success state — resolved (deferred)
-MVP renders no success state — see §7.3. When the backend wiring lands in a
-future iteration, restore the §5.5 success-state behaviour (in-place form
-replacement with check + heading + body).
+### 7.4 Success state — removed by #707 (§5.5).
 
 ### 7.5 Bottom nav tab set observed in HTML
 

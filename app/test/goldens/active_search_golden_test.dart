@@ -6,6 +6,7 @@ import 'dart:io';
 import 'package:app/core/app_keys.dart';
 import 'package:app/models/product.dart';
 import 'package:app/screens/search_screen.dart';
+import 'package:app/utils/search_query.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -46,6 +47,7 @@ void main() {
           find.byKey(const ValueKey<String>(AppKeys.searchField)),
           'חטיף',
         );
+        await t.pump(searchDebounce);
         FocusManager.instance.primaryFocus?.unfocus();
         await settleGolden(t);
       },
@@ -65,6 +67,7 @@ void main() {
           find.byKey(const ValueKey<String>(AppKeys.searchField)),
           'קרקר כוסמין',
         );
+        await t.pump(searchDebounce);
         FocusManager.instance.primaryFocus?.unfocus();
         await settleGolden(t);
       },

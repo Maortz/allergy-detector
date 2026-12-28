@@ -1,6 +1,8 @@
 // Runs one command of the admin moderation CLI, scripts/moderate.dart
 // (issue #656): the PostgREST RPC request, the formatting of the result or
 // of the open-work list, and the failure for a refused request.
+// #720: merge also prints the allergens that differ and the corrections it
+// moves.
 //
 // Pure apart from the injected [SendRequest], so it is unit tested with a
 // fake backend in `test/tool/moderation_runner_test.dart`. The real
@@ -158,6 +160,21 @@ String _text(Object? value) => switch (value) {
 
 bool _same(Object? a, Object? b) => jsonEncode(a) == jsonEncode(b);
 
+/// A merge's `allergen_differences` (#720): one line per allergen where the
+/// duplicate and the kept product differ. None for other commands.
+List<String> _allergenLines(Map<String, Object?> result) =>
+    switch (result['allergen_differences']) {
+      List(isEmpty: true) => const ['  allergens: the same on both products'],
+      final List differences => [
+          '  allergens that differ (duplicate, kept -> kept after the merge):',
+          for (final entry in differences)
+            if (entry is Map)
+              '    ${_text(entry['allergen'])}: ${_text(entry['source'])}, '
+                  '${_text(entry['target'])} -> ${_text(entry['target_after'])}',
+        ],
+      _ => const [],
+    };
+
 /// The lines that describe the [result] of [action].
 List<String> describeActionResult(
   ModerationAction action,
@@ -189,6 +206,10 @@ List<String> describeActionResult(
       '  favorites moved: ${result['favorites_moved']}',
     if (result.containsKey('revisions_superseded'))
       '  pending revisions closed: ${result['revisions_superseded']}',
+    ..._allergenLines(result),
+    if (result.containsKey('corrections_moved'))
+      '  allergen corrections moved to the kept product: '
+          '${result['corrections_moved']}',
     if (added is List && added.isNotEmpty)
       '  added as contains: ${added.map(_text).join(', ')}',
     if (result['recheck'] == true)

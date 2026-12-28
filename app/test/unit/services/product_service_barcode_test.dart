@@ -25,7 +25,8 @@ class _RecordingHttpClient extends http.BaseClient {
   @override
   Future<http.StreamedResponse> send(http.BaseRequest request) async {
     requests.add(request as http.Request);
-    final body = request.url.path.endsWith('/rest/v1/products')
+    final body = request.url.path.endsWith('/rest/v1/products') ||
+            request.url.path.endsWith('/rest/v1/rpc/search_products')
         ? productsBody
         : productAllergensBody;
     return http.StreamedResponse(

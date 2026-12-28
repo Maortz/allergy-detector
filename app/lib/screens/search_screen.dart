@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'product_details.dart';
 import 'product_report_route.dart';
@@ -18,9 +20,13 @@ import '../widgets/state_view.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_typography.dart';
+import '../utils/gtin.dart';
+import '../utils/search_query.dart';
 import '../utils/search_request_tracker.dart';
 import '../utils/search_results.dart';
+import '../widgets/barcode_not_found_sheet.dart';
 import '../widgets/scan_mode_badge.dart';
+import '../widgets/search_input.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 class SearchScreenContent extends StatefulWidget {
@@ -36,6 +42,10 @@ class SearchScreenContent extends StatefulWidget {
   /// [FeedbackService] (see `productReportRoute`).
   final FeedbackService? feedbackService;
 
+  /// Opens the add-product wizard for a typed barcode the catalog lacks, like
+  /// the scan's #643 not-found sheet (#701). Null hides "הוספת המוצר".
+  final Future<void> Function(String barcode)? onAddProduct;
+
   const SearchScreenContent({
     super.key,
     required this.userProfile,
@@ -43,6 +53,7 @@ class SearchScreenContent extends StatefulWidget {
     required this.onProfileUpdated,
     this.productService,
     this.feedbackService,
+    this.onAddProduct,
   });
 
   @override
@@ -84,11 +95,20 @@ class _SearchScreenContentState extends State<SearchScreenContent> {
 
   bool _isLatest(int requestId) => mounted && _requests.isLatest(requestId);
 
+  /// Waits [searchDebounce] after the last change to the field (#701).
+  Timer? _debounce;
+
+  /// Whether the field holds text that has not been searched yet because the
+  /// pause after the last keystroke has not ended (#701). The list area then
+  /// shows the loading skeleton (§5.1), so the previous query's rows, results
+  /// subtitle and empty states are never shown as the answer for the new text.
+  bool _awaitingPause = false;
+
   @override
   void initState() {
     super.initState();
     _clock = AppServicesScope.of(context).clock;
-    _searchController.addListener(_onSearchChanged);
+    _searchController.addListener(_onFieldChanged);
     _scrollController.addListener(_onScroll);
     WidgetsBinding.instance.addPostFrameCallback((_) => _loadInitialProducts());
   }
@@ -121,7 +141,8 @@ class _SearchScreenContentState extends State<SearchScreenContent> {
 
   @override
   void dispose() {
-    _searchController.removeListener(_onSearchChanged);
+    _debounce?.cancel();
+    _searchController.removeListener(_onFieldChanged);
     _scrollController.removeListener(_onScroll);
     _searchController.dispose();
     _scrollController.dispose();
@@ -139,15 +160,12 @@ class _SearchScreenContentState extends State<SearchScreenContent> {
   }
 
   Future<void> _loadMore() async {
-    if (_isLoading ||
-        _isLoadingMore ||
-        !_hasMore ||
-        _searchController.text.trim().isEmpty) {
-      return;
-    }
+    // Page the query whose rows are shown: the field may already hold a newer
+    // query that waits for the pause (#701).
+    final query = _requests.lastQuery ?? '';
+    if (_isLoading || _isLoadingMore || !_hasMore || query.isEmpty) return;
 
     final requestId = _requests.latestId;
-    final query = _searchController.text.trim();
     setState(() {
       _isLoadingMore = true;
       _loadMoreError = null;
@@ -199,6 +217,7 @@ class _SearchScreenContentState extends State<SearchScreenContent> {
   /// failure, offline rows or a full screen.
   void _fillScreen() {
     if (!mounted ||
+        _awaitingPause ||
         _isLoading ||
         _isLoadingMore ||
         !_hasMore ||
@@ -223,13 +242,35 @@ class _SearchScreenContentState extends State<SearchScreenContent> {
 
   /// Controller listener. The controller also notifies on selection-only
   /// changes (the caret placed on first focus); those must not start a request
-  /// (#512).
+  /// (#512). It runs from [_onFieldChanged]'s debounce timer (#701).
   void _onSearchChanged() {
     final query = _searchController.text.trim();
+    // The pause is over: the rows on screen, or the request started below,
+    // belong to the field text from here on.
+    _setAwaitingPause(false);
     if (!_requests.isNewQuery(query)) return;
     // A reveal belongs to one search; a retry of the same query keeps it.
     _showHidden = false;
     _search(query);
+  }
+
+  /// Controller listener: restarts a [searchDebounce] timer on every change,
+  /// so [_onSearchChanged] runs once the user pauses typing, not for every
+  /// letter (`active-search-results.md` §7.7, AS6, #701). Until then a field
+  /// that differs from the shown query shows the loading skeleton.
+  void _onFieldChanged() {
+    _debounce?.cancel();
+    _debounce = Timer(searchDebounce, _onSearchChanged);
+    _setAwaitingPause(_requests.isNewQuery(_searchController.text.trim()));
+  }
+
+  /// Rebuilds only when [_awaitingPause] flips, not on every keystroke. When
+  /// the pause ends on the shown query (text typed and deleted again), the
+  /// rows come back and may need the next page to fill the screen.
+  void _setAwaitingPause(bool value) {
+    if (value == _awaitingPause) return;
+    setState(() => _awaitingPause = value);
+    if (!value) _scheduleFill();
   }
 
   Future<void> _search(String query) async {
@@ -324,6 +365,32 @@ class _SearchScreenContentState extends State<SearchScreenContent> {
   /// The overlay is pushed over `SearchScanScreen`, so popping reveals it.
   void _returnToScanner() => Navigator.maybePop(context);
 
+  /// "הוספת המוצר" for a typed unknown barcode: opens the wizard, then runs
+  /// the query again so a product just added is listed (#701).
+  Future<void> _addProduct(String barcode) async {
+    await widget.onAddProduct?.call(barcode);
+    if (mounted) _retrySearch();
+  }
+
+  /// A typed valid barcode with no product (#701, `active-search-results.md`
+  /// §5.3): the scan's not-found copy and "הוספת המוצר"; an in-store code is
+  /// explained and offers no action.
+  Widget _barcodeNotFound(BarcodeSearch search) {
+    final canAdd = !search.isInStore && widget.onAddProduct != null;
+    return E2ETarget(
+      id: AppKeys.searchBarcodeNotFound,
+      child: StateView(
+        icon: Icons.search_off,
+        title: BarcodeNotFoundSheet.title,
+        message: search.isInStore
+            ? BarcodeProblem.inStore.message
+            : BarcodeNotFoundSheet.body,
+        actionLabel: canAdd ? BarcodeNotFoundSheet.addProductLabel : null,
+        onAction: canAdd ? () => _addProduct(search.barcode) : null,
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
@@ -371,7 +438,7 @@ class _SearchScreenContentState extends State<SearchScreenContent> {
                 child: TextField(
                   controller: _searchController,
                   decoration: InputDecoration(
-                    hintText: 'חפש מוצר',
+                    hintText: SearchInput.productSearchHint,
                     prefixIcon: const Icon(Icons.search),
                     suffixIcon: ScanModeBadge(onPressed: _returnToScanner),
                     border: OutlineInputBorder(
@@ -384,7 +451,9 @@ class _SearchScreenContentState extends State<SearchScreenContent> {
               // Only show the "showing cached results" banner when there are
               // actually cached rows to show; the stale-empty StateView below
               // covers the contradictory empty case on its own.
-              if (_isStaleData && filteredResults.isNotEmpty)
+              if (!_awaitingPause &&
+                  _isStaleData &&
+                  filteredResults.isNotEmpty)
                 Container(
                   width: double.infinity,
                   padding: const EdgeInsets.all(8),
@@ -413,7 +482,9 @@ class _SearchScreenContentState extends State<SearchScreenContent> {
                     ],
                   ),
                 ),
-              if (_isLoading)
+              // During the pause the rows still belong to the previous query;
+              // every state below describes the shown query only (#701).
+              if (_isLoading || _awaitingPause)
                 const Expanded(child: SearchLoadingSkeleton())
               else if (_error != null)
                 Expanded(
@@ -477,6 +548,14 @@ class _SearchScreenContentState extends State<SearchScreenContent> {
                     message: 'שנה את המסנן כדי להציג מוצרים',
                   ),
                 )
+              // Only once the lookup for this exact barcode has ended: during
+              // the pause the rows still belong to the previous query, and
+              // offering "הוספת המוצר" then could duplicate a known product.
+              else if (SearchQuery.parse(query) case final BarcodeSearch search
+                  when _requests.lastQuery == query &&
+                      _results.isEmpty &&
+                      filteredResults.isEmpty)
+                Expanded(child: _barcodeNotFound(search))
               else if (_searchController.text.isNotEmpty && filteredResults.isEmpty)
                 const Expanded(
                   child: StateView(

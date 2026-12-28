@@ -64,6 +64,11 @@ abstract interface class AccountAuth {
   /// Signs a registered account out. Always ends as a guest (best effort) and
   /// never touches the local profile.
   Future<void> signOut();
+
+  /// Deletes this account on the server (#654), then ends as a guest (best
+  /// effort, like [signOut]). Throws when the server refused or could not be
+  /// reached; the account is then intact. Never touches the local profile.
+  Future<void> deleteAccount();
 }
 
 /// Maps an error thrown by [AccountAuth] to what the user is told.
@@ -120,4 +125,24 @@ Future<LogoutOutcome> performLogout({
   }
   clearLocalProfile();
   return LogoutOutcome.profileCleared;
+}
+
+/// The one account-deletion rule (#654): the server deletes the account and
+/// the app goes on as a guest. The allergen profile on the device stays
+/// unless [clearLocalProfile] is true; then [onClearLocalProfile] clears it,
+/// as a guest logout does. Returns false when the deletion failed: the
+/// account and the local profile are then left as they were.
+Future<bool> performAccountDeletion({
+  required AccountAuth account,
+  required bool clearLocalProfile,
+  required VoidCallback onClearLocalProfile,
+}) async {
+  try {
+    await account.deleteAccount();
+  } on Exception catch (error, stackTrace) {
+    debugPrint('Account deletion failed: $error\n$stackTrace');
+    return false;
+  }
+  if (clearLocalProfile) onClearLocalProfile();
+  return true;
 }

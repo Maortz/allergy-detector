@@ -1,6 +1,7 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../models/product.dart';
 import '../utils/gtin.dart';
+import '../utils/search_query.dart';
 import 'auth_service.dart';
 import 'product_photo_url.dart';
 
@@ -38,24 +39,47 @@ class ProductService {
       : _client = client,
         _authService = AuthService(client);
 
+  /// The products the search field's [query] finds, one [page] of [limit]
+  /// rows at a time (#701).
+  ///
+  /// A valid product barcode ([SearchQuery.parse]) is looked up like a scan
+  /// ([searchProduct]: canonical form, merges followed): at most one product
+  /// on page 0, nothing on later pages, and an in-store code sends no request
+  /// and finds nothing. Any other text goes to the `search_products` RPC:
+  /// every word must appear in the product name or its brand name, ignoring
+  /// case, in any order; `%`, `_` and `\` are ordinary characters; archived
+  /// products are hidden. Always returns a growable list.
   Future<List<Product>> searchProducts(String query, {int page = 0, int limit = 20}) async {
-    var productQuery = _client
-        .from('products')
-        .select('*, brands(name_he)')
-        .eq('is_archived', false);
-    if (query.trim().isNotEmpty) {
-      productQuery = productQuery.like('name_he', '%$query%');
+    switch (SearchQuery.parse(query)) {
+      case BarcodeSearch(:final barcode, :final isInStore):
+        if (page > 0 || isInStore) return <Product>[];
+        final product = await searchProduct(barcode);
+        return product == null ? <Product>[] : [product];
+      case TextSearch(:final text):
+        return _searchByText(text, page: page, limit: limit);
     }
+  }
 
-    final productResponse = await productQuery
-        .range(page * limit, (page + 1) * limit - 1)
+  /// One page of the `search_products` RPC for the trimmed [text] (#701).
+  Future<List<Product>> _searchByText(
+    String text, {
+    required int page,
+    required int limit,
+  }) async {
+    // The function hides archived rows and matches every word of the text in
+    // the product name + brand name (#701); PostgREST embeds the brand and
+    // pages its setof products result.
+    final productResponse = await _client
+        .rpc('search_products', params: {'p_query': text})
+        .select('*, brands(name_he)')
         // postgrest's order() defaults to descending; results list א→ת (#514).
         // name_he has ties, so the primary key keeps LIMIT/OFFSET pages
         // from repeating or skipping same-named products (#522).
         .order('name_he', ascending: true)
-        .order('id', ascending: true);
+        .order('id', ascending: true)
+        .range(page * limit, (page + 1) * limit - 1);
 
-    if (productResponse.isEmpty) return [];
+    if (productResponse.isEmpty) return <Product>[];
 
     final productIds = productResponse.map((p) => p['id'] as String).toList();
 

@@ -13,7 +13,9 @@ void main() {
         ),
       );
 
-      expect(find.text('חפש מוצר או מרכיב...'), findsOneWidget);
+      // #701: the product, brand or barcode hint.
+      expect(SearchInput.productSearchHint, 'חפש מוצר, מותג או ברקוד');
+      expect(find.text(SearchInput.productSearchHint), findsOneWidget);
     });
 
     testWidgets('displays custom hint text', (tester) async {
