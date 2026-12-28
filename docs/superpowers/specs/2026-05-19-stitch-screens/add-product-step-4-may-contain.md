@@ -321,6 +321,7 @@ Aligned: allergen toggle state tracked in `_selectedMayContain` `Set<String>`; `
 Since #646 the submit records every allergen that is not marked as `absent`, and the submitter's own confirmation counts as the first of the two a green product needs (community-verification design §4.2: "not mentioned" must never be read as "absent"). So step 4 does not send; "המשך" opens a summary.
 
 - **Chrome:** wizard chrome (DD-5) with the subtitle "סיכום ואישור" instead of "שלב N מתוך 4"; progress stays full ("100% הושלם"). Not a numbered step. E2E id `wizard.step.5`.
+- **Opens at the top:** the summary, and every wizard step, opens scrolled to its top, so the heading and the "nothing marked" note are on screen after "המשך" at the bottom of step 4. The same holds for "שינוי" and "חזרה" (PR #740 review).
 - **Heading** "האם הרשימה תואמת לתווית?" (`titleStrong`) and intro "כך יישמר המוצר. השוו כל אלרגן לרשימת הרכיבים ולתיבת האלרגנים שעל האריזה." (`bodyXs`).
 - **Nothing marked:** an amber note (`cautionBackground` / `cautionText`, `info` icon): "לא סימנתם אף אלרגן. המוצר יישמר כמוצר שאינו מכיל אף אחד מהאלרגנים ברשימה."
 - **Three groups**, every catalog allergen in exactly one, in the step-3/4 category order (`AllergenDeclarationSummary`): "מכיל" (`avoidText` title, glossary Variant B pills), "עלול להכיל" (`cautionText`, Variant D pills), "לא מופיע בתווית" (neutral grey pills, never green) with the line "המוצר יישמר כמוצר שאינו מכיל אותם.". An empty group reads "אין". "מכיל" and "עלול להכיל" have a "שינוי" link back to step 3 / step 4.

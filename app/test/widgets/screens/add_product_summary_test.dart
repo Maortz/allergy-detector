@@ -10,6 +10,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../../integration_test/support/fixtures/e2e_fixtures.dart';
 import '../../helpers/test_fixtures.dart';
 
 /// Records what each addProduct call would have stored.
@@ -238,6 +239,77 @@ void main() {
 
     expect(service.lastContains, ['2']);
     expect(service.lastMayContain, isEmpty);
+  });
+
+  group('every step opens scrolled to the top (PR #740 review)', () {
+    // A phone with the full 14-group catalog, so step 4 and the summary are
+    // taller than the viewport and the footer CTA sits below the fold.
+    Future<AddProductWizardState> pumpPhone(WidgetTester tester) async {
+      tester.view.physicalSize = const Size(390, 780);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+      return pumpWizard(tester, allergens: E2eAppCatalog.allergens);
+    }
+
+    ScrollPosition bodyScroll(WidgetTester tester, int step) => tester
+        .state<ScrollableState>(find
+            .ancestor(
+              of: find.byKey(ValueKey<String>(AppKeys.wizardStep(step))),
+              matching: find.byType(Scrollable),
+            )
+            .first)
+        .position;
+
+    /// [text] is fully inside the wizard body's viewport.
+    void expectOnScreen(WidgetTester tester, int step, String text) {
+      final viewport = tester.getRect(find
+          .ancestor(
+            of: find.byKey(ValueKey<String>(AppKeys.wizardStep(step))),
+            matching: find.byType(Scrollable),
+          )
+          .first);
+      final rect = tester.getRect(find.text(text));
+      expect(rect.top, greaterThanOrEqualTo(viewport.top), reason: text);
+      expect(rect.bottom, lessThanOrEqualTo(viewport.bottom), reason: text);
+    }
+
+    testWidgets('"המשך" at the bottom of step 4 opens the summary at its top',
+        (tester) async {
+      final state = await pumpPhone(tester);
+      await goTo(tester, state, 4);
+      // Guard: step 4 is taller than the phone, so reaching its CTA scrolls.
+      expect(bodyScroll(tester, 4).maxScrollExtent, greaterThan(0));
+      await tapKey(tester, AppKeys.wizardContinue);
+      expect(find.text(AddProductWizardState.summaryHeading), findsOneWidget);
+
+      expect(bodyScroll(tester, summary).pixels, 0);
+      expect(bodyScroll(tester, summary).maxScrollExtent, greaterThan(0));
+      expectOnScreen(tester, summary, AllergenDeclarationSummary.nothingMarkedNote);
+      expectOnScreen(tester, summary, AddProductWizardState.summaryHeading);
+    });
+
+    testWidgets('"שינוי" and "חזרה" from a scrolled summary open their step at its top',
+        (tester) async {
+      final state = await pumpPhone(tester);
+      await goTo(tester, state, summary);
+      final summaryScroll = bodyScroll(tester, summary);
+      summaryScroll.jumpTo(summaryScroll.maxScrollExtent);
+      await tester.pump();
+      expect(summaryScroll.pixels, greaterThan(0));
+
+      await tapKey(tester, AppKeys.wizardSummaryEdit(AllergenMark.mayContain.name));
+      expect(find.text('האם יש חשש לעקבות?'), findsOneWidget);
+      expect(bodyScroll(tester, 4).maxScrollExtent, greaterThan(0));
+      expect(bodyScroll(tester, 4).pixels, 0);
+      expectOnScreen(tester, 4, 'האם יש חשש לעקבות?');
+
+      await tapKey(tester, AppKeys.wizardContinue);
+      // "חזרה" sits in the footer, so reaching it scrolls the summary down.
+      await tapKey(tester, AppKeys.wizardBack);
+      expect(find.text('שלב 4 מתוך 4'), findsOneWidget);
+      expect(bodyScroll(tester, 4).pixels, 0);
+      expectOnScreen(tester, 4, 'האם יש חשש לעקבות?');
+    });
   });
 
   testWidgets('an empty catalog shows the catalog error on the summary and no submit',

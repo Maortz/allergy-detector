@@ -257,6 +257,11 @@ class AddProductWizardState extends State<AddProductWizard> {
   late List<String> _brands;
 
   int _currentStep = 1;
+
+  /// The wizard body's scroll view, shared by every step. [_goToStep] resets
+  /// it so a step never opens at the previous step's offset (PR #740 review).
+  final _bodyScrollController = ScrollController();
+
   final _nameController = TextEditingController();
   final _barcodeController = TextEditingController();
   final FocusNode _barcodeFocus = FocusNode();
@@ -441,6 +446,7 @@ class AddProductWizardState extends State<AddProductWizard> {
 
   @override
   void dispose() {
+    _bodyScrollController.dispose();
     _nameController.dispose();
     _save.dispose();
     _duplicateChecker.dispose();
@@ -601,7 +607,13 @@ class AddProductWizardState extends State<AddProductWizard> {
 
   /// Moves to [step] (1..4 or [summaryStep]) and clears the summary's label
   /// confirmation (#687), so it is always given for the list on screen.
+  ///
+  /// The new step opens scrolled to its top (PR #740 review): every step
+  /// shares one body scroll view, and the CTAs that change step sit at the
+  /// bottom, so the offset would otherwise carry over and hide the start of
+  /// the next step, e.g. the summary's heading and its "nothing marked" note.
   void _goToStep(int step) {
+    if (_bodyScrollController.hasClients) _bodyScrollController.jumpTo(0);
     setState(() {
       _currentStep = step;
       _labelConfirmed = false;
@@ -920,6 +932,7 @@ class AddProductWizardState extends State<AddProductWizard> {
               ),
               Expanded(
                 child: SingleChildScrollView(
+                  controller: _bodyScrollController,
                   padding: const EdgeInsets.all(AppSpacing.lg),
                   child: E2ETarget(
                     id: AppKeys.wizardStep(_currentStep),
