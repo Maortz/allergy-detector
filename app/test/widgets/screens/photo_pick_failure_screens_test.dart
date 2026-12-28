@@ -1,5 +1,3 @@
-import 'dart:typed_data';
-
 import 'package:app/core/app_keys.dart';
 import 'package:app/screens/add_product_screen.dart';
 import 'package:app/screens/feedback_screen.dart';
