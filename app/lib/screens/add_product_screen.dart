@@ -166,17 +166,21 @@ class AddProductWizardState extends State<AddProductWizard> {
   static const String retryPhotosLabel = 'נסה שוב';
   static const String sendWithoutPhotoLabel = 'שליחה בלי התמונה';
 
-  /// Step-4 banner when a save request passed its time limit (#703).
+  /// Step-4 banner when a save request passed its time limit (#703). The
+  /// save may have committed, and a retry sends the same request id, so it
+  /// says that a change made now does not reach an already saved product.
   static const String weakConnectionMessage =
-      'החיבור חלש ולא התקבלה תשובה מהשרת. הפרטים והתמונות נשארו כאן, ואפשר לנסות שוב בלי שהמוצר יישמר פעמיים.';
+      'החיבור חלש ולא התקבלה תשובה מהשרת. ייתכן שהמוצר כבר נשמר: ניסיון חוזר לא ישמור אותו פעמיים, וגם לא יעדכן אותו בשינויים שתעשה עכשיו. הפרטים והתמונות נשארו כאן.';
 
   /// Step-4 photo banner when a photo upload passed its time limit (#703).
   static const String photoTimeoutMessage =
       'החיבור חלש והעלאת התמונה לא הסתיימה בזמן, והמוצר עוד לא נשלח. אפשר לנסות שוב או לשלוח בלי התמונה.';
 
-  /// Step-4 banner after the user stopped waiting for the save (#703).
+  /// Step-4 banner after the user stopped waiting for the save (#703). Like
+  /// [weakConnectionMessage], it says that a change made now does not reach
+  /// an already saved product.
   static const String stoppedWaitingMessage =
-      'הפסקנו לחכות לתשובה. ייתכן שהמוצר כבר נשמר, וניסיון חוזר לא ישמור אותו פעמיים. הפרטים והתמונות נשארו כאן.';
+      'הפסקנו לחכות לתשובה. ייתכן שהמוצר כבר נשמר: ניסיון חוזר לא ישמור אותו פעמיים, וגם לא יעדכן אותו בשינויים שתעשה עכשיו. הפרטים והתמונות נשארו כאן.';
 
   /// The picked photos, their uploaded paths and upload errors (#648).
   final ProductPhotoUploads _photos = ProductPhotoUploads();
@@ -709,7 +713,8 @@ class AddProductWizardState extends State<AddProductWizard> {
   /// "הפסקת המתנה" (#703): the save may still finish on the server, so its
   /// late answer is dropped ([AddProductSaveController.stopWaiting]) and the
   /// wizard unlocks with every input and photo; a retry sends the same
-  /// request id and cannot save the product twice.
+  /// request id and cannot save the product twice (nor change one the first
+  /// attempt saved, which [stoppedWaitingMessage] says).
   void _stopWaiting() {
     _save.stopWaiting();
     setState(() {

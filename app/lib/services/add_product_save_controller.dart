@@ -24,7 +24,9 @@ enum AddProductSavePhase {
 /// [requestId] is made once per wizard and sent with every save attempt as
 /// `p_request_id`: `add_product_with_allergens` claims it in
 /// `product_submissions`, so a retry after a lost answer returns the product
-/// the first attempt saved instead of saving it twice.
+/// the first attempt saved instead of saving it twice. That product keeps the
+/// first attempt's details: a change made before the retry does not reach
+/// it, which the wizard's retry banners say.
 ///
 /// [run] wraps each step of an attempt. After [stopWaiting] or [dispose], the
 /// futures [run] returned for the dropped attempt never complete, by design:

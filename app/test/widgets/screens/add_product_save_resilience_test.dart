@@ -286,6 +286,41 @@ void main() {
       expect(find.text('מוצר בדיקה'), findsOneWidget);
     });
 
+    testWidgets(
+        'the retry banners say that a change made now does not reach a '
+        'product that was already saved (PR #741 review)', (tester) async {
+      for (final message in [
+        AddProductWizardState.weakConnectionMessage,
+        AddProductWizardState.stoppedWaitingMessage,
+      ]) {
+        expect(message, contains('ייתכן שהמוצר כבר נשמר'));
+        expect(message, contains('לא יעדכן אותו בשינויים שתעשה עכשיו'));
+      }
+
+      final service = _ServerProductService([_Answer.timeout, _Answer.normal]);
+      final state = await pumpWizard(tester, service);
+      await enterName(tester);
+      await openSubmit(tester, state);
+      await tapSubmit(tester);
+      expect(
+        find.text(AddProductWizardState.weakConnectionMessage),
+        findsOneWidget,
+      );
+
+      // The first attempt did commit. The user corrects the name anyway: as
+      // the banner said, the retry returns the product the first attempt
+      // saved, unchanged.
+      state.goToStepForTest(1);
+      await tester.pump();
+      await enterName(tester, 'שם מתוקן');
+      await openSubmit(tester, state);
+      await tapSubmit(tester);
+      await tester.pumpAndSettle();
+
+      expect(find.text(success), findsOneWidget);
+      expect(service.saved.values.single.nameHe, 'מוצר בדיקה');
+    });
+
     testWidgets('a barcode that belongs to someone else still says it exists',
         (tester) async {
       final service = _ServerProductService([_Answer.duplicate]);
