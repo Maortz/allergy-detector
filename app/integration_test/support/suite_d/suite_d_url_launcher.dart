@@ -5,12 +5,22 @@
 // rationale as #502's share mock applies: the url_launcher platform call is
 // the observable contract, so the recorder captures it, answers "launched"
 // and keeps the app in the foreground.
+//
+// `launches: false` stands in for "no app can open this link" (#707). The
+// real Android plugin throws `ACTIVITY_NOT_FOUND` there; the widget tests
+// cover that path.
 import 'package:flutter_test/flutter_test.dart';
 import 'package:url_launcher_platform_interface/link.dart';
 import 'package:url_launcher_platform_interface/url_launcher_platform_interface.dart';
 
 /// A [UrlLauncherPlatform] that records every launch instead of opening it.
 final class RecordingUrlLauncher extends UrlLauncherPlatform {
+  RecordingUrlLauncher({this.launches = true});
+
+  /// What every launch answers: true for "launched", false for "nothing
+  /// could open it".
+  final bool launches;
+
   final List<String> _launched = [];
 
   /// Every launched URL, in order.
@@ -25,7 +35,7 @@ final class RecordingUrlLauncher extends UrlLauncherPlatform {
   @override
   Future<bool> launchUrl(String url, LaunchOptions options) async {
     _launched.add(url);
-    return true;
+    return launches;
   }
 
   @override
@@ -40,15 +50,16 @@ final class RecordingUrlLauncher extends UrlLauncherPlatform {
     String? webOnlyWindowName,
   }) async {
     _launched.add(url);
-    return true;
+    return launches;
   }
 }
 
-/// Installs a [RecordingUrlLauncher] for the current test and restores the
-/// original platform in `addTearDown`, also when the test fails.
-RecordingUrlLauncher recordUrlLaunches() {
+/// Installs a [RecordingUrlLauncher] answering [launches] for the current
+/// test and restores the original platform in `addTearDown`, also when the
+/// test fails.
+RecordingUrlLauncher recordUrlLaunches({bool launches = true}) {
   final original = UrlLauncherPlatform.instance;
-  final recorder = RecordingUrlLauncher();
+  final recorder = RecordingUrlLauncher(launches: launches);
   UrlLauncherPlatform.instance = recorder;
   addTearDown(() => UrlLauncherPlatform.instance = original);
   return recorder;

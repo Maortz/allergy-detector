@@ -104,17 +104,22 @@ abstract final class SuiteDShots {
   static const cnt01Contact = E2eShot(
     id: 'CNT-01-contact',
     screen: 'contact-us',
-    description: 'Contact sheet with the direct-contact rows',
+    description: 'Contact sheet: one address row and the product-mistake note',
   );
   static const cnt02Errors = E2eShot(
     id: 'CNT-02-errors',
     screen: 'contact-us',
-    description: 'Empty submit: four inline errors',
+    description: 'Empty submit: two inline errors',
   );
-  static const cnt02Success = E2eShot(
-    id: 'CNT-02-success',
+  static const cnt02MailOpened = E2eShot(
+    id: 'CNT-02-mail-opened',
     screen: 'contact-us',
-    description: 'Valid submit: in-place success state (§5.5)',
+    description: 'Valid submit: mail app asked to open, the form stays',
+  );
+  static const cnt02MailUnavailable = E2eShot(
+    id: 'CNT-02-mail-unavailable',
+    screen: 'contact-us',
+    description: 'No mail app: fallback card, typed text kept',
   );
   static const con01HelpCenter = E2eShot(
     id: 'CON-01-help-center',
@@ -163,7 +168,8 @@ abstract final class SuiteDShots {
     aif01Created,
     cnt01Contact,
     cnt02Errors,
-    cnt02Success,
+    cnt02MailOpened,
+    cnt02MailUnavailable,
     con01HelpCenter,
     con01HelpTips,
     con01WeeklyTip,
