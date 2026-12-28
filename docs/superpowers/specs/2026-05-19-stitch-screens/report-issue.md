@@ -188,6 +188,8 @@ No character counter displayed.
 | Empty | Dashed zone with icon + labels (§4.6) |
 | Image selected | Thumbnail fills zone; X button at top-trailing corner |
 | Tapped | Camera/gallery picker opens |
+| Camera refused | Error toast "גישה למצלמה נדחתה. אפשר לאשר אותה בהגדרות המכשיר או לבחור תמונה מהגלריה." + action "פתח הגדרות" (app settings); the zone stays empty, the text and chip stay; the gallery still works (§7.8) |
+| Pick failed | Error toast "אירעה שגיאה בבחירת התמונה. אפשר לנסות שוב."; nothing else changes (§7.8) |
 
 ### 5.4 Submit button states
 
@@ -300,3 +302,7 @@ App: "שלח דיווח". Design: "שלח דיווח לבדיקה".
 App initialises _selectedType = 'other'. Design pre-selects "אלרגנים שגויים" (allergens_wrong).
 
 **Delta:** change initialiser to _selectedType = 'allergens_wrong'.
+
+### 7.8 Failed picks (#698)
+
+The form picks through the shared `pickPhoto` (`app/lib/utils/photo_pick.dart`), as add-product step 2 does (`add-product-step-2-photos.md` §7.11). A refused camera (`camera_access_denied`) shows the error toast with "פתח הגדרות"; any other picker error shows the general message. The chip, the details text and any photo already chosen stay as they were.
