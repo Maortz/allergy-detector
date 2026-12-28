@@ -89,6 +89,15 @@ void main() {
       expect(Gtin.isInStore(upcE!), isFalse);
       expect(Gtin.problemForAdding(upcE), isNull);
     });
+
+    test('a zero-padded RCN-8 read as EAN-13 is its 8 digits and in-store '
+        '(#732)', () {
+      final store = read(const [
+        Barcode(rawValue: '0000020000004', format: BarcodeFormat.ean13),
+      ]);
+      expect(store, '20000004');
+      expect(Gtin.isInStore(store!), isTrue);
+    });
   });
 
   test('the camera reads only retail product formats', () {
