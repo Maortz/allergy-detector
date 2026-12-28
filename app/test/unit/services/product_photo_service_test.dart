@@ -2,12 +2,14 @@
 // uploaded into the account's random folder of the public `product-photos`
 // bucket. The folder comes from the product_photo_folder RPC, never from the
 // user id (#645).
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:app/services/auth_service.dart';
 import 'package:app/services/product_photo_service.dart';
 import 'package:app/services/report_image_bytes.dart';
+import 'package:app/services/save_timeouts.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
@@ -19,9 +21,15 @@ const _folderRpcPath = '/rest/v1/rpc/product_photo_folder';
 /// Answers the folder RPC with [_folder] and Storage uploads with
 /// [uploadStatus], recording every request, and its body bytes, in order.
 class _RecordingHttpClient extends http.BaseClient {
-  _RecordingHttpClient({this.uploadStatus = 200});
+  _RecordingHttpClient({
+    this.uploadStatus = 200,
+    this.hangFolder = false,
+    this.hangUpload = false,
+  });
 
   final int uploadStatus;
+  final bool hangFolder;
+  final bool hangUpload;
   final List<http.BaseRequest> requests = [];
   final List<Uint8List> bodies = [];
 
@@ -30,6 +38,10 @@ class _RecordingHttpClient extends http.BaseClient {
     requests.add(request);
     bodies.add(await request.finalize().toBytes());
     final path = request.url.path;
+    if ((hangFolder && path == _folderRpcPath) ||
+        (hangUpload && path.startsWith('/storage/v1/'))) {
+      return Completer<http.StreamedResponse>().future;
+    }
     if (path == _folderRpcPath) {
       return _respond(request, 200, jsonEncode(_folder));
     }
@@ -212,6 +224,37 @@ void main() {
 
     test('the bucket is product-photos', () {
       expect(ProductPhotoService.bucket, 'product-photos');
+    });
+  });
+
+  group('ProductPhotoService time limits (#703)', () {
+    const fast = SaveTimeouts(
+      request: Duration(milliseconds: 50),
+      slowUploadBytesPerSecond: 1 << 30,
+    );
+
+    test('a folder RPC that never answers fails with a TimeoutException',
+        () async {
+      final hanging = _RecordingHttpClient(hangFolder: true);
+      await expectLater(
+        ProductPhotoService(_clientWith(hanging),
+                ensureSession: () async {}, timeouts: fast)
+            .upload(_image()),
+        throwsA(isA<TimeoutException>()),
+      );
+      expect([for (final r in hanging.requests) r.url.path], [_folderRpcPath]);
+    });
+
+    test('an upload that never answers fails with a TimeoutException',
+        () async {
+      final hanging = _RecordingHttpClient(hangUpload: true);
+      await expectLater(
+        ProductPhotoService(_clientWith(hanging),
+                ensureSession: () async {}, timeouts: fast)
+            .upload(_image()),
+        throwsA(isA<TimeoutException>()),
+      );
+      expect(hanging.requests, hasLength(2));
     });
   });
 }

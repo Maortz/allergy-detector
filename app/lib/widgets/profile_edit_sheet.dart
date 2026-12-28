@@ -73,11 +73,10 @@ class _ProfileEditSheetContentState extends State<_ProfileEditSheetContent> {
     // Email is optional; an empty field passes. A non-empty, malformed
     // address fails validation and surfaces the field error instead of saving.
     if (!(_formKey.currentState?.validate() ?? true)) return;
+    final email = _emailController.text.trim();
     final updated = widget.current.copyWith(
       displayName: _nameController.text.trim(),
-      email: _emailController.text.trim().isEmpty
-          ? null
-          : _emailController.text.trim(),
+      email: () => email.isEmpty ? null : email,
       avatarData: _avatarData,
     );
     Navigator.pop(context, updated);

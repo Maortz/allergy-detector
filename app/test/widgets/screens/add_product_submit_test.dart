@@ -46,6 +46,8 @@ class _FakeProductService extends ProductService {
     List<String> mayContainAllergenIds = const [],
     String? imageUrl,
     String? labelPhotoPath,
+    String? requestId,
+    void Function()? onSaveSent,
   }) async {
     calls++;
     lastName = nameHe;

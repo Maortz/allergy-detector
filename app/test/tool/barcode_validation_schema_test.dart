@@ -2,7 +2,7 @@
 //
 // schema.sql and the #679 migration define the same two internal helpers
 // (canonical_barcode, is_in_store_barcode; #700 redefines
-// is_in_store_barcode) and the add and correction
+// is_in_store_barcode, #732 canonical_barcode) and the add and correction
 // functions that refuse an invalid barcode (BC001) and an in-store code
 // (BC002). The parity script compares only object names, so the function
 // bodies, grants and the rules visible in the text are pinned here.

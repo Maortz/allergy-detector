@@ -65,6 +65,8 @@ class GoldenProductService extends ProductService {
     List<String> mayContainAllergenIds = const [],
     String? imageUrl,
     String? labelPhotoPath,
+    String? requestId,
+    void Function()? onSaveSent,
   }) {
     if (addPending) return neverCompletes<Product>();
     final error = addError;
