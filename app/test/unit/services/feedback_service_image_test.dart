@@ -16,6 +16,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../helpers/anonymous_signup_response.dart';
 import '../../helpers/held_sign_up_client.dart';
+import '../../helpers/session_json.dart';
 
 /// Answers Storage uploads with [uploadStatus] and PostgREST inserts with 201,
 /// recording every request, and its body bytes, in order.
@@ -185,40 +186,12 @@ class _RefusingServer extends http.BaseClient {
 }
 
 /// The saved sign-in of [_deletedGuestId], with an access token that expired
-/// an hour ago. Unsigned: gotrue only decodes the JWT payload.
-String _savedGuestSessionJson() {
-  final exp = DateTime.now()
-          .subtract(const Duration(hours: 1))
-          .millisecondsSinceEpoch ~/
-      1000;
-  String b64(Map<String, Object> json) =>
-      base64Url.encode(utf8.encode(jsonEncode(json))).replaceAll('=', '');
-  final accessToken = [
-    b64({'alg': 'HS256', 'typ': 'JWT'}),
-    b64({
-      'sub': _deletedGuestId,
-      'role': 'authenticated',
-      'is_anonymous': true,
-      'exp': exp,
-    }),
-    'signature',
-  ].join('.');
-  return jsonEncode({
-    'access_token': accessToken,
-    'token_type': 'bearer',
-    'expires_in': 3600,
-    'refresh_token': 'deleted-guest-refresh',
-    'user': {
-      'id': _deletedGuestId,
-      'aud': 'authenticated',
-      'role': 'authenticated',
-      'app_metadata': <String, Object>{},
-      'user_metadata': <String, Object>{},
-      'created_at': '2026-12-24T00:00:00Z',
-      'is_anonymous': true,
-    },
-  });
-}
+/// an hour ago.
+String get _savedGuestSession => sessionJson(
+      userId: _deletedGuestId,
+      expiresIn: const Duration(hours: -1),
+      refreshToken: 'deleted-guest-refresh',
+    );
 
 /// A client that starts with the saved, expired sign-in of [_deletedGuestId],
 /// as `supabase_flutter` sets it up from local storage at start-up.
@@ -232,7 +205,7 @@ Future<SupabaseClient> _clientWithSavedSession(_RefusingServer server) async {
     authOptions: const AuthClientOptions(autoRefreshToken: true),
   );
   addTearDown(client.dispose);
-  await client.auth.setInitialSession(_savedGuestSessionJson());
+  await client.auth.setInitialSession(_savedGuestSession);
   expect(client.auth.currentUser?.id, _deletedGuestId);
   return client;
 }
@@ -240,7 +213,7 @@ Future<SupabaseClient> _clientWithSavedSession(_RefusingServer server) async {
 /// The start-up renewal of the saved sign-in, which the server refuses.
 Future<void> _refuseRenewal(SupabaseClient client) async {
   await expectLater(
-    client.auth.recoverSession(_savedGuestSessionJson()),
+    client.auth.recoverSession(_savedGuestSession),
     throwsA(
       isA<AuthApiException>().having(
         (e) => e.code,
@@ -506,29 +479,26 @@ void main() {
       expect(server.inserts, hasLength(1));
     });
 
-    test('a photo report sent while the refused renewal is on its way never '
-        'uploads into the deleted guest folder, and the next try succeeds',
-        () async {
+    test('a photo report sent while the refused renewal is on its way signs '
+        'in one new guest and is sent on the first try (#738)', () async {
       final server = _RefusingServer();
       final client = await _clientWithSavedSession(server);
-      final service = FeedbackService(client);
-      Future<void> send() => service.submitFeedback(
-            productId: 'p1',
-            type: 'image_mismatch',
-            message: '',
-            image: _image(),
-          );
 
-      // The refused renewal fails this first try. The form shows its error
-      // toast and keeps the report for the retry (see feedback_test.dart).
-      await expectLater(send(), throwsA(isA<AuthException>()));
-      await send();
+      await FeedbackService(client).submitFeedback(
+        productId: 'p1',
+        type: 'image_mismatch',
+        message: '',
+        image: _image(),
+      );
 
-      expect(server.uploads, isNotEmpty);
-      for (final upload in server.uploads) {
-        expect(upload.url.path, matches(imagePath));
-        expect(upload.url.path, isNot(contains(_deletedGuestId)));
-      }
+      expect(
+        server.requests.where((r) => r.url.path == '/auth/v1/token'),
+        hasLength(1),
+      );
+      expect(server.signUps, 1);
+      expect(server.uploads.single.url.path, matches(imagePath));
+      expect(server.uploads.single.url.path, isNot(contains(_deletedGuestId)));
+      expect(server.insertBodies.single['image_path'], startsWith('anon-user-1/'));
       expect(client.auth.currentUser?.id, 'anon-user-1');
     });
   });
