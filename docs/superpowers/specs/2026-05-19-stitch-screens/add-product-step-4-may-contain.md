@@ -8,7 +8,7 @@ This is the final step (step 4 of 4) of the "Add New Product" community-contribu
 
 This distinction is safety-critical: "contains" (step 3) drives the **Avoid** verdict; "may contain" (step 4) drives the **Caution** verdict in the allergen-status computation. The user should mark only allergens that are explicitly stated on the label as trace risks, not those already selected in step 3.
 
-On completion the user submits the full product record to Supabase. The CTA therefore changes from "המשך" to "סיום ושליחה" (Finish & Send), signalling that this is the terminal action in the wizard.
+Step 4 does not send (#687). Its primary button "המשך" opens the summary (§7.10), where the user checks every allergen against the label and submits with "סיום ושליחה".
 
 ## 2. Visual layout breakdown
 
@@ -56,6 +56,8 @@ Notes on this chip set vs step 3:
 - Body text: Inter Regular 12 pt, `#374151`. Text (from HTML extraction): סמן "עלול להכיל" רק כשמצוין במפורש על האריזה — ודא שהמידע תואם את האריזה האמיתית.
 
 ### Navigation / submit area
+> Since #687 this button lives on the summary (§7.10); step 4's primary button is "המשך" with `chevron_right`.
+
 - Pinned to bottom above system safe area; no standard bottom-nav in the canonical wizard modal pattern.
 - **Single full-width primary button** "סיום ושליחה" with `send` trailing icon (or `arrow_forward` RTL-adapted) — `#00478D` background, white text Inter SemiBold 14 pt, height 48 pt, border-radius 12 pt.
 - No separate "חזרה" (Back) button is visible in the Stitch render at this position. See §7.5.
@@ -76,7 +78,7 @@ Notes on this chip set vs step 3:
 | Info/warning note | `#FEF9C3` bg, `#CA8A04` icon | Inter Regular 12 pt / SemiBold 13 pt | `info` | "שים לב" + body | amber tint differs from step 3 blue note |
 | Info note title | `#92400E` (token TBD) | Inter SemiBold 13 pt | — | "שים לב" | — |
 | Info note body | `#374151` | Inter Regular 12 pt | — | סמן "עלול להכיל" רק כשמצוין במפורש על האריזה — ודא שהמידע תואם את האריזה האמיתית. | — |
-| Submit button | `AppColors.primary` `#00478D` | Inter SemiBold 14 pt | `send` | "סיום ושליחה" | see _components-glossary.md#primary-button; terminal wizard action |
+| Submit button | `AppColors.primary` `#00478D` | Inter SemiBold 14 pt | `send` | "סיום ושליחה" | Since #687 this button lives on the summary (§7.10); step 4's primary button is "המשך" with `chevron_right`. See _components-glossary.md#primary-button; terminal wizard action |
 | Bottom nav | (stale Stitch artifact) | — | home / barcode_scanner / search / person | "בית" / "סריקה" / "חיפוש" / "פרופיל" | NOT canonical — see §7.6 |
 
 ## 4. Sub-components / element design
@@ -166,6 +168,8 @@ Container(
 ```
 
 ### Submit button
+> Since #687 this button lives on the summary (§7.10); step 4's primary button is "המשך" with `chevron_right`.
+
 Terminal wizard CTA — uses the same `primary-button` component as "המשך" in prior steps but with a different label and icon:
 - Label: "סיום ושליחה" — Inter SemiBold 14 pt, `#FFFFFF`.
 - Icon: `send` (or `arrow_forward`), 18 pt, `#FFFFFF`, trailing (RTL: left side).
@@ -174,6 +178,8 @@ Terminal wizard CTA — uses the same `primary-button` component as "המשך" i
 - See [_components-glossary.md#primary-button](_components-glossary.md#primary-button).
 
 ### Navigation footer (canonical)
+> Since #687 this button lives on the summary (§7.10); step 4's primary button is "המשך" with `chevron_right`.
+
 Per [_components-glossary.md#wizard-chrome](_components-glossary.md#wizard-chrome): no bottom navigation bar in the wizard modal. The canonical footer on step 4 is:
 - "חזרה" outlined button (left in RTL, border `#00478D`, text `#00478D`, transparent bg, height 48 pt, border-radius 12 pt).
 - "סיום ושליחה" primary button (right in RTL, as above).
@@ -187,15 +193,16 @@ The Stitch render shows only the submit button and a non-canonical nav bar — s
 | Chip selected | User taps chip | Chip border → `#00478D` 2 pt; `check_circle` `#00478D` badge appears at top corner; icon+label colors unchanged |
 | Chip deselected | User taps selected chip | Border reverts to `#E5E7EB`; badge disappears |
 | Multiple selected | Multiple taps | Multiple chips show blue-border + badge simultaneously |
-| Submit tapped (valid) | User taps "סיום ושליחה" | Button enters loading state; `ProductService.addProduct(...)` called; on success → wizard dismissed, success toast/snackbar shown, user returned to previous screen (Home or Search/Scan) |
-| Submit tapped (error) | Supabase write fails | Loading resolves to error; inline error message or `SnackBar` shown; user can retry |
-| Zero selected | Default (valid) | "סיום ושליחה" remains enabled — zero may-contain allergens is a valid state for a product |
+| Continue tapped | User taps "המשך" | Opens the summary (§7.10); nothing is sent |
+| Submit tapped (valid) | User taps "סיום ושליחה" | On the summary (§7.10): Button enters loading state; `ProductService.addProduct(...)` called; on success → wizard dismissed, success toast/snackbar shown, user returned to previous screen (Home or Search/Scan) |
+| Submit tapped (error) | Supabase write fails | On the summary (§7.10): Loading resolves to error; inline error message or `SnackBar` shown; user can retry |
+| Zero selected | Default (valid) | 'המשך' remains enabled; the summary states that nothing is marked (§7.10) |
 | Back tapped | User taps "חזרה" | Navigates to step 3, preserving current step-4 selections |
 | Close tapped | User taps `✕` | Confirmation dialog ("לצאת מהוספת מוצר?") then dismisses wizard, discards all wizard state |
 | Scroll | Grid taller than viewport | Full page scroll; submit button/nav row remain at bottom (sticky, above system bar) |
-| Saving | "סיום ושליחה" tapped, the save runs | Spinner in the button; ✕, "חזרה" and system back disabled (#554); a blue status line (`AddProductSaveStatus`) under the grid: "מעלים את התמונות…" while the step-2 photos upload, then "שומרים את המוצר…" (#703) |
+| Saving | "סיום ושליחה" tapped, the save runs | Spinner in the button; ✕, "חזרה" and system back disabled (#554); on the summary (§7.10), a blue status line (`AddProductSaveStatus`) under the label confirmation: "מעלים את התמונות…" while the step-2 photos upload, then "שומרים את המוצר…" (#703) |
 | Saving takes long | 8 s after the save started | The status line adds "זה לוקח יותר זמן מהרגיל. אפשר להפסיק לחכות, והפרטים והתמונות יישארו כאן." and the "הפסקת המתנה" button (#703) |
-| Stopped waiting | User taps "הפסקת המתנה" | Wizard unlocked on step 4 with every input and photo; banner "הפסקנו לחכות לתשובה. ייתכן שהמוצר כבר נשמר: ניסיון חוזר לא ישמור אותו פעמיים, וגם לא יעדכן אותו בשינויים שתעשה עכשיו. הפרטים והתמונות נשארו כאן."; a later answer is ignored (#703) |
+| Stopped waiting | User taps "הפסקת המתנה" | Wizard unlocked on the summary (§7.10) with every input, photo and the label confirmation; banner "הפסקנו לחכות לתשובה. ייתכן שהמוצר כבר נשמר: ניסיון חוזר לא ישמור אותו פעמיים, וגם לא יעדכן אותו בשינויים שתעשה עכשיו. הפרטים והתמונות נשארו כאן."; a later answer is ignored (#703) |
 | Stopped waiting for photos | User taps "הפסקת המתנה" while the status line says "מעלים את התמונות…" | Same, but no save request was sent yet, so the banner says "הפסקנו לחכות להעלאת התמונות, והמוצר עוד לא נשלח. הפרטים והתמונות נשארו כאן, ואפשר לנסות שוב." (PR #741 review) |
 | Stopped waiting before the save was sent | User taps "הפסקת המתנה" while "שומרים את המוצר…" shows but the brand lookup/insert is still running (`add_product_with_allergens` not sent yet) | Same, with the banner "הפסקנו לחכות לתשובה, והמוצר עוד לא נשלח. הפרטים והתמונות נשארו כאן, ואפשר לנסות שוב." A retry applies any change (PR #741 review) |
 | No answer in time | `add_product_with_allergens` passes its time limit | Banner "החיבור חלש ולא התקבלה תשובה מהשרת. ייתכן שהמוצר כבר נשמר: ניסיון חוזר לא ישמור אותו פעמיים, וגם לא יעדכן אותו בשינויים שתעשה עכשיו. הפרטים והתמונות נשארו כאן."; a photo upload: the photo banner "החיבור חלש והעלאת התמונה לא הסתיימה בזמן, והמוצר עוד לא נשלח. אפשר לנסות שוב או לשלוח בלי התמונה." with "נסה שוב" / "שליחה בלי התמונה" (#703) |
@@ -217,13 +224,14 @@ The Stitch render shows only the submit button and a non-canonical nav bar — s
 - `String brandName` — from step 2.
 - `String productDescription` — from step 2 (optional).
 - `Set<String> containsAllergenIds` — from step 3.
-- `Set<String> mayContainAllergenIds` — built on this step; may overlap with step 3 selections in principle but UX should guide against it.
+- `Set<String> mayContainAllergenIds` — built on this step; never overlaps step 3: marking "contains" removes the "may contain" mark (`AllergenDeclaration`, #687).
 
 **Static data:**
 - `List<Allergen> allergenCatalog` — same catalog fetched at wizard start; presented as a flat list (no sub-section categories, unlike step 3). Step 4 shows 6 allergens in Stitch; the canonical implementation should show the full catalog to be complete (see §7.2).
 - Pre-filtering: allergens already marked "contains" in step 3 may optionally be hidden or disabled in step 4 to prevent double-selection (design intent not confirmed — see §7.2).
 
 **On submission:**
+From the summary (§7.10), after the label confirmation:
 - `ProductService.addProduct(productName, barcode, brandName, description, containsAllergenIds, mayContainAllergenIds)` writes:
   1. `products` table: name, barcode, brand_id, description, created_by (anonymous/device ID for MVP).
   2. `product_allergens` table: one row per allergen ID with `relation_type = 'contains'` (from step 3) and one row per with `relation_type = 'may_contain'` (from step 4).
@@ -307,3 +315,18 @@ Aligned: allergen toggle state tracked in `_selectedMayContain` `Set<String>`; `
 | S4-11 | Loading state on submit button during Supabase write | Not implemented |
 
 **Priority / quick wins:** The submit `onPressed` no-op (S4-10) is the most critical bug — the wizard cannot save anything. Wiring a real `ProductService.addProduct()` call and navigating to a success screen (even a placeholder) unblocks the entire flow. Adding the amber warning note (S4-7) is a fast, safety-critical UX improvement.
+
+### 7.10 Summary before sending — resolved (#687)
+
+Since #646 the submit records every allergen that is not marked as `absent`, and the submitter's own confirmation counts as the first of the two a green product needs (community-verification design §4.2: "not mentioned" must never be read as "absent"). So step 4 does not send; "המשך" opens a summary.
+
+- **Chrome:** wizard chrome (DD-5) with the subtitle "סיכום ואישור" instead of "שלב N מתוך 4"; progress stays full ("100% הושלם"). Not a numbered step. E2E id `wizard.step.5`.
+- **Opens at the top:** the summary, and every wizard step, opens scrolled to its top, so the heading and the "nothing marked" note are on screen after "המשך" at the bottom of step 4. The same holds for "שינוי" and "חזרה" (PR #740 review).
+- **Heading** "האם הרשימה תואמת לתווית?" (`titleStrong`) and intro "כך יישמר המוצר. השוו כל אלרגן לרשימת הרכיבים ולתיבת האלרגנים שעל האריזה." (`bodyXs`).
+- **Nothing marked:** an amber note (`cautionBackground` / `cautionText`, `info` icon): "לא סימנתם אף אלרגן. המוצר יישמר כמוצר שאינו מכיל אף אחד מהאלרגנים ברשימה."
+- **Three groups**, every catalog allergen in exactly one, in the step-3/4 category order (`AllergenDeclarationSummary`): "מכיל" (`avoidText` title, glossary Variant B pills), "עלול להכיל" (`cautionText`, Variant D pills), "לא מופיע בתווית" (neutral grey pills, never green) with the line "המוצר יישמר כמוצר שאינו מכיל אותם.". An empty group reads "אין". "מכיל" and "עלול להכיל" have a "שינוי" link back to step 3 / step 4.
+- **One group per allergen:** marking "contains" on step 3 removes a "may contain" mark; a "contains" allergen stays locked on step 4.
+- **Confirmation:** checkbox "השוויתי את הרשימה לתווית שעל האריזה, והיא נכונה". "סיום ושליחה" (`send`) is disabled until it is ticked, and so are the photo banner's "נסה שוב" and "שליחה בלי התמונה" (step-2 §7.10). Any step change clears it, so a confirmation always belongs to the list on screen. A failed photo keeps its banner after the user steps back and returns; its actions wait for the confirmation again (PR #740 review).
+- **Footer:** "חזרה" (to step 4) + "סיום ושליחה". The loading state with the save status line and its "הפסקת המתנה" (§5, #703), the submit-error banner and the photo banner (step-2 §7.10) are shown here; system back and the ✕ are ignored while sending (#554).
+- **Empty catalog:** the catalog error state, no submit.
+- **Art:** no Stitch screen; goldens `add_product__summary*`.

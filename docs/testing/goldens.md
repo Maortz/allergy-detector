@@ -57,7 +57,7 @@ Rollout (#437, 176). Primary states have 4 variants, secondary states 2 (matrix 
 - **Search & scan** (`search_scan_golden_test.dart`, 8): `search_scan__{populated,recent_empty,camera_denied}`.
 - **Active search** (`active_search_golden_test.dart`, 10): `active_search__{populated,loading,no_results,error}`.
 - **Home states** (`home_states_golden_test.dart`, 4): `home__{empty_feed,loading}`.
-- **Add product wizard** (`add_product_golden_test.dart`, 28): `add_product__{step1,step1_validation,step2,step2_upload_error,step3,step3_catalog_error,step4,step4_submitting,step4_submit_error,step4_photo_error}`.
+- **Add product wizard** (`add_product_golden_test.dart`, 34): `add_product__{step1,step1_validation,step2,step2_upload_error,step3,step3_catalog_error,step4,summary,summary_empty,summary_submitting,summary_submit_error,summary_photo_error}` (#687: the submit states moved to the summary).
 - **Add product success** (`add_product_success_golden_test.dart`, 4): `add_product_success__default`.
 - **Community hub** (`community_hub_golden_test.dart`, 10): `community_hub__{populated,loading,error,queue_empty}`.
 - **Community review empty** (`community_review_golden_test.dart`, +2): `community_review__empty`.
@@ -78,7 +78,7 @@ Rollout (#437, 176). Primary states have 4 variants, secondary states 2 (matrix 
 - **My reviews** (`my_reviews_golden_test.dart`, 10): `my_reviews__{populated,loading,empty,error}`.
 - **Contribution history** (`contribution_history_golden_test.dart`, 10): `contribution_history__{populated,loading,empty,error}`.
 
-`flutter test --tags golden` therefore reports 226 tests (222 goldens + 4 fixture checks).
+`flutter test --tags golden` therefore reports 232 tests (228 goldens + 4 fixture checks).
 
 ## Running
 

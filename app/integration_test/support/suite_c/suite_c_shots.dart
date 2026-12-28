@@ -15,6 +15,12 @@ abstract final class SuiteCShots {
     screen: 'add-product-step-4-may-contain',
     description: 'Step 4: peanut locked (contains), milk may-contain selected',
   );
+  static const add01Summary = E2eShot(
+    id: 'ADD-01-summary',
+    screen: 'add-product-step-4-may-contain',
+    description: 'Summary before sending: peanut contains, milk may contain, '
+        'the rest not on the label; submit disabled until confirmed (#687)',
+  );
   static const add01Success = E2eShot(
     id: 'ADD-01-success',
     screen: 'add-product-success',
@@ -53,7 +59,7 @@ abstract final class SuiteCShots {
   static const add04OfflineError = E2eShot(
     id: 'ADD-04-offline-error',
     screen: 'add-product-step-4-may-contain',
-    description: 'Backend down at submit: inline offline error, still step 4',
+    description: 'Backend down at submit: inline offline error, still on the summary',
   );
   static const add04RetrySuccess = E2eShot(
     id: 'ADD-04-retry-success',
@@ -207,6 +213,7 @@ abstract final class SuiteCShots {
   static const List<E2eShot> all = [
     add01Step1,
     add01Step4,
+    add01Summary,
     add01Success,
     add01BrandList,
     add01NewBrand,

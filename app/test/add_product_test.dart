@@ -589,9 +589,10 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    // Step 4 spec (S4-3, S4-8, S4-9): heading + primary CTA + back button.
+    // Step 4 spec (S4-3, S4-9, #687): heading + "המשך" to the summary + back button.
     expect(find.text('האם יש חשש לעקבות?'), findsOneWidget);
-    expect(find.text('סיום ושליחה'), findsOneWidget);
+    expect(find.text('המשך'), findsOneWidget);
+    expect(find.text('סיום ושליחה'), findsNothing);
     expect(find.text('חזרה'), findsOneWidget);
   });
 

@@ -292,7 +292,7 @@ references this entry and records its own Stitch delta in §7.
 
 ### Structure
 - **App bar:** title "הוספת מוצר חדש" (Public Sans SemiBold 16 pt, `#1F2937`),
-  with a step subtitle below it ("שלב N מתוך 4" or the step's name, Inter
+  with a step subtitle below it ("שלב N מתוך 4" or the step's name (the summary: "סיכום ואישור"), Inter
   Regular 12 pt, `#6B7280`). RTL-trailing `cancel` ✕ exits the wizard. No
   bottom-nav anywhere in the wizard.
 - **Progress:** a **linear progress bar** directly under the app bar — filled
@@ -302,7 +302,7 @@ references this entry and records its own Stitch delta in §7.
   - "חזרה" outlined button (`#00478D` border+text, transparent bg) — present on
     steps **2, 3, 4**; absent on step 1.
   - "המשך" primary button (`#00478D` fill, white text) with the RTL-forward
-    chevron trailing icon (Flutter `Icons.chevron_right`, DD-18). On step 4 the label is the step's submit verb.
+    chevron trailing icon (Flutter `Icons.chevron_right`, DD-18). Step 4 continues to the summary before sending (step-4 spec §7.10, #687), whose primary button is the submit verb "סיום ושליחה".
 
 ### Props
 ```dart

@@ -3,6 +3,7 @@ import 'package:app/core/app_services_scope.dart';
 import 'package:app/core/e2e_config.dart';
 import 'package:app/e2e/e2e_app_services.dart';
 import 'package:app/models/allergen.dart';
+import 'package:app/models/allergen_declaration.dart';
 import 'package:app/models/pending_review.dart';
 import 'package:app/models/product.dart';
 import 'package:app/models/user_profile.dart';
@@ -283,6 +284,18 @@ void main() {
       state.goToStepForTest(4);
       await tester.pump();
       expect(k(AppKeys.wizardMayContainAllergen('1')), findsOneWidget);
+      expect(k(AppKeys.wizardContinue), findsOneWidget);
+      expect(k(AppKeys.wizardSubmit), findsNothing);
+
+      state.goToStepForTest(AddProductWizardState.summaryStep);
+      await tester.pump();
+      expect(k(AppKeys.wizardStep(AddProductWizardState.summaryStep)), findsOneWidget);
+      for (final mark in AllergenMark.values) {
+        expect(k(AppKeys.wizardSummaryGroup(mark.name)), findsOneWidget, reason: mark.name);
+      }
+      expect(k(AppKeys.wizardSummaryEdit(AllergenMark.contains.name)), findsOneWidget);
+      expect(k(AppKeys.wizardSummaryEdit(AllergenMark.mayContain.name)), findsOneWidget);
+      expect(k(AppKeys.wizardConfirmLabel), findsOneWidget);
       expect(k(AppKeys.wizardSubmit), findsOneWidget);
     });
 

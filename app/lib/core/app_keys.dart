@@ -55,6 +55,7 @@ abstract final class AppKeys {
   static const String productReport = 'product.report';
 
   // ── Add-product wizard ─────────────────────────────────────────────────────
+  /// [step] 1..4, or 5 for the summary before sending (#687).
   static String wizardStep(int step) => 'wizard.step.$step';
   static const String wizardBarcode = 'wizard.barcode';
   static const String wizardName = 'wizard.name';
@@ -68,6 +69,15 @@ abstract final class AppKeys {
   static const String wizardSendWithoutPhoto = 'wizard.photos.sendWithout';
   static String wizardContainsAllergen(String id) => 'wizard.contains.$id';
   static String wizardMayContainAllergen(String id) => 'wizard.mayContain.$id';
+
+  /// The summary's label-comparison checkbox (#687).
+  static const String wizardConfirmLabel = 'wizard.summary.confirm';
+
+  /// A summary group; [mark] is an `AllergenMark.name` (#687).
+  static String wizardSummaryGroup(String mark) => 'wizard.summary.$mark';
+
+  /// A summary group's "שינוי" link; [mark] is an `AllergenMark.name` (#687).
+  static String wizardSummaryEdit(String mark) => 'wizard.summary.$mark.edit';
 
   // ── Community review ───────────────────────────────────────────────────────
   static const String reviewApprove = 'review.approve';

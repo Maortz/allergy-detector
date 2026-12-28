@@ -102,7 +102,7 @@ XFile _photo(String name) =>
     XFile.fromData(Uint8List(0), name: name, path: name);
 
 const _successTitle = 'המוצר נוסף בהצלחה!';
-const _step4Heading = 'האם יש חשש לעקבות?';
+const _summaryHeading = AddProductWizardState.summaryHeading;
 
 void main() {
   group('PhotoUploadCard upload-error state (spec §5)', () {
@@ -226,6 +226,12 @@ void main() {
       await settle(tester);
     }
 
+    /// The summary (#687) with the label comparison confirmed.
+    Future<void> toSummary(WidgetTester tester, AddProductWizardState state) async {
+      await goTo(tester, state, AddProductWizardState.summaryStep);
+      await tapKey(tester, AppKeys.wizardConfirmLabel);
+    }
+
     Future<void> selectBoth(AddProductWizardState state) async {
       state
         ..selectPhotoForTest(ProductPhotoSlot.front, _photo('front.jpg'))
@@ -297,7 +303,7 @@ void main() {
       final state = await pumpWizard(tester);
       await enterName(tester);
       await selectBoth(state);
-      await goTo(tester, state, 4);
+      await toSummary(tester, state);
       expect(uploader.attempts, isEmpty);
 
       await tapKey(tester, AppKeys.wizardSubmit);
@@ -313,7 +319,7 @@ void main() {
         (tester) async {
       final state = await pumpWizard(tester);
       await enterName(tester);
-      await goTo(tester, state, 4);
+      await toSummary(tester, state);
 
       await tapKey(tester, AppKeys.wizardSubmit);
 
@@ -335,7 +341,7 @@ void main() {
       await goTo(tester, state, 3);
       await tapKey(tester, AppKeys.wizardContainsAllergen('2'));
       expect(state.containsAllergenIds, {'2'});
-      await goTo(tester, state, 4);
+      await toSummary(tester, state);
 
       await tapKey(tester, AppKeys.wizardSubmit);
 
@@ -344,7 +350,7 @@ void main() {
         find.text(AddProductWizardState.photoUploadFailedMessage),
         findsOneWidget,
       );
-      expect(find.text(_step4Heading), findsOneWidget);
+      expect(find.text(_summaryHeading), findsOneWidget);
       expect(state.containsAllergenIds, {'2'});
 
       await tapKey(tester, AppKeys.wizardRetryPhotos);
@@ -363,7 +369,7 @@ void main() {
       final state = await pumpWizard(tester);
       await enterName(tester);
       await selectBoth(state);
-      await goTo(tester, state, 4);
+      await toSummary(tester, state);
       await tapKey(tester, AppKeys.wizardSubmit);
       expect(
         find.text(AddProductWizardState.photoUploadFailedMessage),
@@ -379,6 +385,60 @@ void main() {
       expect(find.text(_successTitle), findsOneWidget);
     });
 
+    // PR #740 review: a step change clears the label confirmation, but the
+    // photo banner stays (it follows the photo state). Its actions wait for
+    // the confirmation, like "סיום ושליחה", instead of doing nothing.
+    testWidgets(
+        'after back and return the photo banner actions wait for the label '
+        'confirmation again', (tester) async {
+      uploader.failures['label.jpg'] = [
+        const SocketException('Connection refused'),
+      ];
+      final state = await pumpWizard(tester);
+      await enterName(tester);
+      await selectBoth(state);
+      await toSummary(tester, state);
+      await tapKey(tester, AppKeys.wizardSubmit);
+      expect(uploader.attempts, ['front.jpg', 'label.jpg']);
+
+      await tapKey(tester, AppKeys.wizardBack);
+      await tapKey(tester, AppKeys.wizardContinue);
+
+      expect(find.text(_summaryHeading), findsOneWidget);
+      expect(
+        find.text(AddProductWizardState.photoUploadFailedMessage),
+        findsOneWidget,
+      );
+      TextButton bannerAction(String key) => tester.widget<TextButton>(
+            find.descendant(
+              of: find.byKey(ValueKey<String>(key)),
+              matching: find.byType(TextButton),
+            ),
+          );
+      expect(bannerAction(AppKeys.wizardRetryPhotos).onPressed, isNull);
+      expect(bannerAction(AppKeys.wizardSendWithoutPhoto).onPressed, isNull);
+
+      // A tap on either disabled action changes nothing: no upload, no save,
+      // and the failed photo is kept.
+      await tapKey(tester, AppKeys.wizardSendWithoutPhoto);
+      await tapKey(tester, AppKeys.wizardRetryPhotos);
+      expect(uploader.attempts, ['front.jpg', 'label.jpg']);
+      expect(service.calls, 0);
+      expect(state.photosForTest.photo(ProductPhotoSlot.label)?.name,
+          'label.jpg');
+
+      await tapKey(tester, AppKeys.wizardConfirmLabel);
+      expect(bannerAction(AppKeys.wizardRetryPhotos).onPressed, isNotNull);
+      expect(bannerAction(AppKeys.wizardSendWithoutPhoto).onPressed, isNotNull);
+
+      await tapKey(tester, AppKeys.wizardRetryPhotos);
+
+      expect(uploader.attempts, ['front.jpg', 'label.jpg', 'label.jpg']);
+      expect(service.calls, 1);
+      expect(service.lastLabelPhotoPath, '$_folder/label.jpg');
+      expect(find.text(_successTitle), findsOneWidget);
+    });
+
     testWidgets('an unsupported image says so', (tester) async {
       uploader.failures['front.jpg'] = [
         const UnsupportedReportImageException('x'),
@@ -386,7 +446,7 @@ void main() {
       final state = await pumpWizard(tester);
       await enterName(tester);
       await selectBoth(state);
-      await goTo(tester, state, 4);
+      await toSummary(tester, state);
 
       await tapKey(tester, AppKeys.wizardSubmit);
 
@@ -407,7 +467,7 @@ void main() {
       final state = await pumpWizard(tester);
       await enterName(tester);
       await selectBoth(state);
-      await goTo(tester, state, 4);
+      await toSummary(tester, state);
 
       await tapKey(tester, AppKeys.wizardSubmit);
       expect(
@@ -432,7 +492,7 @@ void main() {
       final state = await pumpWizard(tester);
       await enterName(tester);
       await selectBoth(state);
-      await goTo(tester, state, 4);
+      await toSummary(tester, state);
       await tapKey(tester, AppKeys.wizardSubmit);
 
       await goTo(tester, state, 2);
@@ -450,9 +510,9 @@ void main() {
       expect(service.calls, 0);
     });
 
-    // PR #697 review: the step-4 banner follows the photo state, so fixing
+    // PR #697 review: the summary banner follows the photo state, so fixing
     // the photo on step 2 clears it instead of leaving a stale "failed" copy.
-    testWidgets('a step-2 retry that succeeds clears the step-4 banner',
+    testWidgets('a step-2 retry that succeeds clears the summary banner',
         (tester) async {
       uploader.failures['label.jpg'] = [
         const SocketException('Connection refused'),
@@ -460,7 +520,7 @@ void main() {
       final state = await pumpWizard(tester);
       await enterName(tester);
       await selectBoth(state);
-      await goTo(tester, state, 4);
+      await toSummary(tester, state);
       await tapKey(tester, AppKeys.wizardSubmit);
       expect(
         find.text(AddProductWizardState.photoUploadFailedMessage),
@@ -473,9 +533,9 @@ void main() {
       await tester.pump();
       await tester.tap(retry);
       await settle(tester);
-      await goTo(tester, state, 4);
+      await toSummary(tester, state);
 
-      expect(find.text(_step4Heading), findsOneWidget);
+      expect(find.text(_summaryHeading), findsOneWidget);
       expect(
         find.text(AddProductWizardState.photoUploadFailedMessage),
         findsNothing,
@@ -491,7 +551,7 @@ void main() {
       expect(find.text(_successTitle), findsOneWidget);
     });
 
-    testWidgets('a step-2 retry that fails again keeps the step-4 banner',
+    testWidgets('a step-2 retry that fails again keeps the summary banner',
         (tester) async {
       uploader.failures['label.jpg'] = [
         const SocketException('Connection refused'),
@@ -500,7 +560,7 @@ void main() {
       final state = await pumpWizard(tester);
       await enterName(tester);
       await selectBoth(state);
-      await goTo(tester, state, 4);
+      await toSummary(tester, state);
       await tapKey(tester, AppKeys.wizardSubmit);
 
       await goTo(tester, state, 2);
@@ -510,7 +570,7 @@ void main() {
       await tester.tap(retry);
       await settle(tester);
       expect(find.text('העלאת התמונה נכשלה'), findsOneWidget);
-      await goTo(tester, state, 4);
+      await toSummary(tester, state);
 
       expect(
         find.text(AddProductWizardState.photoUploadFailedMessage),
@@ -518,7 +578,7 @@ void main() {
       );
     });
 
-    testWidgets('skipping the photos on step 2 clears the step-4 banner',
+    testWidgets('skipping the photos on step 2 clears the summary banner',
         (tester) async {
       uploader.failures['label.jpg'] = [
         const SocketException('Connection refused'),
@@ -526,7 +586,7 @@ void main() {
       final state = await pumpWizard(tester);
       await enterName(tester);
       await selectBoth(state);
-      await goTo(tester, state, 4);
+      await toSummary(tester, state);
       await tapKey(tester, AppKeys.wizardSubmit);
       expect(
         find.text(AddProductWizardState.photoUploadFailedMessage),
@@ -539,7 +599,7 @@ void main() {
       await tester.pump();
       await tester.tap(skip);
       await settle(tester);
-      await goTo(tester, state, 4);
+      await toSummary(tester, state);
 
       expect(state.photosForTest.hasPhotos, isFalse);
       expect(
@@ -555,7 +615,7 @@ void main() {
       expect(find.text(_successTitle), findsOneWidget);
     });
 
-    testWidgets('replacing the failed photo on step 2 clears the step-4 banner',
+    testWidgets('replacing the failed photo on step 2 clears the summary banner',
         (tester) async {
       uploader.failures['label.jpg'] = [
         const SocketException('Connection refused'),
@@ -563,12 +623,12 @@ void main() {
       final state = await pumpWizard(tester);
       await enterName(tester);
       await selectBoth(state);
-      await goTo(tester, state, 4);
+      await toSummary(tester, state);
       await tapKey(tester, AppKeys.wizardSubmit);
 
       await goTo(tester, state, 2);
       state.selectPhotoForTest(ProductPhotoSlot.label, _photo('label-2.jpg'));
-      await goTo(tester, state, 4);
+      await toSummary(tester, state);
 
       expect(
         find.text(AddProductWizardState.photoUploadFailedMessage),

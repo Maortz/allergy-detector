@@ -1,3 +1,4 @@
+import 'package:app/core/app_keys.dart';
 import 'package:app/models/allergen.dart';
 import 'package:app/models/product.dart';
 import 'package:app/screens/add_product_screen.dart';
@@ -176,7 +177,13 @@ void main() {
     await typeRemoved(tester);
     expect(find.text(_message), findsOneWidget);
 
-    stateOf(tester).goToStepForTest(4);
+    // The submit lives on the summary and needs the label confirmation (#687).
+    stateOf(tester).goToStepForTest(AddProductWizardState.summaryStep);
+    await tester.pump();
+    final confirm =
+        find.byKey(const ValueKey<String>(AppKeys.wizardConfirmLabel));
+    await tester.ensureVisible(confirm);
+    await tester.tap(confirm);
     await tester.pump();
     final submit = find.widgetWithText(ElevatedButton, 'סיום ושליחה');
     await tester.ensureVisible(submit);
@@ -185,6 +192,6 @@ void main() {
 
     expect(service.addCalls, 0);
     expect(find.text(_message), findsOneWidget);
-    expect(find.text('שלב 4 מתוך 4'), findsOneWidget);
+    expect(find.text(AddProductWizardState.summarySubtitle), findsOneWidget);
   });
 }

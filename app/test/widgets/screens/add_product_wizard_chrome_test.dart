@@ -12,7 +12,7 @@ import '../../helpers/test_fixtures.dart';
 /// Issue #473: the Add Product wizard chrome follows
 /// `_components-glossary.md#wizard-chrome` / DD-5 — app-bar title in titleSm
 /// with the step subtitle below it, an RTL-trailing ✕ that exits, a one-line
-/// step-4 submit label, and step 3/4 grids that don't stretch on wide layouts.
+/// summary submit label (#687), and step 3/4 grids that don't stretch on wide layouts.
 const List<Allergen> _catalog = TestFixtures.sampleAllergens;
 
 Widget _host({Widget? home}) => MaterialApp(
@@ -115,10 +115,10 @@ void main() {
     expect(find.text('open'), findsOneWidget);
   });
 
-  testWidgets('step-4 submit label is Inter SemiBold 14 pt on one line',
+  testWidgets('summary submit label is Inter SemiBold 14 pt on one line',
       (tester) async {
     await tester.pumpWidget(_host());
-    _state(tester).goToStepForTest(4);
+    _state(tester).goToStepForTest(AddProductWizardState.summaryStep);
     await tester.pump();
 
     final label = find.text('סיום ושליחה');

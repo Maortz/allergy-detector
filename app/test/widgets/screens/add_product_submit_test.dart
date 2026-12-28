@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:app/core/app_keys.dart';
 import 'package:app/models/add_product_origin.dart';
 import 'package:app/models/allergen.dart';
 import 'package:app/models/product.dart';
@@ -110,6 +111,22 @@ void main() {
     }
   }
 
+  // Step 1 → the summary (#687) with the label comparison confirmed, so
+  // "סיום ושליחה" is enabled.
+  Future<void> goToSummary(WidgetTester tester, {String name = 'מוצר בדיקה'}) async {
+    await goToStep4(tester, name: name);
+    final next = find.widgetWithText(ElevatedButton, 'המשך');
+    await tester.ensureVisible(next);
+    await tester.pumpAndSettle();
+    await tester.tap(next);
+    await tester.pumpAndSettle();
+    final confirm = find.byKey(const ValueKey<String>(AppKeys.wizardConfirmLabel));
+    await tester.ensureVisible(confirm);
+    await tester.pumpAndSettle();
+    await tester.tap(confirm);
+    await tester.pumpAndSettle();
+  }
+
   testWidgets('step 4 renders the may-contain sub-instruction',
       (tester) async {
     await tester.pumpWidget(host(_FakeProductService()));
@@ -130,7 +147,7 @@ void main() {
       (tester) async {
     final service = _FakeProductService();
     await tester.pumpWidget(host(service));
-    await goToStep4(tester, name: 'מוצר בדיקה');
+    await goToSummary(tester, name: 'מוצר בדיקה');
 
     await tester.ensureVisible(find.widgetWithText(ElevatedButton, 'סיום ושליחה'));
     await tester.tap(find.widgetWithText(ElevatedButton, 'סיום ושליחה'));
@@ -146,7 +163,7 @@ void main() {
       '(#643)', (tester) async {
     await tester.pumpWidget(
         host(_FakeProductService(), origin: AddProductOrigin.scan));
-    await goToStep4(tester);
+    await goToSummary(tester);
 
     await tester.ensureVisible(find.widgetWithText(ElevatedButton, 'סיום ושליחה'));
     await tester.tap(find.widgetWithText(ElevatedButton, 'סיום ושליחה'));
@@ -166,7 +183,7 @@ void main() {
     final gate = Completer<void>();
     final service = _FakeProductService(gate: gate);
     await tester.pumpWidget(host(service));
-    await goToStep4(tester, name: 'מוצר');
+    await goToSummary(tester, name: 'מוצר');
 
     await tester.ensureVisible(find.widgetWithText(ElevatedButton, 'סיום ושליחה'));
     await tester.tap(find.widgetWithText(ElevatedButton, 'סיום ושליחה'));
@@ -180,15 +197,15 @@ void main() {
     await tester.pumpAndSettle();
   });
 
-  // #554: system / predictive back is ignored while the step-4 submit is in
-  // flight, like the disabled footer "חזרה" and app-bar ✕. Stepping back to
-  // step 3 mid-submit would hide a failure's error banner (built on step 4).
+  // #554: system / predictive back is ignored while the submit is in flight,
+  // like the disabled footer "חזרה" and app-bar ✕. Stepping back to step 4
+  // mid-submit would hide a failure's error banner (built on the summary).
   testWidgets('system back is ignored while a submit is in flight (#554)',
       (tester) async {
     final gate = Completer<void>();
     final service = _FakeProductService(gate: gate);
     await tester.pumpWidget(host(service));
-    await goToStep4(tester, name: 'מוצר');
+    await goToSummary(tester, name: 'מוצר');
 
     await tester.ensureVisible(find.widgetWithText(ElevatedButton, 'סיום ושליחה'));
     await tester.tap(find.widgetWithText(ElevatedButton, 'סיום ושליחה'));
@@ -197,8 +214,8 @@ void main() {
     await tester.binding.handlePopRoute();
     await tester.pump();
 
-    // Still on step 4 with the submit spinner: back did not step to step 3.
-    expect(find.text('שלב 4 מתוך 4'), findsOneWidget);
+    // Still on the summary with the submit spinner: back did not step to step 4.
+    expect(find.text(AddProductWizardState.summarySubtitle), findsOneWidget);
     expect(find.byType(CircularProgressIndicator), findsOneWidget);
 
     gate.complete();
@@ -208,12 +225,12 @@ void main() {
   });
 
   testWidgets(
-      'a submit that fails after an ignored system back shows its error on step 4 (#554)',
+      'a submit that fails after an ignored system back shows its error on the summary (#554)',
       (tester) async {
     final gate = Completer<void>();
     final service = _FakeProductService(error: true, gate: gate);
     await tester.pumpWidget(host(service));
-    await goToStep4(tester, name: 'מוצר');
+    await goToSummary(tester, name: 'מוצר');
 
     await tester.ensureVisible(find.widgetWithText(ElevatedButton, 'סיום ושליחה'));
     await tester.tap(find.widgetWithText(ElevatedButton, 'סיום ושליחה'));
@@ -226,16 +243,16 @@ void main() {
     await tester.pump();
     await tester.pump();
 
-    expect(find.text('שלב 4 מתוך 4'), findsOneWidget);
+    expect(find.text(AddProductWizardState.summarySubtitle), findsOneWidget);
     expect(find.text('אירעה שגיאה בשמירת המוצר. נסה שוב.'), findsOneWidget);
     expect(find.widgetWithText(ElevatedButton, 'סיום ושליחה'), findsOneWidget);
   });
 
-  testWidgets('system back still steps back from step 4 after a failed submit',
+  testWidgets('system back steps back from the summary after a failed submit',
       (tester) async {
     final service = _FakeProductService(error: true);
     await tester.pumpWidget(host(service));
-    await goToStep4(tester, name: 'מוצר');
+    await goToSummary(tester, name: 'מוצר');
 
     await tester.ensureVisible(find.widgetWithText(ElevatedButton, 'סיום ושליחה'));
     await tester.tap(find.widgetWithText(ElevatedButton, 'סיום ושליחה'));
@@ -246,7 +263,7 @@ void main() {
     // The guard lifts once the submit settles: back works again.
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
-    expect(find.text('שלב 3 מתוך 4'), findsOneWidget);
+    expect(find.text('שלב 4 מתוך 4'), findsOneWidget);
   });
 
   testWidgets('success screen avatar shows the wizard profile initial (#550)',
@@ -254,7 +271,7 @@ void main() {
     final service = _FakeProductService();
     await tester.pumpWidget(host(service,
         profile: const UserProfile(displayName: 'דניאל')));
-    await goToStep4(tester, name: 'מוצר בדיקה');
+    await goToSummary(tester, name: 'מוצר בדיקה');
 
     await tester.ensureVisible(find.widgetWithText(ElevatedButton, 'סיום ושליחה'));
     await tester.tap(find.widgetWithText(ElevatedButton, 'סיום ושליחה'));
@@ -276,7 +293,7 @@ void main() {
       (tester) async {
     final service = _FakeProductService(error: true);
     await tester.pumpWidget(host(service));
-    await goToStep4(tester, name: 'מוצר');
+    await goToSummary(tester, name: 'מוצר');
 
     await tester.ensureVisible(find.widgetWithText(ElevatedButton, 'סיום ושליחה'));
     await tester.tap(find.widgetWithText(ElevatedButton, 'סיום ושליחה'));
@@ -296,11 +313,11 @@ void main() {
       const PostgrestException(message: 'no session', code: '42501'),
     ),
   ]) {
-    testWidgets('$label shows the no-session error and stays on step 4',
+    testWidgets('$label shows the no-session error and stays on the summary',
         (tester) async {
       final service = _FakeProductService(failure: failure);
       await tester.pumpWidget(host(service));
-      await goToStep4(tester, name: 'מוצר');
+      await goToSummary(tester, name: 'מוצר');
 
       await tester
           .ensureVisible(find.widgetWithText(ElevatedButton, 'סיום ושליחה'));
@@ -313,7 +330,7 @@ void main() {
             'לא הצלחנו להתחבר לשרת, ולכן המוצר לא נשמר. בדוק את החיבור ונסה שוב.'),
         findsOneWidget,
       );
-      expect(find.text('שלב 4 מתוך 4'), findsOneWidget);
+      expect(find.text(AddProductWizardState.summarySubtitle), findsOneWidget);
       expect(find.text('המוצר נוסף בהצלחה!'), findsNothing);
     });
   }
@@ -322,7 +339,7 @@ void main() {
       (tester) async {
     final service = _FakeProductService(error: true);
     await tester.pumpWidget(host(service));
-    await goToStep4(tester, name: 'מוצר');
+    await goToSummary(tester, name: 'מוצר');
 
     // First attempt fails → inline error, still on the wizard.
     await tester.ensureVisible(find.widgetWithText(ElevatedButton, 'סיום ושליחה'));
@@ -347,7 +364,7 @@ void main() {
     final gate = Completer<void>();
     final service = _FakeProductService(gate: gate);
     await tester.pumpWidget(host(service));
-    await goToStep4(tester, name: 'מוצר');
+    await goToSummary(tester, name: 'מוצר');
 
     await tester.ensureVisible(find.widgetWithText(ElevatedButton, 'סיום ושליחה'));
     await tester.tap(find.widgetWithText(ElevatedButton, 'סיום ושליחה'));
@@ -417,7 +434,19 @@ void main() {
     await tester.tap(next);
     await tester.pumpAndSettle();
 
-    // step 4 → submit
+    // step 4 → next (#687)
+    next = find.widgetWithText(ElevatedButton, 'המשך');
+    await tester.ensureVisible(next);
+    await tester.pumpAndSettle();
+    await tester.tap(next);
+    await tester.pumpAndSettle();
+
+    // summary → confirm the label comparison → submit
+    final confirm = find.byKey(const ValueKey<String>(AppKeys.wizardConfirmLabel));
+    await tester.ensureVisible(confirm);
+    await tester.pumpAndSettle();
+    await tester.tap(confirm);
+    await tester.pumpAndSettle();
     await tester
         .ensureVisible(find.widgetWithText(ElevatedButton, 'סיום ושליחה'));
     await tester.tap(find.widgetWithText(ElevatedButton, 'סיום ושליחה'));

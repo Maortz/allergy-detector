@@ -21,7 +21,7 @@ typedef BarcodeLookup = Future<Product?> Function(String barcode);
 ///   once.
 /// * A response for a barcode that is no longer current (edited, cleared, or
 ///   the checker disposed) is ignored, through a generation counter.
-/// * Lookup errors are silent (logged only): the step-4 submit-time `23505`
+/// * Lookup errors are silent (logged only): the summary's submit-time `23505`
 ///   banner remains the fallback, so a failed lookup must not block the user.
 /// * A barcode of a removed product (no product, but an archived row holds
 ///   it, #713) is reported through onRemoved, so the wizard can explain why

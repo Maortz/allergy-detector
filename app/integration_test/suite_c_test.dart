@@ -16,6 +16,7 @@
 //    `SUPABASE_WORKDIR` (see docs/testing/e2e-suite-c.md).
 import 'package:app/core/app_keys.dart';
 import 'package:app/core/prefs_keys.dart';
+import 'package:app/models/allergen_declaration.dart';
 import 'package:app/screens/add_product_screen.dart';
 import 'package:app/screens/admin_navigation_drawer.dart';
 import 'package:app/screens/community_review_screen.dart';
@@ -128,6 +129,16 @@ void main() {
       expect(w.mayContainCard(_milk).isSelected, isTrue);
       await takeShot(tester, SuiteCShots.add01Step4);
 
+      await w.openSummary();
+      expect(w.summaryLists(AllergenMark.contains, E2eAllergens.peanuts.nameHe), isTrue);
+      expect(w.summaryLists(AllergenMark.mayContain, E2eAllergens.dairy.nameHe), isTrue);
+      expect(w.summaryLists(AllergenMark.notOnLabel, E2eAllergens.sesame.nameHe), isTrue);
+      expect(w.summaryLists(AllergenMark.mayContain, E2eAllergens.peanuts.nameHe), isFalse);
+      expect(w.isEnabled(AppKeys.wizardSubmit), isFalse,
+          reason: 'nothing is sent before the label comparison is confirmed (#687)');
+      await takeShot(tester, SuiteCShots.add01Summary);
+      await w.confirmLabel();
+      expect(w.isEnabled(AppKeys.wizardSubmit), isTrue);
       await w.submit();
       await w.waitForSuccess();
       expect(find.text(AddProductPage.successTitle), findsOneWidget);
@@ -143,7 +154,7 @@ void main() {
     // #506: add_product_with_allergens queues the submission for review.
     testWidgets('ADD-01 (review queue) submitting creates one pending_reviews row with catalog UUIDs', (tester) async {
       final w = await _wizardToStep4(tester, SuiteCData.add01Barcode, 'ADD-01');
-      await w.submit();
+      await w.confirmAndSubmit();
       await w.waitForSuccess();
       final row = await suiteDb.productByBarcode(SuiteCData.add01Barcode);
       final reviews = await suiteDb.reviewsForProduct(row!.id);
@@ -234,13 +245,13 @@ void main() {
       await takeShot(tester, SuiteCShots.add03Step4Kept);
     });
 
-    testWidgets('ADD-04 backend down at submit: inline error, still step 4, retry inserts exactly one row', (tester) async {
+    testWidgets('ADD-04 backend down at submit: inline error, still on the summary, retry inserts exactly one row', (tester) async {
       addTearDown(E2eBackend.network.comeBack);
       final w = await _wizardToStep4(tester, SuiteCData.add04Barcode, 'ADD-04');
       E2eBackend.network.goDown();
-      await w.submit();
+      await w.confirmAndSubmit();
       await pumpUntilFound(tester, find.text(AddProductPage.offlineError));
-      expect(w.step(4), findsOneWidget);
+      expect(w.summary, findsOneWidget);
       expect(w.isEnabled(AppKeys.wizardSubmit), isTrue);
       expect(await suiteDb.productsWithBarcode(SuiteCData.add04Barcode), 0);
       await takeShot(tester, SuiteCShots.add04OfflineError);
@@ -277,9 +288,9 @@ void main() {
       await w.toggleContains(_peanut);
       await w.continueTo(4);
       await w.toggleMayContain(_milk);
-      await w.submit();
+      await w.confirmAndSubmit();
       await pumpUntilFound(tester, find.text(AddProductPage.duplicateError));
-      expect(w.step(4), findsOneWidget);
+      expect(w.summary, findsOneWidget);
       expect(w.isEnabled(AppKeys.wizardSubmit), isTrue);
       await takeShot(tester, SuiteCShots.add05DuplicateError);
       expect(await suiteDb.productsWithBarcode(E2eBarcodes.known), 1);
@@ -325,7 +336,7 @@ void main() {
       await w.continueTo(3);
       await w.toggleContains(_peanut);
       await w.continueTo(4);
-      await w.submit();
+      await w.confirmAndSubmit();
       await w.waitForSuccess();
 
       final photos = await suiteDb.productPhotos(SuiteCData.add06Barcode);
@@ -501,7 +512,7 @@ void main() {
     // my_contributions() returns it.
     testWidgets('MYR-01 contribution history lists the submitted product as waiting', (tester) async {
       final w = await _wizardToStep4(tester, SuiteCData.myr01Barcode, 'MYR-01');
-      await w.submit();
+      await w.confirmAndSubmit();
       await w.waitForSuccess();
       await tester.tap(find.text('חזרה לקהילה'));
       await settle(tester);
