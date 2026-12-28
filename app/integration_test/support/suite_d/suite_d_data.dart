@@ -17,10 +17,7 @@ abstract final class SuiteDData {
   static const aiFirstMessage = 'הסריקה לא מציגה את המוצר הנכון';
   static const aiSecondMessage = 'במסך הסריקה, ציפיתי לראות את פרטי המוצר';
 
-  /// CNT-02: the contact form values (`contact-us.md` §5.3).
-  static const contactName = 'דנה בדיקה';
-  static const contactEmail = 'dana.e2e@example.com';
-  static const contactBadEmail = 'not-an-email';
+  /// CNT-02: the contact form values (contact-us.md §4.3).
   static const contactSubject = 'תמיכה טכנית';
   static const contactMessage = 'שאלה מבדיקה אוטומטית';
 

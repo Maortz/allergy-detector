@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import '../core/app_services.dart';
+import '../core/app_services_scope.dart';
 import '../models/product_verdict.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_typography.dart';
@@ -6,8 +8,9 @@ import '../theme/app_typography.dart';
 class HelpCenterScreen extends StatelessWidget {
   final VoidCallback? onContactTap;
 
-  /// Opens the AI-powered feedback assistant (issue #337). When null the entry
-  /// is omitted.
+  /// Opens the AI-powered feedback assistant (issue #337). The entry is
+  /// omitted when null or when the assistant is not configured
+  /// ([assistantAvailable]).
   final VoidCallback? onReportIssueTap;
 
   const HelpCenterScreen({
@@ -15,6 +18,13 @@ class HelpCenterScreen extends StatelessWidget {
     this.onContactTap,
     this.onReportIssueTap,
   });
+
+  /// The assistant needs `GEMINI_API_KEY` and `GITHUB_ISSUE_TOKEN` at build
+  /// time. The store build gets neither, because anyone can read them out of
+  /// an APK, so there the entry is hidden instead of leading to a "not
+  /// configured" screen (#707).
+  static bool assistantAvailable(AppServices services) =>
+      services.isIssueAiConfigured && services.isGitHubIssueConfigured;
 
   static const List<_HelpItem> _faqs = [
     _HelpItem(
@@ -44,6 +54,8 @@ class HelpCenterScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
+    final showAssistant = onReportIssueTap != null &&
+        assistantAvailable(AppServicesScope.of(context));
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
@@ -68,7 +80,7 @@ class HelpCenterScreen extends StatelessWidget {
             ),
             const SizedBox(height: AppSpacing.md),
             ..._faqs.map((item) => _FaqTile(item: item)),
-            if (onReportIssueTap != null) ...[
+            if (showAssistant) ...[
               const SizedBox(height: AppSpacing.lg),
               FilledButton.icon(
                 onPressed: onReportIssueTap,

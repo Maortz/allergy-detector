@@ -65,7 +65,7 @@ Rollout (#437, 176). Primary states have 4 variants, secondary states 2 (matrix 
 - **Review all clear** (`review_all_clear_golden_test.dart`, 4): `review_all_clear__default`.
 - **Settings** (`settings_golden_test.dart`, 10): `settings__{populated,admin,loading,signed_in}` (#647: account card, `signed_in` added).
 - **Sign in** (`sign_in_golden_test.dart`, 12): `sign_in__{email,code,wrong_code,reason}` (#647, no Stitch art).
-- **Contact** (`contact_golden_test.dart`, 8): `contact__{form,validation_error,success}`.
+- **Contact** (`contact_golden_test.dart`, 8): `contact__{form,validation_error,mail_unavailable}`.
 - **Report issue** (`report_issue_golden_test.dart`, 6): `report_issue__{default,submit_error}`.
 - **Report success** (`report_success_golden_test.dart`, 4): `report_success__default`.
 - **Onboarding step 2** (`onboarding_step2_golden_test.dart`, 4): `onboarding_step2__default`.

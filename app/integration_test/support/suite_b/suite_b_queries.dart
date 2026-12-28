@@ -19,6 +19,29 @@ abstract final class SuiteBQueries {
   ];
 
   /// A Latin-only substring of the bidi fixture `חטיף Crunchy Bites בטעם BBQ`
-  /// (search matches `name_he` only, and no fixture has a Latin-only name).
+  /// (search matches the name and the brand, #701; no other fixture or brand
+  /// has these words).
   static const String latin = 'Crunchy Bites';
+
+  /// A brand name, `E2eBrands.hebrewOnly` (#701): search matches the brand.
+  static const String brand = 'מאפיית הכפר';
+
+  /// The fixtures whose brand is [brand].
+  static const List<FixtureProduct> brandFixtures = [
+    E2eProducts.unselectedOnly,
+    E2eProducts.noImage,
+  ];
+
+  /// A word of the product name with a word of the brand, in both orders
+  /// (#701). Both match only `E2eProducts.noImage` (`קרקר מלוח`).
+  static const List<String> nameAndBrand = ['קרקר הכפר', 'הכפר קרקר'];
+
+  /// The `Northwind Snacks` brand in lower case (#701): search ignores case.
+  static const String latinBrandLower = 'northwind';
+
+  /// The fixtures whose brand is `Northwind Snacks`.
+  static const List<FixtureProduct> latinBrandFixtures = [
+    E2eProducts.containsPeanutMayContainMilk,
+    E2eProducts.mixedBidi,
+  ];
 }

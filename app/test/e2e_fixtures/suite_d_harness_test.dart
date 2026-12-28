@@ -112,6 +112,14 @@ void main() {
           ['mailto:support@allergycare.co.il', 'tel:031234567']);
     });
 
+    test('a refusing recorder still records and answers "not launched"',
+        () async {
+      final rec = recordUrlLaunches(launches: false);
+      expect(await launchUrl(Uri(scheme: 'mailto', path: 'a@example.com')),
+          isFalse);
+      expect(rec.launched, ['mailto:a@example.com']);
+    });
+
     test('recordUrlLaunches restores the platform after the test', () {
       expect(identical(UrlLauncherPlatform.instance, original), isTrue);
     });

@@ -13,7 +13,7 @@ Suite D files (all under `app/`):
 | `integration_test/suite_d_test.dart` | The cases |
 | `integration_test/support/suite_d/suite_d_network_audit.dart` | `leavesMachine`, `AuditingHttpClient`, `auditNetwork`, `runNetworkAudited`, `remoteImageUrls`, `expectNoRemoteImages` |
 | `integration_test/support/suite_d/suite_d_audit_probe.dart` | `EgressProbe`: AUDIT-01's lifecycle request probe |
-| `integration_test/support/suite_d/suite_d_url_launcher.dart` | `RecordingUrlLauncher`, `recordUrlLaunches()` |
+| `integration_test/support/suite_d/suite_d_url_launcher.dart` | `RecordingUrlLauncher`, `recordUrlLaunches({launches})` |
 | `integration_test/support/suite_d/suite_d_data.dart` | Pure-Dart test data (`SuiteDData`) |
 | `integration_test/support/suite_d/suite_d_shots.dart` | `SuiteDShots`: every screenshot id |
 | `integration_test/support/suite_d/suite_d_db.dart` | `SuiteDDb.feedbackRows` (service-role `E2eDb`), FDB-03's `insertControlRow` and `rowsVisibleToApp` (the app's anonymous client) |
@@ -51,22 +51,23 @@ Personas come from the fixture manifest (`E2ePersona`).
 | FDB-03 | `peanutMilk` | Cancel pops back to details; no row stored (report-issue §5.6). A positive control first stores one `other` row through the app's `FeedbackService` and checks that `SuiteDDb.feedbackRows` sees it, so the "no row" check can fail, and that the app's own session cannot read it (RLS, #607) | run |
 | FDB-04 | `peanutMilk`, backend down | Submit shows the error toast and stays on the form; a retry after `comeBack` succeeds (report-issue §5.5) | run |
 | AIF-01 | `peanutMilk` | AI assistant renders the scripted clarifying question and final markdown; "צור דיווח" files issue #9001 through the recording GitHub fake | run |
-| CNT-01 | `peanutMilk` | E-mail and phone rows ask the platform to launch `mailto:support@allergycare.co.il` and `tel:031234567`; the hours row does nothing (contact-us §5.7, §6.5) | run |
-| CNT-02 | `peanutMilk` | Empty submit: four inline errors; invalid e-mail: one; valid form: the in-place success state, then back to the shell (contact-us §5.3, §5.5) | run |
+| CNT-01 | `peanutMilk` | One address row (`kContactEmail`), no phone or hours rows, the product-mistake note; the row asks the platform to launch `mailto:<address>` (contact-us §4.2, §4.5, §5.7) | run |
+| CNT-02 | `peanutMilk` | Empty submit: two inline errors (subject, message) and no launch; valid form: one `mailto:` launch with the subject and message, the form stays, nothing says the message was sent (contact-us §5.3, §5.4, §5.5) | run |
+| CNT-02 (mail unavailable) | `peanutMilk` | The recorder answers "not launched": the mail-unavailable card shows and the typed message stays (contact-us §5.6) | run |
 | CNT-02 (copy) | `peanutMilk` | Inline errors use the §5.3 copy | run |
 | CON-01 | `peanutMilk` | Help center (FAQ expands), help tips, weekly tip, about and app preferences render with no framework error; back returns each time | run |
 | AUDIT-01 | none | Not a #435 case: the network audit's self-check (§4). A probe widget's requests from `initState`, `build`, a post-frame callback and a future started in `initState` are blocked and recorded, and they fail a case run under `runNetworkAudited`; after the audit the same sites get a real client | run |
 
 ## 3. Seams and interpretations
 
-- **CNT-01: url_launcher recorder.** `integration_test` cannot observe an Android intent (dialer, mail app) or a new browser window: both leave the app under test. So `recordUrlLaunches()` installs a `UrlLauncherPlatform` that records each launch and answers "launched". The url_launcher platform call is the observable contract, and the app stays in the foreground. `addTearDown` restores the real platform, also when a case fails.
+- **CNT-01: url_launcher recorder.** `integration_test` cannot observe an Android intent (dialer, mail app) or a new browser window: both leave the app under test. So `recordUrlLaunches()` installs a `UrlLauncherPlatform` that records each launch and answers "launched". The url_launcher platform call is the observable contract, and the app stays in the foreground. `addTearDown` restores the real platform, also when a case fails. `recordUrlLaunches(launches: false)` answers "not launched" instead, for CNT-02 (mail unavailable). On Android the real plugin throws `ACTIVITY_NOT_FOUND` there; the widget tests cover that path.
 - **Search waits for the typed results (#512, #530).** Since #516, `SearchScreenContent` loads the unfiltered list only when it opens; focusing the field starts no load. The remaining race is in the test: `enterText` does not pump a frame, so a finder checked right after it still sees the list from before typing, and a tap can land on a stale row (#530). FAV-01 and HIS-01 (search) use `ProductFlowPage.searchAndOpen`, which goes through `SearchPage.open()`/`search()`/`openRow()`: it pumps after typing, waits for the skeleton to go, waits until the target row is hit-testable, then taps it.
 - **Help tips and weekly tip are pushed directly.** The spec defers their entry points (search-scan §7.3 tip cards, community-hub §7.2 non-tappable insight cards), so CON-01 pushes both screens on the app's own navigator with `pushOnAppNavigator`.
 - **HIS-02 seeding.** The fixture catalog has 24 products and the history dedupes by product id, so real scans cannot reach the cap. HIS-02 first records 49 synthetic entries through the app's own `ScanHistoryService.record` (never raw SharedPreferences keys), then scans three fixtures.
 - **FDB-02 and the fakes.** The case table's "fake GitHub/Gemini recorded the expected call" is read as "a product report creates no AI session and no GitHub issue". A product report goes to `feedback_reports`; only the AI assistant (AIF-01) files a GitHub issue.
 - **FAV-01 status.** The Favorites tile has no status (tracker §3 list variant), so "listed with correct status" is asserted on the details screen the tile opens.
 - **FDB opens the Avoid fixture by barcode.** `peanutMilk`'s default filter hides Avoid products from lists, so the FDB cases reach the product through the scan path; they assert the report flow only.
-- **Contact success state.** `contact-us.md` §5.5 (in-place success state) contradicts §7.3/§7.4 (toast, no success state). The tracker's Tier-2 "contact-us — success state" row (V-Spec ✓, #372) settles it for §5.5, which CNT-02 asserts.
+- **No contact success state (#707).** The app only opens the user's mail app and cannot know whether the mail was sent, so CNT-02 asserts that nothing claims it was. `contact-us.md` §5.5 and §7.3/§7.4 now agree.
 
 ## 4. Network audit
 

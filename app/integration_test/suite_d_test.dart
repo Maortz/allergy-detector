@@ -30,6 +30,7 @@ import 'package:app/screens/help_tips_screen.dart';
 import 'package:app/screens/product_details.dart';
 import 'package:app/screens/settings_screen.dart';
 import 'package:app/screens/weekly_tip_screen.dart';
+import 'package:app/services/contact_mail.dart';
 import 'package:app/services/favorites_service.dart';
 import 'package:app/services/issue_ai_service.dart';
 import 'package:app/services/scan_history_service.dart';
@@ -505,8 +506,9 @@ void main() {
   });
 
   group('Contact', () {
-    _case('CNT-01 the e-mail and phone rows ask the platform to open mailto: '
-        'and tel:', (tester) async {
+    _case('CNT-01 the contact sheet has one address row that opens mailto:, no '
+        'phone or hours rows, and points product mistakes to the product page',
+        (tester) async {
       final launches = recordUrlLaunches();
       await E2eApp.launch(tester, persona: E2ePersona.peanutMilk);
       final help = HelpCenterPage(tester);
@@ -514,21 +516,22 @@ void main() {
 
       await help.open();
       await help.openContact();
-      expect(contact.text('support@allergycare.co.il'), findsOneWidget);
-      expect(contact.text('03-1234567'), findsOneWidget);
+      expect(contact.text(kContactEmail), findsOneWidget);
+      for (final row in ContactPage.removedRows) {
+        expect(contact.text(row), findsNothing, reason: row);
+      }
+      expect(contact.text(ContactPage.productMistakeNote), findsOneWidget);
       await _shot(tester, SuiteDShots.cnt01Contact);
 
       await contact.tapRow(ContactPage.emailRow);
-      await contact.tapRow(ContactPage.phoneRow);
-      await contact.tapRow(ContactPage.hoursRow); // §5.7: no tap action
-      // §5.7 / §6.5 (the dial string has no dash, §6.5 code).
-      expect(launches.launched,
-          ['mailto:support@allergycare.co.il', 'tel:031234567']);
+      expect(launches.launched, ['mailto:$kContactEmail']);
       expect(contact.screen, findsOneWidget);
     });
 
-    _case('CNT-02 the contact form validates on submit, then replaces itself '
-        'with the success state', (tester) async {
+    _case('CNT-02 the contact form validates on submit, then opens the mail app '
+        'with the subject and message and claims nothing was sent',
+        (tester) async {
+      final launches = recordUrlLaunches();
       await E2eApp.launch(tester, persona: E2ePersona.peanutMilk);
       final help = HelpCenterPage(tester);
       final contact = ContactPage(tester);
@@ -536,26 +539,44 @@ void main() {
       await help.openContact();
 
       await contact.submit(); // §5.1 eager-enabled, §5.3 validates on submit
-      expect(contact.errorCount, 4);
-      expect(contact.text(ContactPage.successTitle), findsNothing);
+      expect(contact.errorCount, 2);
+      expect(launches.launched, isEmpty);
       await _shot(tester, SuiteDShots.cnt02Errors);
 
-      await contact.enter(ContactField.name, SuiteDData.contactName);
-      await contact.enter(ContactField.email, SuiteDData.contactBadEmail);
       await contact.chooseSubject(SuiteDData.contactSubject);
-      await contact.enter(ContactField.message, SuiteDData.contactMessage);
+      await contact.enterMessage(SuiteDData.contactMessage);
       await contact.submit();
-      expect(contact.errorCount, 1);
-      expect(contact.text(ContactPage.invalidEmailError), findsOneWidget);
+      final mail = Uri.parse(launches.launched.single);
+      expect(mail.scheme, 'mailto');
+      expect(mail.path, kContactEmail);
+      expect(mail.queryParameters, {
+        'subject': SuiteDData.contactSubject,
+        'body': SuiteDData.contactMessage,
+      });
+      expect(contact.form, findsOneWidget);
+      expect(contact.text(ContactPage.oldSuccessTitle), findsNothing);
+      expect(contact.text(SuiteDData.contactMessage), findsOneWidget);
+      await _shot(tester, SuiteDShots.cnt02MailOpened);
+    });
 
-      await contact.enter(ContactField.email, SuiteDData.contactEmail);
+    _case('CNT-02 (mail unavailable) a launch nothing can open shows the '
+        'fallback card and keeps the typed text', (tester) async {
+      final launches = recordUrlLaunches(launches: false);
+      await E2eApp.launch(tester, persona: E2ePersona.peanutMilk);
+      final help = HelpCenterPage(tester);
+      final contact = ContactPage(tester);
+      await help.open();
+      await help.openContact();
+
+      await contact.chooseSubject(SuiteDData.contactSubject);
+      await contact.enterMessage(SuiteDData.contactMessage);
       await contact.submit();
-      expect(contact.form, findsNothing); // §5.5: the success state replaces it
-      expect(contact.text(ContactPage.successTitle), findsOneWidget);
-      expect(contact.text(ContactPage.successBody), findsOneWidget);
-      await _shot(tester, SuiteDShots.cnt02Success);
-      await contact.returnHome();
-      expect(MainShellPage(tester).shell, findsOneWidget);
+      expect(launches.launched, hasLength(1));
+      await pumpUntilFound(tester, contact.mailFallback);
+      expect(contact.text(ContactPage.mailUnavailableTitle), findsOneWidget);
+      expect(contact.text(SuiteDData.contactMessage), findsOneWidget);
+      expect(contact.text(ContactPage.oldSuccessTitle), findsNothing);
+      await _shot(tester, SuiteDShots.cnt02MailUnavailable);
     });
 
     _case('CNT-02 (copy) inline errors use the contact-us.md §5.3 copy',

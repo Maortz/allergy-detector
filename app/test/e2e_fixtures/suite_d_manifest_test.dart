@@ -1,7 +1,6 @@
 import 'dart:io';
 
 import 'package:app/services/scan_history_service.dart';
-import 'package:app/utils/validators.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../integration_test/support/fixtures/e2e_fixture_data.dart';
@@ -64,11 +63,6 @@ void main() {
           greaterThan(ScanHistoryService.maxEntries));
       expect(SuiteDData.historySyntheticCount,
           lessThan(ScanHistoryService.maxEntries));
-    });
-
-    test('contact e-mails are valid / invalid for the app validator', () {
-      expect(Validators.isValidEmail(SuiteDData.contactEmail), isTrue);
-      expect(Validators.isValidEmail(SuiteDData.contactBadEmail), isFalse);
     });
   });
 }

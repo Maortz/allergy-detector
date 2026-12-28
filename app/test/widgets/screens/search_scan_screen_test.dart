@@ -13,6 +13,7 @@ import 'package:app/screens/help_tips_screen.dart';
 import 'package:app/screens/product_details.dart';
 import 'package:app/screens/scan_instructions_screen.dart';
 import 'package:app/screens/search_scan_screen.dart';
+import 'package:app/screens/search_screen.dart';
 import 'package:app/models/allergen.dart';
 import 'package:app/models/product.dart';
 import 'package:app/models/recent_scan.dart';
@@ -27,6 +28,7 @@ import 'package:app/theme/app_colors.dart';
 import 'package:app/theme/app_theme.dart';
 import 'package:app/utils/gtin.dart';
 import 'package:app/widgets/barcode_not_found_sheet.dart';
+import 'package:app/widgets/search_input.dart';
 import '../../helpers/fake_scanner_controller.dart';
 import '../../helpers/test_fixtures.dart';
 
@@ -63,6 +65,15 @@ class _FakeProductService extends ProductService {
     if (error != null) throw error;
     return product;
   }
+
+  /// The search overlay must not reach the network (#701).
+  @override
+  Future<List<Product>> searchProducts(
+    String query, {
+    int page = 0,
+    int limit = 20,
+  }) async =>
+      <Product>[];
 }
 
 // A no-op [MobileScanner] replacement for tests: renders an empty box and
@@ -146,7 +157,7 @@ void main() {
     testWidgets('displays search input with Hebrew hint', (tester) async {
       await tester.pumpWidget(createWidgetUnderTest());
 
-      expect(find.text('חפש מוצר או מרכיב...'), findsOneWidget);
+      expect(find.text(SearchInput.productSearchHint), findsOneWidget);
     });
 
     testWidgets('shows the full-bleed viewfinder without a heading (SS5)',
@@ -523,6 +534,8 @@ void main() {
       expect(find.text('גישה למצלמה נדחתה'), findsOneWidget);
       expect(find.text('כדי לסרוק ברקודים יש לאפשר גישה למצלמה בהגדרות המכשיר.'),
           findsOneWidget);
+      // #701: the barcode can still be typed in the search field.
+      expect(find.text(SearchScanScreen.typeBarcodeHint), findsOneWidget);
       // Normal scanner heading is gone.
       expect(find.byKey(SearchScanScreen.viewfinderKey), findsNothing);
     });
@@ -1147,8 +1160,29 @@ void main() {
       );
 
       expect(tester.takeException(), isNull);
-      expect(find.text('חפש מוצר או מרכיב...'), findsOneWidget);
+      expect(find.text(SearchInput.productSearchHint), findsOneWidget);
       expect(find.text('טיפ בטיחות'), findsOneWidget);
+    });
+
+    testWidgets('the search overlay gets onAddProduct and the product service '
+        '(#701)', (tester) async {
+      final service = _FakeProductService();
+      Future<void> onAdd(String b) async {}
+      await tester.pumpWidget(createWidgetUnderTest(
+        productService: service,
+        onAddProduct: onAdd,
+        services: E2EAppServices(),
+      ));
+
+      await tester.tap(find.byType(TextField));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+
+      final overlay = tester.widget<SearchScreenContent>(
+        find.byType(SearchScreenContent),
+      );
+      expect(overlay.onAddProduct, same(onAdd));
+      expect(overlay.productService, same(service));
     });
   });
 }
