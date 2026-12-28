@@ -242,6 +242,7 @@ void main() {
             allergens: const <Allergen>[],
             onProfileUpdated: (_) {},
             productService: _FakeProductService(),
+            isRemovedBarcode: (_) async => false,
           ),
         ),
       );

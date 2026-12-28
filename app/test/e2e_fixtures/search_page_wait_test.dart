@@ -39,6 +39,7 @@ void main() {
             allergens: const [],
             onProfileUpdated: (_) {},
             productService: service,
+            isRemovedBarcode: (_) async => false,
           ),
         ),
       );

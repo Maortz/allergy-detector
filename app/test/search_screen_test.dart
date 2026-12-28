@@ -15,6 +15,7 @@ import 'package:app/models/user_profile.dart';
 import 'package:app/screens/feedback_screen.dart';
 import 'package:app/screens/search_screen.dart';
 import 'package:app/services/product_service.dart';
+import 'package:app/services/removed_barcode_check.dart';
 import 'package:app/services/search_cache.dart';
 import 'package:app/utils/gtin.dart';
 import 'package:app/utils/search_query.dart';
@@ -87,6 +88,7 @@ void main() {
             allergens: const [],
             onProfileUpdated: (_) {},
             productService: service,
+            isRemovedBarcode: (_) async => false,
           ),
         );
 
@@ -157,6 +159,7 @@ void main() {
                           allergens: const [],
                           onProfileUpdated: (_) {},
                           productService: service,
+                          isRemovedBarcode: (_) async => false,
                         ),
                       ),
                     ),
@@ -290,6 +293,7 @@ void main() {
             allergens: const [],
             onProfileUpdated: (_) {},
             productService: service,
+            isRemovedBarcode: (_) async => false,
           ),
         );
 
@@ -406,6 +410,7 @@ void main() {
             allergens: const [],
             onProfileUpdated: (_) {},
             productService: service,
+            isRemovedBarcode: (_) async => false,
           ),
         );
 
@@ -657,6 +662,7 @@ void main() {
             allergens: const [],
             onProfileUpdated: (p) => updates?.add(p),
             productService: service,
+            isRemovedBarcode: (_) async => false,
           ),
         );
 
@@ -1003,6 +1009,7 @@ void main() {
               allergens: const [],
               onProfileUpdated: (_) {},
               productService: service,
+              isRemovedBarcode: (_) async => false,
             ),
           ),
         );
@@ -1163,6 +1170,7 @@ void main() {
           allergens: const [],
           onProfileUpdated: (_) {},
           productService: service,
+          isRemovedBarcode: (_) async => false,
           feedbackService: feedback,
         ),
       ));
@@ -1237,6 +1245,7 @@ void main() {
       ProductService service, {
       UserProfile profile = const UserProfile(),
       Future<void> Function(String)? onAddProduct,
+      Future<bool> Function(String)? isRemovedBarcode,
     }) =>
         MaterialApp(
           locale: const Locale('he'),
@@ -1251,6 +1260,7 @@ void main() {
             allergens: const [],
             onProfileUpdated: (_) {},
             productService: service,
+            isRemovedBarcode: isRemovedBarcode ?? (_) async => false,
             onAddProduct: onAddProduct,
           ),
         );
@@ -1270,9 +1280,15 @@ void main() {
       _ControlledProductService service, {
       UserProfile profile = const UserProfile(),
       Future<void> Function(String)? onAddProduct,
+      Future<bool> Function(String)? isRemovedBarcode,
     }) async {
       await tester.pumpWidget(
-        host(service, profile: profile, onAddProduct: onAddProduct),
+        host(
+          service,
+          profile: profile,
+          onAddProduct: onAddProduct,
+          isRemovedBarcode: isRemovedBarcode,
+        ),
       );
       await tester.pump();
       service.answer('', const []);
@@ -1598,6 +1614,139 @@ void main() {
       expect(find.text('אין מוצרים העונים על המסנן'), findsOneWidget);
       expect(addButton, findsNothing);
     });
+
+    // #745 — a typed barcode with no live product asks whether a removed
+    // product holds it, like the Scan tab (#713).
+    group('removed barcode (#745)', () {
+      const a = '7290000066318';
+      const b = '4006381333931';
+
+      testWidgets("#745: a removed product's barcode says so and offers no add",
+          (tester) async {
+        final removed = _ControlledRemovedCheck();
+        final service = _ControlledProductService();
+        await start(tester, service,
+            onAddProduct: (_) async {}, isRemovedBarcode: removed.call);
+        await search(tester, service, a, a, const []);
+
+        // The check is in flight: nothing is offered yet.
+        expect(removed.barcodes, [a]);
+        expect(find.byType(SearchLoadingSkeleton), findsOneWidget);
+        expect(addButton, findsNothing);
+
+        removed.answer(a, true);
+        await flush(tester);
+        expect(find.text(BarcodeNotFoundSheet.removedTitle), findsOneWidget);
+        expect(find.text(BarcodeNotFoundSheet.removedBody), findsOneWidget);
+        expect(find.text(BarcodeNotFoundSheet.title), findsNothing);
+        expect(find.text(BarcodeNotFoundSheet.addProductLabel), findsNothing);
+      });
+
+      testWidgets('#745: a barcode that is not removed still offers to add',
+          (tester) async {
+        final removed = _ControlledRemovedCheck();
+        final service = _ControlledProductService();
+        await start(tester, service,
+            onAddProduct: (_) async {}, isRemovedBarcode: removed.call);
+        await search(tester, service, a, a, const []);
+        removed.answer(a, false);
+        await flush(tester);
+
+        expect(find.text(BarcodeNotFoundSheet.title), findsOneWidget);
+        expect(find.text(BarcodeNotFoundSheet.body), findsOneWidget);
+        expect(addButton, findsOneWidget);
+        expect(find.text(BarcodeNotFoundSheet.removedTitle), findsNothing);
+      });
+
+      testWidgets(
+          '#745: a failed removed check shows the error state and retry '
+          'checks again', (tester) async {
+        final removed = _ControlledRemovedCheck();
+        final service = _ControlledProductService();
+        await start(tester, service,
+            onAddProduct: (_) async {}, isRemovedBarcode: removed.call);
+        await search(tester, service, a, a, const []);
+        removed.fail(a, Exception('boom'));
+        await flush(tester);
+
+        expect(find.text('שגיאה בטעינת תוצאות'), findsOneWidget);
+        expect(find.text('שגיאה לא צפויה. נסה שוב.'), findsOneWidget);
+        expect(find.text(BarcodeNotFoundSheet.title), findsNothing);
+        expect(find.text(BarcodeNotFoundSheet.addProductLabel), findsNothing);
+
+        await tester.tap(find.text('נסה שוב'));
+        await flush(tester);
+        expect(service.queries.where((q) => q == a), hasLength(2));
+        service.answer(a, const []);
+        await flush(tester);
+        expect(removed.barcodes, [a, a]);
+        removed.answer(a, false);
+        await flush(tester);
+        expect(addButton, findsOneWidget);
+      });
+
+      testWidgets('#745: a removed check with no answer in time shows the '
+          'error state', (tester) async {
+        final removed = _ControlledRemovedCheck();
+        final service = _ControlledProductService();
+        await start(tester, service,
+            onAddProduct: (_) async {}, isRemovedBarcode: removed.call);
+        await search(tester, service, a, a, const []);
+
+        await tester.pump(RemovedBarcodeCheck.defaultTimeout);
+        await flush(tester);
+        expect(find.text('שגיאה בטעינת תוצאות'), findsOneWidget);
+        expect(find.text('הבקשה ארכה יותר מדי זמן. נסה שוב.'), findsOneWidget);
+        expect(find.text(BarcodeNotFoundSheet.addProductLabel), findsNothing);
+      });
+
+      testWidgets('#745: a late removed answer for an older query is dropped',
+          (tester) async {
+        final removed = _ControlledRemovedCheck();
+        final service = _ControlledProductService();
+        await start(tester, service,
+            onAddProduct: (_) async {}, isRemovedBarcode: removed.call);
+        await search(tester, service, a, a, const []);
+        expect(removed.barcodes, [a]);
+
+        await search(tester, service, b, b, const []);
+        expect(removed.barcodes, [a, b]);
+
+        // A's answer arrives after B was asked: ignored.
+        removed.answer(a, true);
+        await flush(tester);
+        expect(find.byType(SearchLoadingSkeleton), findsOneWidget);
+        expect(find.text(BarcodeNotFoundSheet.removedTitle), findsNothing);
+
+        removed.answer(b, false);
+        await flush(tester);
+        expect(find.text(BarcodeNotFoundSheet.title), findsOneWidget);
+        expect(addButton, findsOneWidget);
+        expect(find.text(BarcodeNotFoundSheet.removedTitle), findsNothing);
+      });
+
+      testWidgets('#745: a superseded barcode is not checked', (tester) async {
+        final removed = _ControlledRemovedCheck();
+        final service = _ControlledProductService();
+        await start(tester, service,
+            onAddProduct: (_) async {}, isRemovedBarcode: removed.call);
+
+        await tester.enterText(field, a);
+        await tester.pump(searchDebounce);
+        await tester.enterText(field, b);
+        await tester.pump(searchDebounce);
+        expect(service.queries, ['', a, b]);
+
+        service.answer(a, const []);
+        await flush(tester);
+        expect(removed.barcodes, isEmpty);
+
+        service.answer(b, [_product('במבה')]);
+        await flush(tester);
+        expect(find.text('במבה'), findsOneWidget);
+        expect(removed.barcodes, isEmpty);
+      });
+    });
   });
 }
 
@@ -1668,6 +1817,32 @@ class _ControlledProductService extends ProductService {
     final call = _Call(query, page);
     calls.add(call);
     return call.completer.future;
+  }
+}
+
+/// Fake removed check (#745) that answers only when the test completes a
+/// call, so tests can make answers arrive late or out of order.
+class _ControlledRemovedCheck {
+  final List<String> barcodes = <String>[];
+  final Map<String, List<Completer<bool>>> _pending = {};
+
+  Future<bool> call(String barcode) {
+    barcodes.add(barcode);
+    final completer = Completer<bool>();
+    (_pending[barcode] ??= <Completer<bool>>[]).add(completer);
+    return completer.future;
+  }
+
+  void answer(String barcode, bool removed) {
+    for (final c in _pending.remove(barcode) ?? const <Completer<bool>>[]) {
+      c.complete(removed);
+    }
+  }
+
+  void fail(String barcode, Object error) {
+    for (final c in _pending.remove(barcode) ?? const <Completer<bool>>[]) {
+      c.completeError(error);
+    }
   }
 }
 
