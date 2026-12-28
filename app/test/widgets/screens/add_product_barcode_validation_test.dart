@@ -43,6 +43,7 @@ class _FakeProductService extends ProductService {
     List<String> mayContainAllergenIds = const [],
     String? imageUrl,
     String? labelPhotoPath,
+    String? requestId,
   }) async {
     calls++;
     lastBarcode = barcode;

@@ -3,6 +3,7 @@ import '../models/product.dart';
 import '../utils/gtin.dart';
 import 'auth_service.dart';
 import 'product_photo_url.dart';
+import 'save_timeouts.dart';
 
 /// Thrown by [ProductService.addProduct] when no Supabase session can be
 /// established before the submit (PR #623 review, issue #175).
@@ -29,14 +30,20 @@ String normalizedBrandName(String nameHe) =>
 
 class ProductService {
   final SupabaseClient _client;
-  final AuthService _authService;
+  final Future<void> Function() _ensureSession;
+  final SaveTimeouts _timeouts;
 
   /// Builds the [AuthService] pre-flight from the same [client] used for the
-  /// REST calls, so callers keep constructing
-  /// `ProductService(Supabase.instance.client)` unchanged.
-  ProductService(SupabaseClient client)
-      : _client = client,
-        _authService = AuthService(client);
+  /// REST calls, so callers keep `ProductService(Supabase.instance.client)`;
+  /// tests inject `ensureSession` / `timeouts` (#703).
+  ProductService(
+    SupabaseClient client, {
+    Future<void> Function()? ensureSession,
+    SaveTimeouts timeouts = const SaveTimeouts(),
+  })  : _client = client,
+        _ensureSession =
+            ensureSession ?? (() => AuthService(client).ensureSession()),
+        _timeouts = timeouts;
 
   Future<List<Product>> searchProducts(String query, {int page = 0, int limit = 20}) async {
     var productQuery = _client
@@ -89,14 +96,18 @@ class ProductService {
     List<String> mayContainAllergenIds = const [],
     String? imageUrl,
     String? labelPhotoPath,
+    String? requestId,
   }) async {
+    // Every request below has a time limit (#703): a request past it throws
+    // a TimeoutException, and the request id makes a retry safe.
+    //
     // Pre-flight the session (issue #175) before any write: the RPC below
     // attributes the queued review row to auth.uid() (#506), and the startup
     // anonymous sign-in may have failed (e.g. the app launched offline). A
     // no-op when a session exists; a retry otherwise. If it still fails,
     // abort with a typed error before the brand insert or the RPC.
     try {
-      await _authService.ensureSession();
+      await _ensureSession();
     } catch (e) {
       throw AddProductSessionException(e);
     }
@@ -138,8 +149,10 @@ class ProductService {
         // The uploaded label photo's object path in product-photos (#648);
         // the database checks the caller uploaded it.
         'p_label_photo_path': labelPhotoPath,
+        // The wizard's request id (#703): a retry after a lost answer returns the product the first attempt saved.
+        'p_request_id': requestId,
       },
-    ) as List<dynamic>;
+    ).timeout(_timeouts.request) as List<dynamic>;
 
     final product = rows.first as Map<String, dynamic>;
 
@@ -176,7 +189,8 @@ class ProductService {
           .order('created_at', ascending: true)
           .order('id', ascending: true)
           .limit(1)
-          .maybeSingle();
+          .maybeSingle()
+          .timeout(_timeouts.request);
 
   /// Inserts a new vendor/brand by Hebrew name and returns the stored name.
   /// Mirrors the brand auto-create already performed inside [addProduct] so the
@@ -210,7 +224,8 @@ class ProductService {
           // default trust score, is_verified false, nothing else (#505).
           .insert({'name_he': nameHe, 'trust_score': 0.5, 'is_verified': false})
           .select('id, name_he')
-          .single();
+          .single()
+          .timeout(_timeouts.request);
     } on PostgrestException catch (e) {
       if (e.code != _uniqueViolation) rethrow;
       final existing = await _brandByNormalizedName(nameHe);
@@ -233,7 +248,8 @@ class ProductService {
         .order('is_verified', ascending: false)
         .order('created_at', ascending: true)
         .order('id', ascending: true)
-        .limit(50);
+        .limit(50)
+        .timeout(_timeouts.request);
     for (final row in rows) {
       if (normalizedBrandName(row['name_he'] as String) == key) return row;
     }
