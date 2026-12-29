@@ -30,7 +30,7 @@ It is also a community app: nobody will scan hundreds of products alone, and an 
 | D3 | No appointed reviewer role: trust comes from reputation. Founders start with a high reputation. | Decided 2026-12-24 |
 | D4 | The question is "do the details on this screen match the package?" and covers name, brand, barcode, image and allergens. | Decided 2026-12-24 |
 | D5 | ✗ asks what is wrong and becomes a correction that others confirm. | Decided 2026-12-24 |
-| D6 | A label photo is optional when adding, and needed to become checked. The same holds for the barcode. | Decided 2026-12-25 (photo); proposed (barcode) |
+| D6 | A label photo is optional when adding, and needed to become checked. The same holds for the barcode. | Decided 2026-12-25 (photo), 2026-12-29 (barcode) |
 | D7 | No Open Food Facts data and no retail price files. The catalog comes only from founders and users. | Decided 2026-12-25 |
 | D8 | Barcode is unique; look-alikes are shown as separate rows with country, manufacturer and importer. No family grouping. | Decided 2026-12-24 |
 | D9 | Company trust is separate from product checks, set by admins with a source, positive only, after release (#637). | Agreed 2026-12-24 |
